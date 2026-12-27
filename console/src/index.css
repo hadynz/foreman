@@ -1,0 +1,173 @@
+/* The Console's design tokens: the only place colours, radii, fonts and the size of text are defined.
+   The palette under :root is the Console's own. The Tailwind names components use are shadcn/ui's (bg-background,
+   text-muted-foreground, bg-primary, ...), each mapped onto that palette below, so a component taken from shadcn/ui
+   looks right as it is. Components use those names, never raw values. Light or dark follows the device's setting.
+
+   The look is a dense tool for scanning state. The greys are neutral, with no tint. Colour is kept for meaning:
+   amber waits on the owner, red failed, green is done, blue is working. The action colour fills primary buttons and
+   selected controls. Approving a merge keeps its own green button. */
+@import "tailwindcss";
+
+:root {
+  color-scheme: light dark;
+  --bg: #f6f6f6;        /* the frame: the sidebar, the bars, a group's heading row */
+  --surface: #ffffff;   /* the page, and anything raised on it */
+  --surface-2: #ededed; /* a hovered or selected row */
+  --border: #e2e2e2;
+  --fg: #171717;
+  --muted: #666666;
+  --accent: #5b4fc4;
+  --accent-fg: #ffffff;
+  --action: #6546cc;
+  --action-fg: #ffffff;
+  --ok: #1a7f45;
+  --ok-fg: #ffffff;     /* text on a green fill: the button that approves a change */
+  --warn: #946200;
+  --limit-warning: #b44800;
+  --bad: #c62a37;
+  --info: #1d63d1;
+  --scrim: rgb(0 0 0 / 0.45); /* what dims the page behind a dialog or a sheet */
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101010;
+    --surface: #171717;
+    --surface-2: #262626;
+    --border: #2f2f2f;
+    --fg: #ededed;
+    --muted: #a1a1a1;
+    --accent: #a195f5;
+    --accent-fg: #121212;
+    --action: #ab99ff;
+    --action-fg: #151126;
+    --ok: #46c078;
+    --ok-fg: #101010;
+    --warn: #dba63a;
+    --limit-warning: #ff9b50;
+    --bad: #f26a75;
+    --info: #6aa5f8;
+    --scrim: rgb(0 0 0 / 0.65);
+  }
+}
+
+@theme inline {
+  --color-*: initial; /* only the tokens below exist as colours */
+
+  /* shadcn/ui's names, on the Console's palette. Its "accent" is the quiet surface under a hovered row; the Console's
+     accent colour is its "primary". Its "muted" is a surface; grey text is "muted-foreground". */
+  --color-claude: #da7756;
+  --color-background: var(--bg);
+  --color-foreground: var(--fg);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--fg);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--fg);
+  --color-action: var(--action);
+  --color-action-foreground: var(--action-fg);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--accent-fg);
+  --color-secondary: var(--surface-2);
+  --color-secondary-foreground: var(--fg);
+  --color-muted: var(--surface-2);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--surface-2);
+  --color-accent-foreground: var(--fg);
+  --color-destructive: var(--bad);
+  --color-border: var(--border);
+  --color-input: var(--border);
+  --color-ring: var(--accent);
+
+  /* The Console's own, which shadcn/ui has no name for. */
+  --color-ok: var(--ok);
+  --color-ok-foreground: var(--ok-fg);
+  --color-warn: var(--warn);
+  --color-limit-warning: var(--limit-warning);
+  --color-info: var(--info);
+  --color-scrim: var(--scrim);
+
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+
+  /* How a dialog, a menu or a list of choices arrives. */
+  --animate-fade-in: fade-in 150ms ease-out;
+  --animate-pop-in: pop-in 150ms ease-out;
+  --animate-slide-in: slide-in 180ms ease-out; /* the phone's menu, from the left edge */
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+}
+@keyframes pop-in {
+  from { opacity: 0; scale: 0.97; }
+}
+@keyframes slide-in {
+  from { translate: -100% 0; }
+}
+
+/* The size of text. On a phone it is Tailwind's own: 16px in a text control, so the phone does not zoom in when one
+   gets the focus. From 640px the whole scale is smaller, and every component follows without a word of its own:
+   `text-base` is body text and what a control holds (13px), `text-sm` is secondary text (12px), `text-xs` is the
+   smallest (11px) and `text-lg` a heading (15px). Controls are shorter from the same width, in their own variants. */
+@media (min-width: 640px) {
+  :root {
+    --text-xs: 0.6875rem;
+    --text-xs--line-height: calc(16 / 11);
+    --text-sm: 0.75rem;
+    --text-sm--line-height: calc(18 / 12);
+    --text-base: 0.8125rem;
+    --text-base--line-height: calc(20 / 13);
+    --text-lg: 0.9375rem;
+    --text-lg--line-height: calc(22 / 15);
+  }
+  /* A ticket's key, a commit, a job's key: monospace reads larger than the text around it, so it is 12px. */
+  .font-mono {
+    font-size: 0.75rem;
+  }
+}
+
+body {
+  accent-color: var(--action);
+  background: var(--surface);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: var(--text-base, 1rem);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums; /* times and counts line up, row under row */
+  -webkit-text-size-adjust: 100%;
+}
+
+/* One disclosure mark for native summaries, including flex rows and nested sections. */
+details > summary {
+  list-style: none;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+details > summary::before {
+  content: "";
+  display: inline-block;
+  flex: none;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-inline: 0.125rem 0.625rem;
+  vertical-align: 0.1em;
+  border-top: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+details[open] > summary::before {
+  transform: translateY(-0.1rem) rotate(135deg);
+}
+
+/* Keep the columns in place while revealing times. Touch and narrow layouts show them
+   throughout, as do windows that are near or at their limit. */
+@media (min-width: 40rem) and (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  @container provider (min-width: 34rem) {
+    .provider-row:not(:hover):not(:focus-within) .provider-detail {
+      opacity: 0;
+    }
+  }
+}

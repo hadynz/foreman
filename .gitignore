@@ -1,0 +1,23 @@
+# Nothing about any one install is ever committed.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+/data/
+foreman-data
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Web
+node_modules/
+dist/
+
+# Editors and operating systems
+.DS_Store
+.idea/
+.vscode/

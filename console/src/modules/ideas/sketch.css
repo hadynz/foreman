@@ -1,0 +1,180 @@
+.sketch-reply {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--bn-faint);
+  border-radius: 28px;
+  background: var(--bn-card);
+  padding: 5px 6px 5px 18px;
+  margin-bottom: 5px;
+}
+
+.sketch-reply:focus-within {
+  border-color: var(--bn-mint);
+}
+.sketch-reply textarea {
+  min-width: 0;
+  flex: 1;
+  field-sizing: content;
+  min-height: 44px;
+  max-height: 160px;
+  padding: 11px 0;
+  resize: none;
+  background: none;
+  outline: none;
+  font-size: inherit;
+  line-height: 22px;
+  color: var(--bn-fg);
+}
+
+.sketch-reply textarea::placeholder {
+  color: var(--bn-muted);
+}
+.sketch-reply button {
+  border-radius: 50%;
+  color: var(--bn-plane);
+  background: var(--bn-mint);
+  box-shadow: inset 0 0 0 4px var(--bn-card);
+}
+
+.bench-preview .sketch-reply button:enabled:hover {
+  color: var(--bn-plane);
+  background: var(--bn-fg);
+}
+
+.sketch-reply button {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+}
+
+/* One round occupies the Bench. Its header and sending controls stay put
+   while long options or the expanded explanation scroll between them. */
+.bench:has(.idea-screen) > .bench-surface { display: none; }
+.bench-dock:has(.idea-screen) { margin-block: auto; padding-block: 12px; }
+.bench .idea-round {
+  max-height: max(380px, 100dvh - 148px);
+  padding: 0;
+  font-size: 14px;
+  --inset: 22px;
+}
+.idea-round > .bench-card-title {
+  padding: 12px var(--inset) 0;
+  align-items: center;
+}
+.idea-round .bench-card-title h2 {
+  line-height: 1.25;
+  padding: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.idea-round .bench-card-nav { gap: 10px; }
+.idea-round .bench-card-nav button { width: 40px; height: 40px; background: var(--bn-sunk); border-radius: 50%; }
+.idea-round .bench-meta {
+  border-bottom: 1px solid var(--bn-border);
+  padding: 0 var(--inset) 14px;
+  font-size: 13px;
+}
+.idea-round .bench-summary {
+  margin: 0;
+  padding: 0 var(--inset);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.bench .idea-round form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding-block: 16px; margin: 0; }
+.idea-round h3 { color: var(--bn-fg); font-size: 21px; line-height: 1.25; font-weight: 700; letter-spacing: -0.025em; }
+.idea-round h3 + p { margin-top: -5px; }
+.idea-context, .idea-context a, .idea-prototype, .idea-options button, .idea-settings, .idea-settings li {
+  display: flex;
+  align-items: center;
+}
+.idea-context { justify-content: space-between; font-size: 13px; color: var(--bn-muted); }
+.idea-context:empty { display: none; }
+.idea-context a { margin-left: auto; padding-block: 8px; margin-block: -8px; gap: 2px; }
+.idea-context a, .idea-round summary { color: var(--bn-mint); font-weight: 550; cursor: pointer; }
+.idea-round summary { width: fit-content; padding-block: 6px; margin-block: -6px; }
+.idea-round .idea-prototype, .idea-options button, .idea-round textarea {
+  border: 1px solid var(--bn-border);
+  border-radius: 13px;
+  padding: 12px 14px;
+  gap: 11px;
+  text-align: left;
+  color: var(--bn-fg);
+  line-height: 1.4;
+}
+.idea-round .idea-prototype { background: var(--bn-sunk); }
+.idea-prototype svg { flex: none; color: var(--bn-mint); }
+.idea-prototype svg:last-child { margin-left: auto; }
+.idea-round small { display: block; font-size: 13px; margin-top: 3px; white-space: pre-wrap; }
+.idea-options { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+.idea-options button { align-items: flex-start; }
+.idea-options button[aria-pressed=true] { background: var(--bn-mint-soft); border-color: var(--bn-mint); }
+.idea-options button:hover, .idea-prototype:hover { border-color: var(--bn-mint); }
+.idea-check {
+  margin-top: 1px;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--bn-border-strong);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+[aria-pressed=true] > .idea-check { background: var(--bn-mint); color: var(--bn-on-mint); border-color: transparent; }
+.idea-recommend {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--bn-mint);
+  background: var(--bn-mint-soft);
+}
+.idea-round strong { font-weight: 700; }
+.idea-settings { gap: 6px; flex-wrap: wrap; }
+.idea-settings li { max-width: 100%; padding-left: 10px; background: var(--bn-mint-soft); border-radius: 10px; }
+.idea-settings button { display: grid; place-items: center; min-width: 36px; height: 36px; }
+.idea-round textarea { resize: vertical; width: 100%; min-height: 64px; field-sizing: content; max-height: 160px; }
+.idea-round textarea::placeholder { color: var(--bn-muted); }
+.idea-round textarea:focus { outline: 2px solid var(--bn-mint); outline-offset: -2px; }
+.idea-round .bench-footer { margin-top: 0; padding: 12px var(--inset); flex-shrink: 0; }
+.idea-round .bench-step { margin: 0; gap: 3px; font-size: 13px; }
+.idea-round .bench-footer button { min-height: 44px; font-size: 14px; }
+.idea-round .bench-step button { min-width: 36px; }
+
+main:has(.idea-screen [role="dialog"]) { z-index: 40; }
+
+@media (max-width: 767px) {
+  main:has(.idea-screen) { z-index: 40; }
+  .idea-screen {
+    position: fixed;
+    inset: var(--bc-top, 0px) 0 auto;
+    height: var(--bc-height, 100dvh);
+    z-index: 60;
+    background: var(--bn-card);
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+  .bench .idea-round {
+    --inset: 18px;
+    height: 100%;
+    max-height: none;
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    font-size: 15px;
+  }
+  .idea-round .bench-card-nav { gap: 5px; font-size: 14px; }
+  .idea-round .bench-summary { flex: 1; }
+  .idea-round .bench-card-title h2 { font-size: 17px; }
+  .idea-round textarea { font-size: 16px; }
+  .idea-round .bench-actions { flex: 1 1 auto; }
+  .idea-round .bench-actions button { justify-content: center; flex: 1; padding-inline: 8px; }
+  .idea-round .bench-actions:has(> :nth-child(2)) { flex-basis: 100%; }
+}

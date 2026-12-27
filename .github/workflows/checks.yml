@@ -1,0 +1,151 @@
+# The checks every change must pass. They run on GitHub's own runners.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  engine:
+    name: Engine tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Select Engine checks
+        id: scope
+        env:
+          BEFORE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+        run: |
+          python3 -m unittest discover -s ../.github/scripts
+          python3 ../.github/scripts/checks_scope.py >> "$GITHUB_OUTPUT"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.13.12"
+          python-version: "3.12"
+      - name: The lockfile names only the public index
+        run: |
+          found=$(grep -o 'registry = "[^"]*"' uv.lock | sort -u)
+          echo "$found"
+          test "$found" = 'registry = "https://pypi.org/simple"'
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      # Every test, in one process for each of the runner's processors, as a contributor runs them
+      # (CONTRIBUTING.md). The tests that use a real Docker daemon still run one at a time, in one
+      # process of their own (`--dist loadgroup`, pyproject.toml). `--durations` names the slowest
+      # tests in the log, so the next slow one is seen.
+      - if: steps.scope.outputs.pytest != 'false'
+        run: uv run pytest -q -n auto --durations=15
+      # A written page under docs/ names the code it describes. This fails when a commit just
+      # pushed changed that code and no commit of the push changed the page or said why not
+      # (docs/README.md). It needs the commits themselves, which the full checkout above includes.
+      - name: Docs pages follow the code they cover
+        env:
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # A new branch has no previous commit. Check its whole history.
+          span=HEAD
+          if [[ -n "${BEFORE//0/}" ]]; then span="$BEFORE..HEAD"; fi
+          uv run python -m factory.docs stale "$span"
+
+  console:
+    name: Console build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.26.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: console/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+        working-directory: console
+      - run: pnpm build
+        working-directory: console
+      - run: pnpm exec playwright install --with-deps chromium
+        working-directory: console
+      - name: Build and exercise the Console with optional modules removed
+        run: node --test scripts/module-build.test.mjs
+        working-directory: console
+
+  # Build without publishing for pull requests and repositories with publishing disabled.
+  image:
+    name: Image builds
+    if: github.event_name == 'pull_request' || vars.PUBLISH_IMAGES != 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The Engine's image, the workbench image each session's container is started from, and the
+      # browser image a session's evidence browser is started from.
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Select auxiliary images
+        id: scope
+        env:
+          BEFORE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+        run: python3 .github/scripts/checks_scope.py >> "$GITHUB_OUTPUT"
+      - run: docker build -f deploy/Dockerfile -t foreman:ci .
+      - if: steps.scope.outputs.workbench != 'false'
+        run: docker build -f deploy/workbench.Dockerfile -t foreman-workbench:ci .
+      - if: steps.scope.outputs.browser != 'false'
+        run: docker build -f deploy/browser.Dockerfile -t foreman-browser:ci .
+
+  secrets:
+    name: No secrets committed
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: >
+          docker run --rm -v "$PWD:/repo" ghcr.io/gitleaks/gitleaks:latest
+          detect --source /repo --redact --verbose
+
+  # When publishing is enabled on a push to main, once the tests, the Console build and the secrets scan have passed: the three images are published to GitHub's
+  # container registry under the repository's owner, as ghcr.io/<owner>/<repository>, -workbench and
+  # -browser. deploy/publish.sh says what is pushed, and in which order. An install made from
+  # published images updates itself from these. A package published from a private repository
+  # starts private: docs/guides/publish-the-images.md says how each is made public, once.
+  publish:
+    name: Publish the images
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.PUBLISH_IMAGES == 'true'
+    needs: [engine, console, secrets]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0  # the Engine's image lists the last 50 commits
+      - name: Sign in to the registry
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+      - run: docker buildx create --use
+      - name: Build and push the three images
+        env:
+          FACTORY_REGISTRY: ghcr.io/${{ github.repository }}  # lower-cased by the script
+        run: deploy/publish.sh
