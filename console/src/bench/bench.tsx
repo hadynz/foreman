@@ -98,7 +98,8 @@ export function Bench({ signed, work, overview, ready }: Props) {
     () => (tickets.data ? new Set(tickets.data.tickets.map((t) => t.id)) : undefined),
     [tickets.data],
   );
-  const ticketIds: number[] = onLine ? [...page.all].filter((id): id is number => id !== null) : [];
+  // Only an opened station defines a ticket stack. The main line mixes unrelated work.
+  const ticketIds: number[] = station ? [...page.all].filter((id): id is number => id !== null) : [];
   const ticketIndex = peek && !peek.related ? ticketIds.indexOf(peek.id) : -1;
   const noun = gallery ? "ideas" : "projects";
   const pending = !repositories.data || !tickets.data;

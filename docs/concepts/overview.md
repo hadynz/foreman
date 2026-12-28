@@ -252,8 +252,11 @@ On a desktop, the line keeps its size even with little work. On wide screens, us
 magnifying glass at the upper right to enlarge the conveyor and its labels by 20%.
 Select it again to return to the normal size. The card and entry field stay the same size.
 
-Select a package to read its card. Select a station name to browse the whole queue
-on a separate conveyor. The draft stack opens just drafts. Select **Up next** to
+Select a package to read its card. On the main line, only cards with pending
+requests stack, and only when **Needs you** has at least two requests.
+
+Select a station name to browse its tickets as a stack on a separate
+conveyor. The draft stack opens just drafts. Select **Up next** to
 include ready work too. **Search station** matches a ticket number, title or project
 across all pages.
 
@@ -283,8 +286,8 @@ the card step through all of them across the factory, even from inside a project
 Each choice on a ticket has its own place in the queue. You can move between requests
 without sending a reply. Your unsent answer stays with its question.
 
-On a phone, swipe left for the next card or right for the previous one. Drag at least a
-quarter of the card’s width and release to send it behind the stack. A shorter drag returns
+On a phone, swipe left for the next card in a stack or right for the previous one.
+Drag at least a quarter of the card’s width and release to send it behind the stack. A shorter drag returns
 it to the front. Scroll up and down inside a long card to read it. **Maximize card** fills
 the screen and keeps it open as you switch cards. **Restore card** returns to the Bench.
 

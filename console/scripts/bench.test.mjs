@@ -2190,6 +2190,59 @@ test("a question, repair and request for approval leave the inspected ticket alo
   assert.deepEqual(writes, []);
 });
 
+test("the main Bench never stacks ordinary tickets or a lone request with other work", async (t) => {
+  const { page, post, scene, open, button } = await owner(t, 390);
+  const { projects: [project] } = await post("/api/projects", { repos: ["atlas"] });
+  const { ticket: seed } = await post("/api/tickets", {
+    project_id: project.id, title: "Trail maps", wanted: "Save maps offline", start: false,
+  });
+  const tickets = ["Trail maps", "Map labels", "Route colours"].map((title, i) => ({
+    ...seed, id: i + 1, key: "T-" + (i + 1), title, state: i ? "checks" : "working",
+  }));
+  const requests = tickets.slice(1).map(t => ({
+    kind: "choice", ticket_kind: "ship", ticket_id: t.id, title: t.title, key: t.key,
+    project_id: project.id, project: project.name, next_step: "Choose",
+    choice: { id: t.id, question: "Change " + t.title + "?", options: ["Yes", "No"] },
+  }));
+  await page.route("**/api/tickets", r => r.fulfill({ json: { tickets } }));
+  await page.route(/\/api\/tickets\/\d+$/, r => r.fulfill({
+    json: { ticket: tickets.find(t => r.request().url().endsWith("/" + t.id)) },
+  }));
+  await page.route("**/api/overview", r => r.fulfill({
+    json: { needs_you: requests, working: [], up_next: [], done_today: [], suggested: [] },
+  }));
+  const card = scene.locator(".bench-preview");
+  async function single(title) {
+    await card.getByRole("heading", { name: title }).waitFor();
+    assert.equal(await scene.locator(".bench-under, .bench-swipe, .bench-card-nav .bench-step").count(), 0);
+    await button("Maximize card").click();
+    await button("Restore card").click();
+    await button("Close preview").click();
+  }
+  await open();
+  await scene.getByRole("region", { name: "Needs you 2" }).waitFor();
+  await button("Inspect Trail maps").click();
+  await single("Trail maps");
+  await button("Inspect Map labels").click();
+  await button("Next decision").click();
+  await card.getByText("Change Route colours?").waitFor();
+  await button("Close preview").click();
+
+  requests.pop();
+  await page.reload();
+  await scene.getByRole("region", { name: "Needs you 1" }).getByText("Change Map labels?").click();
+  await single("Map labels");
+
+  requests.pop();
+  await page.reload();
+  await button("Inspect Map labels").click();
+  await single("Map labels");
+  await button("Checks · 2 tickets").click();
+  await button("Inspect Map labels").click();
+  await button("Next ticket").click();
+  await card.getByRole("heading", { name: "Route colours" }).waitFor();
+});
+
 test("a phone drag reveals the next decision, snaps back or switches, and keeps full screen", async (t) => {
   const { page, post, scene, open, button } = await owner(t, 390);
   const { projects: [project] } = await post("/api/projects", { repos: ["storefront"] });
