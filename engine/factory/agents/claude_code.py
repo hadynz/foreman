@@ -405,6 +405,7 @@ class ClaudeCode:
                 proc.kill()
             if not reader.ended:  # cut off, or it broke: whatever it left running where it ran is stopped
                 await turn.place.stop()
+            await proc.wait()  # reap it: a program left unreaped outlives the loop that started it
         if not reader.ended:
             last = errors.splitlines()[-1] if errors else f"it exited with code {code}"
             missing = code == 127 or "command not found" in errors or "No such file" in errors

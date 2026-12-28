@@ -465,6 +465,7 @@ class Codex:
                 proc.kill()
             if not reader.ended:  # cut off, or it broke: whatever it left running where it ran is stopped
                 await turn.place.stop()
+            await proc.wait()  # reap it: a program left unreaped outlives the loop that started it
         if reader.ended:
             return
         logged_last = errors.splitlines()[-1] if errors else ""

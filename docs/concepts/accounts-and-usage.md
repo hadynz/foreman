@@ -56,6 +56,7 @@ can look back over recent work for waste.
    account: by the email in a Codex subscription's sign-in, or else by agent and kind, such as
    "Claude subscription". It asks nobody for a name.
 2. **Foreman checks the account** by running a small real turn. It can take up to a minute.
+   When the answer arrives, Foreman stops the agent's program and waits for it to end.
    A green dot means the check passed, a red dot means it failed and a hollow dot means
    the account has not been checked. Use the pulse icon to run another check. **Update models**
 on Setup → Providers checks every account of a provider this way, so a newly launched model
