@@ -53,8 +53,8 @@ test("a ticket page shows its status in the bar and keeps its actions in a sheet
   await bar.getByText("Closed", { exact: true }).waitFor();
   await open();
   assert.equal(await sheet.getByRole("menuitem", { name: "Close ticket" }).count(), 0);
-  await sheet.getByRole("menuitem", { name: "Notifications" }).click();
-  await page.waitForURL("**/notifications");
+  // The list of notifications is not part of the Console: the sheet holds no line for it.
+  assert.equal(await sheet.getByRole("menuitem", { name: "Notifications" }).count(), 0);
 });
 
 test("a draft's actions sheet starts it, and a done ticket's sheet leads to its follow-up", async (t) => {
