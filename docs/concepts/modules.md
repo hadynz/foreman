@@ -51,8 +51,8 @@ Choose **Try prototype** to review the current revision
 and send settings with your answer. **Open idea** shows the full history.
 An idea's page shows its status and a three-dots sheet of actions at the top right, as a ticket's page does.
 
-On an idea, open a prototype from its round, a comment or **All prototypes**. On a ticket,
-use the embedded prototype or **Open full screen**. These views and **Open in a new tab** use the same
+Open a prototype from its idea round or ticket question. Both pages also open revisions
+from a comment or **All prototypes**. These views and **Open in a new tab** use the same
 protocol, host and port as the Console in your browser. If you run Foreman behind a
 reverse proxy, forward `/previews/` to Foreman on that same public address.
 

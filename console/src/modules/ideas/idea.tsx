@@ -3,28 +3,26 @@
 import * as React from "react";
 import {
   ActivityIcon, ArrowLeftIcon, ExternalLinkIcon, LinkIcon, LayersIcon, MessageSquareIcon, MoonIcon, PlayIcon, ScrollTextIcon,
-  SparklesIcon, TextIcon, XIcon, ChevronDownIcon, FolderIcon, ExpandIcon, PaperclipIcon, type LucideIcon,
+  SparklesIcon, TextIcon, XIcon, ChevronDownIcon, FolderIcon, PaperclipIcon,
 } from "lucide-react";
 import { api, ticketPath, type Adjustments, type Ticket } from "../../lib/api";
 import { Link, navigate } from "../../lib/router";
 import { useRequest } from "../../lib/use-request";
 import { useTicket } from "../../lib/use-ticket";
-import { when } from "../../lib/utils";
 import { TicketActivityPanel } from "../../components/ticket-activity";
 import { Markdown } from "../../components/markdown";
 import { StagedAdjustments, useAdjustments, type Adjusting } from "../../components/adjustments";
 import { BuildIt } from "./build-it";
 import { WHICH_BUTTON } from "./new-idea";
 import { Confirm } from "../../components/confirm";
-import { useIdeaViewer } from "./previews";
-import { Sharing } from "./sharing";
+import { PrototypeList, useIdeaViewer } from "./previews";
 import { Discussion, discussions, RoundRow } from "./rounds";
 import { asOwner, Shell, type PageActions, type Signed } from "../../components/shell";
 import { IssueLink, ticketStateSays, TicketStateBadge } from "../../components/ticket-state";
 import { Alert } from "../../components/ui/alert";
 import { Button } from "../../components/ui/button";
 import { TextField } from "../../components/fields";
-import { Fact, Facts, Panel, PanelSection, SectionHeader } from "../../components/ui/list";
+import { Fact, Facts, Fold, Panel, PanelSection, SectionHeader } from "../../components/ui/list";
 import {
   EvidenceSection, onTheWeb, Say, TicketPick, Words, type Change_,
 } from "../../pages/ticket";
@@ -242,27 +240,7 @@ export function IdeaPage({ id, signed }: { id: number; signed: Signed }) {
           <Panel className="min-w-0 rounded-lg">
             {ticket.previews.length > 0 && (
               <Fold id="idea-prototypes" icon={LayersIcon} title="All prototypes" count={ticket.previews.length}>
-                <ul className="space-y-2">
-                  {[...ticket.previews].reverse().map((item) => (
-                    <li key={item.id} className="rounded-md border border-border">
-                      <button type="button" onClick={() => show(item.id)}
-                              className="flex min-h-11 w-full items-center gap-2 p-3 text-left text-sm hover:bg-background">
-                        <span className="min-w-0 flex-1 break-words">
-                          <span className="font-semibold">Rev {item.rev}{item.selected ? " · Selected" : ""}</span> · {item.title}
-                        </span>
-                        <ExpandIcon className="size-4 shrink-0" />
-                      </button>
-                      <details>
-                        <summary className="cursor-pointer px-3 py-2 text-xs text-muted-foreground">Links and sharing</summary>
-                        <div className="space-y-1 px-3 pb-2 text-sm">
-                          <p>Published {when(item.created_at)}</p>
-                          <a href={item.path} target="_blank" rel="noreferrer" className="text-primary underline">Open in a new tab</a>
-                        </div>
-                        <Sharing item={item} />
-                      </details>
-                    </li>
-                  ))}
-                </ul>
+                <PrototypeList items={ticket.previews} show={show} />
               </Fold>
             )}
             {open && (
@@ -284,22 +262,6 @@ export function IdeaPage({ id, signed }: { id: number; signed: Signed }) {
       </div>
       {viewer}
     </Shell>
-  );
-}
-
-function Fold({ id, title, icon: Icon, count, initial, children }: {
-  id?: string; title: string; icon: LucideIcon; count?: number; initial?: boolean; children: React.ReactNode;
-}) {
-  return (
-    <details id={id} className="group/fold scroll-mt-14" open={initial}>
-      <summary className="flex min-h-12 cursor-pointer items-center gap-2.5 px-3.5 text-sm font-medium before:hidden! hover:bg-background">
-        <Icon className="size-4 text-muted-foreground" />
-        <span className="flex-1">{title}</span>
-        {count !== undefined && <span className="text-xs text-muted-foreground">{count}</span>}
-        <ChevronDownIcon className="size-4 text-muted-foreground group-open/fold:rotate-180" />
-      </summary>
-      <div className="px-3 pb-3">{children}</div>
-    </details>
   );
 }
 

@@ -34,7 +34,9 @@ test("development mode: add a repository, ship a ticket, answer the agent's ques
   const pages = page.getByRole("navigation", { name: "Pages" });
   const state = page.getByRole("status"); // the ticket's state, on its page
   const activity = page.getByRole("list", { name: "Activity" });
-  const details = page.getByText("Ticket details", { exact: true });
+  const details = page.locator("summary").filter({ hasText: "Ticket details" });
+  const expand = (name) => page.locator("#ticket-" + name + " > summary").click();
+  const discuss = () => page.getByRole("button", { name: /^\d+ comments?$/i }).click();
   const wanted = page.getByRole("heading", { name: "What is wanted" });
   const comments = page.getByRole("list", { name: "Comments" });
   const becomes = (word, timeout) => state.filter({ hasText: new RegExp(`^${word}$`) }).waitFor({ timeout });
@@ -132,6 +134,7 @@ test("development mode: add a repository, ship a ticket, answer the agent's ques
   await details.click();
   await page.getByText("The footer shows the hours, on a phone and on a desktop.").waitFor();
   await becomes("Working", WORK);
+  await expand("activity");
   await activity.getByText("Started").waitFor();
   await shot(page, "ticket-working-390");
   await becomes("Done", WORK);
@@ -139,7 +142,9 @@ test("development mode: add a repository, ship a ticket, answer the agent's ques
   await activity.getByText("Turn ended: completed").waitFor();
   // Development has no eligible classifier. Preserve the fallback on the turn that shipped.
   await activity.getByText(/Hard.*No eligible Simple classifier/).waitFor();
+  await discuss();
   await comments.getByRole("listitem").filter({ hasText: "The agent" }).filter({ hasText: "Opened the change." }).waitFor();
+  await expand("change");
   await page.getByRole("heading", { name: "Change" }).waitFor();
   await page.getByText("Add a line to FACTORY-DEMO.md", { exact: true }).waitFor();
   await page.getByRole("heading", { name: "Evidence" }).waitFor();
@@ -153,7 +158,7 @@ test("development mode: add a repository, ship a ticket, answer the agent's ques
 
   // A comment on it joins the thread, marked as the owner's.
   await page.getByLabel("Add a comment").fill("Thank you.");
-  await page.getByRole("button", { name: "Comment" }).click();
+  await page.getByRole("button", { name: "Comment", exact: true }).click();
   await comments.getByRole("listitem").filter({ hasText: "You" }).filter({ hasText: "Thank you." }).waitFor();
   assert.equal(await page.getByLabel("Add a comment").inputValue(), "");
 
@@ -185,7 +190,14 @@ test("development mode: add a repository, ship a ticket, answer the agent's ques
   assert.equal(await page.getByLabel("Add a comment").count(), 0);
   await shot(page, "ticket-question-390");
 
+  assert.equal(await page.getByText(/shall I go ahead/i).count(), 1);
+  assert.equal(await page.locator("iframe").count(), 0);
+  await asks.getByText("The agent's last word").waitFor();
+  await asks.getByRole("button", { name: "Answer", exact: true }).click();
+  await asks.getByLabel("Your answer").waitFor();
+
   // A new pick applies when the owner answers, without starting another ticket.
+  await details.click();
   await page.getByRole("button", { name: /Agent.*next turn/ }).click();
   await page.getByRole("combobox", { name: "Routing" }).click();
   await page.getByRole("option", { name: "Exact model" }).click();
@@ -196,13 +208,18 @@ test("development mode: add a repository, ship a ticket, answer the agent's ques
 
   // The answer sends the agent on to the change.
   await asks.getByLabel("Your answer").fill("Yes, go ahead. Make it green.");
-  await asks.getByRole("button", { name: "Answer" }).click();
+  await asks.getByRole("button", { name: "Send answer" }).click();
+  await page.getByText("You answered", { exact: false }).waitFor();
+  await page.getByText("Yes, go ahead. Make it green.", { exact: true }).first().waitFor();
   await becomes("Done", WORK);
   assert.equal(await asks.count(), 0);
+  await discuss();
+  await expand("activity");
   await comments.getByRole("listitem").filter({ hasText: "You" }).filter({ hasText: "Make it green." }).waitFor();
   await activity.getByText("Turn ended: completed").nth(1).waitFor();
   await activity.getByText(/You replied.*Make it green/).waitFor();
   await activity.getByText(/Turn 2 ·/).waitFor();
+  await expand("change");
   await page.getByRole("heading", { name: "Evidence" }).waitFor();
 
   // Tickets lists both as Done, and each row opens its ticket.
@@ -263,6 +280,9 @@ test("development mode: add a repository, ship a ticket, answer the agent's ques
   }));
   await page.goto(firstTicket);
   await becomes("Needs you");
+  await expand("activity");
+  await expand("change");
+  await discuss();
   await activity.getByText("Turn ended: failed").waitFor();
   await activity.getByText(failure).waitFor();
   assert.equal(await activity.getByRole("img", { name: "Failed" }).count(), 2);
@@ -281,6 +301,7 @@ test("development mode: add a repository, ship a ticket, answer the agent's ques
     const desk = await browser.newContext({ viewport: { width: 1280, height: 800 }, storageState: await context.storageState() });
     const wide = await desk.newPage();
     await wide.goto(firstTicket);
+    await wide.locator("#ticket-change > summary").click();
     await wide.getByRole("heading", { name: "Evidence" }).waitFor();
     await shot(wide, "ticket-done-1280", { fullPage: true });
     await desk.close();

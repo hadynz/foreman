@@ -43,6 +43,9 @@ test("checks, runs, builds and phases distinguish active work from waits and ter
   await page.route("**/api/builds/7", (route) => route.fulfill({ json: { build } }));
   const list = (name) => page.getByRole("list", { name, exact: true });
   async function marks(name, expected) {
+    if (name === "Phases" || name === "Builds") {
+      await page.locator("summary").getByText(name, { exact: true }).click();
+    }
     await list(name).waitFor();
     const rows = list(name).getByRole("listitem");
     assert.equal(await rows.count(), expected.length, name);

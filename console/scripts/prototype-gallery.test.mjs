@@ -53,7 +53,11 @@ test("browse, search and open a specific prototype revision, then revoke a share
   await page.waitForURL(engine.base + "/tickets/" + ticket.id + "?prototype=1");
   const target = page.locator("#prototype-1");
   const preview = engine.base + "/previews/example/";
-  assert.equal(await target.locator("iframe").evaluate((frame) => frame.src), preview);
+  await page.getByTestId("prototype-banner").waitFor();
+  assert.equal(await page.locator("iframe:visible").evaluate((frame) => frame.src), preview);
+  await page.getByLabel("Close the prototype").click();
+  await page.getByText("All prototypes", { exact: true }).click();
+  await target.getByText("Links and sharing").click();
   assert.equal(await target.getByRole("link", { name: "Open in a new tab" }).evaluate((link) => link.href), preview);
   await target.getByText("Sharing", { exact: true }).click();
   await target.getByRole("button", { name: "Create shared link" }).click();

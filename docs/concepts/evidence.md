@@ -22,11 +22,11 @@ The checks decide pass or fail.
 
 You see evidence in two places:
 
-- on the ticket's page in the Console, above the comments, always, and its newest pictures on the
-  ticket's card on the Bench;
+- under **Evidence** on the ticket's page in the Console, with the newest pictures on the
+  ticket's card on the Bench
 - in the text of the ticket's pull request, under the heading Evidence.
 
-On the ticket, tap a picture or press **Full screen** on a recording to open it at the size of the
+On the ticket, open **Evidence**. Tap a picture or press **Full screen** on a recording to open it at the size of the
 screen. Swipe sideways (or press the arrow keys) to move between pictures, tap the picture to show
 or hide its caption, and close it with the cross or Escape.
 

@@ -717,6 +717,7 @@ test("ten platforms, hidden decisions and stable selection across late responses
   assert.equal(await scene.getByRole("link").count(), 1);
   await link.click();
   await page.waitForURL("**/tickets/101");
+  await page.locator("#ticket-activity > summary").click();
   await page.getByText(/15,200 input.*7,900 cached.*3,200 output/).waitFor();
 });
 
