@@ -161,7 +161,7 @@ export function Composer({ signed, projects, projectId, opened, ready, onCreated
   if (entryShown) {
     return (
       <div className="bc-entry" ref={entry} data-focused={focused || undefined}
-           // The Idea and Project buttons switch in place: pressing one does not open the sheet.
+           // The Ideation and Project buttons switch in place: pressing one does not open the sheet.
            onFocus={(e) => { if (inside || !(e.target as Element).closest(".bc-modes")) setInside(true); }}
            // On a phone the sheet closes only through its buttons: a tapped button there may take no focus.
            onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget) && !onPhone()) setInside(false); }}>
@@ -175,41 +175,43 @@ export function Composer({ signed, projects, projectId, opened, ready, onCreated
           <p className="bc-label" aria-hidden>{mode === "idea" ? "What would you like to explore?" : "What do you want built?"}</p>
           {Idea && <div className="bc-modes" role="group" aria-label="Work context">
             <button id="bench-ideas" type="button" onClick={() => changeMode("idea", !focused && onPhone())} aria-pressed={mode === "idea"}>
-              <SparkleIcon size={15} aria-hidden /> Idea
+              <SparkleIcon size={15} aria-hidden /> Ideation
             </button>
             <button id="bench-projects" type="button" onClick={() => changeMode("ship", !focused && onPhone())} aria-pressed={mode === "ship"}>
               <LayersIcon size={15} aria-hidden /> Project
             </button>
           </div>}
-          <textarea id="bench-field" ref={field} rows={1} aria-label="Describe your work" autoComplete="off"
-                    placeholder={sheet ? SAYS[mode].example(mode === "idea" ? openedProject?.name : project?.name)
-                      : mode === "idea" ? openedProject ? `What would you like to explore in ${openedProject.name}?` : "What would you like to explore?"
-                      : project ? `What should we build in ${project.name}?` : "What should we build?"}
-                    onFocus={() => setTyping(true)} onBlur={() => setTyping(false)}
-                    value={draft.wanted} onChange={(e) => {
-                      const wanted = e.target.value;
-                      setDraft({ ...draft, mode, wanted, selection: rangeOf(e.target) });
-                    }}
-                    onSelect={(e) => {
-                      const selection = rangeOf(e.currentTarget);
-                      if (selection.some((value, i) => value !== draft.selection[i])) setDraft((d) => ({ ...d, selection }));
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === "Escape" && focused) {
-                        setInside(false);
-                        e.currentTarget.blur();
-                      } else if (isContinue(e)) {
-                        e.preventDefault();
-                        advance();
-                      }
-                    }} />
-          <p className="bc-hint-line">{SAYS[mode].hint}</p>
-          {dirty && <button type="button" className="bc-clear" title="Clear" aria-label="Clear" onClick={discard}><XIcon size={15}/></button>}
-          <button type="button" className="bc-go" aria-label="Continue" aria-keyshortcuts="Meta+Enter Control+Enter"
-                  title="Continue" onClick={advance}
-                  disabled={!draft.wanted.trim() || tooLong}>
-            <ArrowUpIcon size={18} aria-hidden /><span>Next</span>
-          </button>
+          <div className="bc-input">
+            <textarea id="bench-field" ref={field} rows={1} aria-label="Describe your work" autoComplete="off"
+                      placeholder={sheet ? SAYS[mode].example(mode === "idea" ? openedProject?.name : project?.name)
+                        : mode === "idea" ? openedProject ? `What would you like to explore in ${openedProject.name}?` : "What would you like to explore?"
+                        : project ? `What should we build in ${project.name}?` : "What should we build?"}
+                      onFocus={() => setTyping(true)} onBlur={() => setTyping(false)}
+                      value={draft.wanted} onChange={(e) => {
+                        const wanted = e.target.value;
+                        setDraft({ ...draft, mode, wanted, selection: rangeOf(e.target) });
+                      }}
+                      onSelect={(e) => {
+                        const selection = rangeOf(e.currentTarget);
+                        if (selection.some((value, i) => value !== draft.selection[i])) setDraft((d) => ({ ...d, selection }));
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Escape" && focused) {
+                          setInside(false);
+                          e.currentTarget.blur();
+                        } else if (isContinue(e)) {
+                          e.preventDefault();
+                          advance();
+                        }
+                      }} />
+            <p className="bc-hint-line">{SAYS[mode].hint}</p>
+            {dirty && <button type="button" className="bc-clear" title="Clear" aria-label="Clear" onClick={discard}><XIcon size={15}/></button>}
+            <button type="button" className="bc-go" aria-label="Continue" aria-keyshortcuts="Meta+Enter Control+Enter"
+                    title="Continue" onClick={advance}
+                    disabled={!draft.wanted.trim() || tooLong}>
+              <ArrowUpIcon size={18} aria-hidden /><span>Next</span>
+            </button>
+          </div>
         </div>
         {tooLong && <p role="alert">Use at most 20,000 characters in your description.</p>}
       </div>

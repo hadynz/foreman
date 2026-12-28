@@ -61,8 +61,8 @@ one before any code is written, on an idea or on an ordinary ticket.
 
 ### Starting on Bench
 
-On Home, choose **Bench**, then **Idea**, and type a thought. Switching to **Project** keeps
-the words. If a project is open on Bench when you choose Idea, the idea is for that project: the
+On the Bench, choose **Ideation** above the text field and type a thought. Switching to **Project** keeps
+the words. If a project is open on Bench when you choose **Ideation**, the idea is for that project: the
 card says "Idea · " and the project's name. You can pick another project on the card, or "No
 project" when there is an ideas repository. A project with several repositories asks which one.
 Enter adds a line. Press **⌘ Enter** on Mac or **Ctrl Enter** elsewhere to open the draft card.
@@ -76,7 +76,7 @@ On a phone each of these steps fills the screen, as a ticket's do: *Idea · Step
 Describe*, then *Step 2 of 2 · Review*, with the main button above the keyboard. See
 [Starting from Bench](tickets.md#starting-from-bench).
 
-Open a request under **Needs you**, or choose **Idea** and select a sketch. The card shows
+Open a request under **Needs you**, or choose **Ideation** and select a sketch. The card shows
 the latest round. On a phone it fills the screen. When several cards are available,
 swipe left or right to move between them. Expand **Round details** for the longer
 explanation.

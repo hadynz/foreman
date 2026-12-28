@@ -227,7 +227,7 @@ Select the project name to go back. The Console remembers grouping on this devic
 Changing it keeps an open card and any unsent reply. The project filter on By stage stays
 separate. With only one project, Bench goes straight to its line.
 
-Choose **Idea** while a project's line is open, and the line stays in view: the idea is for
+Choose **Ideation** while a project's line is open, and the line stays in view: the idea is for
 that project, and its review card says so. You can pick another project there, or none.
 With only one project, Bench shows its line without opening it, so an idea written there
 is for no project until you pick one.
@@ -280,7 +280,7 @@ Change **Drafts** or **Done** under **Show** to update the work and counts immed
 To start work in an empty project, type what you want to build and choose **Continue**.
 You can pick any project when placing the ticket.
 
-Choose **Idea** to explore sketches independently of a project. Switching between **Idea**
+Choose **Ideation** to explore sketches independently of a project. Switching between **Ideation**
 and **Project** keeps your words.
 
 Choose **Continue** to review your idea or ticket in a draft card. Select the title or
