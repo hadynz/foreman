@@ -13,6 +13,7 @@
 
    A list in groups is a `ListBox` holding a `ListGroup` heading and `Rows` for each group. Something with real
    controls or a lot to say keeps them, in the same language: a `Panel` of hairline-separated `PanelSection`s. */
+import { ChevronDownIcon, type LucideIcon } from "lucide-react";
 import * as React from "react";
 import { Link } from "../../lib/router";
 import { ago, cn, when } from "../../lib/utils";
@@ -296,6 +297,22 @@ function Fact({ name, children }: { name: string; children: React.ReactNode }) {
 /** The small muted name over one part of a panel. */
 function PanelTitle({ className, ...props }: React.ComponentProps<"h3">) {
   return <h3 data-slot="panel-title" className={cn("text-sm font-medium text-muted-foreground", className)} {...props} />;
+}
+
+export function Fold({ id, title, icon: Icon, count, initial, detailsRef, children }: {
+  id?: string; title: string; icon: LucideIcon; count?: number; detailsRef?: React.Ref<HTMLDetailsElement>; initial?: boolean; children: React.ReactNode;
+}) {
+  return (
+    <details ref={detailsRef} id={id} className="group/fold scroll-mt-14" open={initial}>
+      <summary className="flex min-h-12 cursor-pointer items-center gap-2.5 px-3.5 text-sm font-medium before:hidden! hover:bg-background">
+        <Icon className="size-4 text-muted-foreground" />
+        <span className="flex-1">{title}</span>
+        {count !== undefined && <span className="text-xs text-muted-foreground">{count}</span>}
+        <ChevronDownIcon className="size-4 text-muted-foreground group-open/fold:rotate-180" />
+      </summary>
+      <div className="px-3 pb-3">{children}</div>
+    </details>
+  );
 }
 
 export {

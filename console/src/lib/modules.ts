@@ -5,7 +5,13 @@ import type { Adjusting } from "../components/adjustments";
 import type { Place } from "../components/jump";
 import type { SetupPage } from "../components/setup-pages";
 import type { Page, Signed } from "../components/shell";
-import type { Meta, Overview, Preview, Project, Settings, Ticket, TicketKind, NeedsYou } from "./api";
+import type { Meta, Overview, Project, Settings, Ticket, TicketKind, NeedsYou } from "./api";
+
+export type TicketPrototypes = {
+  list: ReactNode;
+  thumbnail: ReactNode;
+  revision: (id?: number | null) => ReactNode;
+};
 
 type Screen = ComponentType<{ signed: Signed }>;
 type Limit = ComponentType<{ settings: Settings; save: (changes: Partial<Settings>) => Promise<void> }>;
@@ -34,7 +40,7 @@ export type ConsoleModule = {
   Limits?: Limit;
   ProjectMachines?: ComponentType<{ signed: Signed; project: Project }>;
   TicketBuilds?: ComponentType<{ signed: Signed; ticket: Ticket; onChanged: () => void }>;
-  Previews?: ComponentType<{ items: Preview[]; adjusting: Adjusting }>;
+  Previews?: ComponentType<{ adjusting: Adjusting; children: (views: TicketPrototypes) => ReactNode }>;
   PrototypeFirst?: ComponentType<{ checked: boolean; disabled?: boolean; onChange: (on: boolean) => void }>;
   WaitLine?: Wait;
   WaitMark?: Wait;

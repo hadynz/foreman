@@ -58,11 +58,16 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }], ["deskto
     const { engine, page, ticket, shown } = await owner(t, viewport);
     await page.goto(engine.base + "/tickets/" + ticket.id);
     const list = page.getByRole("list", { name: "Evidence" });
+    const latest = page.getByRole("button", { name: "After: the tabs have their own space." });
+    await latest.waitFor();
+    assert.equal(await list.isVisible(), false);
+    await page.getByRole("button", { name: /^\d+ comments?$/i }).click();
+    await page.getByRole("button", { name: "View all evidence" }).click();
     await list.waitFor();
     assert.equal(await list.getByRole("img").count(), 2);
     const top = async (locator) => (await locator.boundingBox()).y;
-    assert.ok(await top(list) < await top(page.getByRole("list", { name: "Comments" })));
-    assert.ok(await top(list) < await top(page.getByRole("button", { name: "Follow up" })));
+    assert.ok(await top(latest) < await top(page.getByRole("list", { name: "Comments" })));
+    assert.ok(await top(latest) < await top(page.getByRole("button", { name: "Follow up" })));
     // Two tall phone pictures must not push everything else away: each is held to a readable height.
     for (const img of await list.getByRole("img").all()) assert.ok((await img.boundingBox()).height <= 300);
     const full = list.getByRole("link", { name: "Open after.png at its full size" });
@@ -75,10 +80,12 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }], ["deskto
 
     shown.url = "https://github.com/sam/garden-shop/pull/7";
     await page.reload();
+    await page.locator("#ticket-evidence > summary").click();
     await page.getByText("does not show every picture").waitFor();
     await shot(page, `evidence-no-token-${name}`, { fullPage: true });
     shown.evidence = EVIDENCE.map((one) => ({ ...one, on_change: one.media_type.startsWith("image/") }));
     await page.reload();
+    await page.locator("#ticket-evidence > summary").click();
     await list.waitFor();
     assert.equal(await page.getByText("does not show every picture").count(), 0);
   });

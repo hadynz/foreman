@@ -8,6 +8,7 @@ terms:
   - Follow-up
   - Notification
 covers:
+  - console/src/pages/ticket.tsx
   - console/src/bench/composer.tsx
   - console/src/lib/creation.ts
   - engine/factory/modules/github/__init__.py
@@ -27,7 +28,12 @@ covers:
 A **ticket** is one unit of work. It says what you want and what done looks like. A ticket holds
 the intent: an agent reads it, and nothing else, to know what to build.
 
-On the ticket page, **Ticket details** shows what you want and what done looks like.
+On the ticket page, **The agent's last word** shows its latest comment and when it arrived.
+If the agent asks a question, choose **Answer** there. A prototype appears with the question
+only when the agent linked one. Your answer stays beside the question until the agent writes again.
+Open **Comments** to read the thread, including earlier questions and answers.
+
+**Ticket details** shows what you want, what done looks like and the agent for the next turn.
 It opens by default for a draft and folds away when you start the ticket. If you open or
 close it yourself, this browser remembers your choice for that ticket. The title, state
 and actions stay visible either way.
@@ -65,8 +71,9 @@ A ticket is in one state at a time:
 | Shelved | An idea you put aside |
 
 A **phase** is a stage a ticket passed through, recorded at the moment it happened: draft, up
-next, working, checks, approval, done. The ticket's page shows them as a timeline. The newest
-phase says where the ticket stands.
+next, working, checks, approval, done. Open **Phases** on the ticket to see the timeline.
+Open **Activity** for agent usage and the log of each session. The three dots at the top of
+the page also take you straight to these sections.
 
 On the Bench, a ticket in **Checks** can be waiting for a job to start. A running check or
 trial build takes precedence. If nothing is running, Foreman shows a failure, including
@@ -262,8 +269,11 @@ recording, or the output of a command, each with a caption. You see it on the ti
 listed in the pull request. Evidence is the agent's claim, not proof. The checks decide pass or
 fail. [Evidence](evidence.md) says how a picture is taken and how it gets to the pull request.
 
-Evidence is near the top of the ticket's page, above the comments. The ticket's card on the
-Bench shows its newest pictures.
+When a change is open, the latest picture or recording appears with the agent's update.
+Choose **View all evidence** for every attachment and **Change and checks** for the full
+description and check results. If the change needs your approval, choose **Approve and merge**
+and confirm, or **Ask for a change** to send the agent back. The ticket's card on the Bench
+shows its newest pictures.
 
 An agent can also leave you a choice when its work is finished. The choice does not hold the
 work up. You pick an option on the ticket's page, or dismiss it. On a ticket that is done, a pick

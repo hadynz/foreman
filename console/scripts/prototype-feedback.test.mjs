@@ -34,14 +34,21 @@ test("a reply sends only the settings of its revision and keeps the other revisi
     return route.fulfill({ json: { ticket } });
   });
   await page.goto(engine.base + "/tickets/" + ticket.id + "?prototype=41");
+  await page.getByTestId("prototype-banner").getByText(/Search 1/).waitFor();
+  assert.equal(await page.locator("iframe").count(), 1);
+  await page.getByLabel("Close the prototype").click();
+  await page.getByRole("button", { name: "Add a comment" }).click();
   const field = page.getByLabel("Feedback for");
   await field.waitFor();
   assert.equal(await field.inputValue(), "41");
+  await page.getByText("All prototypes", { exact: true }).click();
   for (const rev of [1, 2]) {
+    await page.getByRole("button", { name: "Rev " + rev + " · Search " + rev }).click();
     const frame = page.frameLocator("iframe").nth(rev - 1);
     await frame.locator("body").evaluate((_, columns) => {
       parent.postMessage({ source: "factory-prototype", type: "staged", adjustments: { columns } }, "*");
     }, rev);
+    await page.getByLabel("Close the prototype").click();
   }
   await page.getByText("columns: 1", { exact: true }).waitFor();
   await page.getByText(/other revision/).waitFor();

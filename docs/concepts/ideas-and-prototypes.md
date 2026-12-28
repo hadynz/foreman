@@ -169,9 +169,9 @@ comment. Your comments there reach the exploring session.
    source, title, revision, publication time and optional description and image. Anyone with
    access to the ideas repository can read that metadata and the site. Old folders and links
    stay in place. Sync keeps existing local revisions intact and adds new ones from other factories.
-3. **You open it.** On an idea, tap the prototype in its round or choose a revision under
-   **All prototypes**. Expand **Links and sharing** to open a separate tab, select a revision
-   or share it. On a ticket, choose **Open full screen**. Both viewers use a yellow bar that says
+3. **You open it.** Tap the prototype in an idea round or beside a ticket question.
+   On either page, tap a revision in a comment or choose one under **All prototypes**. Expand **Links and sharing** to open a separate tab, select a revision
+   or share it. Both pages open the revision full screen with a yellow bar that says
    PROTOTYPE, with a **Back** button and a cross to close. Back goes to the prototype's previous
    screen, when the prototype includes the factory's script and keeps its screens in the browser's
    history (a hash such as `#detail`, or `history.pushState`); otherwise it does nothing. Its

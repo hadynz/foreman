@@ -74,6 +74,7 @@ test("change the next turn, remember favourite models and supported reasoning ac
     return route.fulfill({ json: { ticket } });
   });
   await page.goto(url);
+  await page.getByText("Ticket details", { exact: true }).click();
   const button = (name) => page.getByRole("button", { name, exact: typeof name === "string" });
   const radio = (name) => page.getByRole("radio", { name, exact: true });
   await button(/Agent.*opus.*Low/i).waitFor();
@@ -152,6 +153,7 @@ test("Automatic separates the assessment from the agent that will do the work", 
     classification: { status: "pending", pick: classifier, category: null, version: 1, failure: null, usage: null },
   };
   await page.goto(url);
+  await page.getByText("Ticket details", { exact: true }).click();
   await page.getByText("Automatic will assess this work at start.").waitFor();
 
   ticket.routing.reason = "Automatic is assessing this work.";
@@ -209,6 +211,8 @@ test("ticket activity keeps old sessions, turn settings and the reading position
       turns: ticket.sessions[old ? 0 : 1].turns } });
   });
   await page.goto(url);
+  await page.getByText("Ticket details", { exact: true }).click();
+  await page.locator("#ticket-activity > summary").click();
   const activity = page.getByRole("list", { name: "Activity", exact: true });
   await activity.getByText("Step 59").waitFor();
   await activity.getByText("Earlier attempt").waitFor();

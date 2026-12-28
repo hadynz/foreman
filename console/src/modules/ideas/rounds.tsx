@@ -37,7 +37,7 @@ export function discussions(ticket: Ticket) {
 
 type Viewer = { previews: Preview[]; show: (id: number) => void };
 
-function Revision({ item, show }: { item: Preview; show: Viewer["show"] }) {
+export function Revision({ item, show }: { item: Preview; show: Viewer["show"] }) {
   return (
     <button type="button" onClick={() => show(item.id)} aria-label={`Open prototype revision ${item.rev}`}
             className="mx-1 inline-flex min-h-8 items-center gap-1 align-middle font-medium text-primary hover:underline">
@@ -59,7 +59,7 @@ export function Discussion({ comments, owner, previews, show }: Viewer & { comme
   );
 }
 
-function Thumbnail({ item, show }: { item: Preview; show: Viewer["show"] }) {
+export function Thumbnail({ item, show }: { item: Preview; show: Viewer["show"] }) {
   const [failed, setFailed] = React.useState(false);
   const image = !!item.has_thumbnail && !failed;
   return (

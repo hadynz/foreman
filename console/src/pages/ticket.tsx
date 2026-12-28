@@ -1,17 +1,15 @@
-/* One ticket: what is wanted, what the owner can do now, what ran after its merge, the comments, what the agent did,
-   the change, its builds, and the phases it has been through. A ticket whose change touches its repository's setup
-   script shows the trial build with the approval, and each session says which image it ran on. On a wide screen the
-   thread and the activity are the main column and the ticket's facts, its options and its phases a narrower one at
-   the right; on a phone it is one column, top to bottom in that order. It keeps itself fresh. */
+/* The latest message and decision stay together. Details and history open in place, including
+   when reached from the actions sheet or an activity link. */
 import * as React from "react";
 import {
+  ArrowRightIcon, ChevronDownIcon, ExpandIcon, FolderIcon, LayersIcon, PaperclipIcon, Settings2Icon,
   ExternalLinkIcon, FlagIcon, GitMergeIcon, GitPullRequestIcon, LinkIcon, ListChecksIcon, MessageSquareIcon,
   MessageSquarePlusIcon, MessageSquareReplyIcon, PencilIcon, PlayIcon, ActivityIcon, XIcon,
 } from "lucide-react";
 import {
   api, ApiError, type Adjustments, type Change, type Choice, type Comment, type Evidence, type Ticket,
 } from "../lib/api";
-import { installed, ticketEnabled } from "../lib/modules";
+import { installed, ticketEnabled, type TicketPrototypes } from "../lib/modules";
 import { TicketUsage } from "../bench/preview";
 import { Link, navigate, useLocation } from "../lib/router";
 import { useSeveralRepos } from "../lib/projects";
@@ -35,49 +33,19 @@ import { Button } from "../components/ui/button";
 import { Confirm } from "../components/confirm";
 import { EvidenceViewer, isViewable } from "../components/evidence-viewer";
 import { CheckField, Field, TextField } from "../components/fields";
-import { Fact, Facts, Panel, PanelSection, PanelTitle, SectionHeader, Tag } from "../components/ui/list";
+import { Fact, Facts, Fold, Panel, PanelSection, PanelTitle, SectionHeader, Tag } from "../components/ui/list";
 import { ModuleOff } from "./modules";
 import { MERGES_BY_ITSELF, PRIORITY, TICKET_SAYS } from "./new-ticket";
 
-/* A ticket's page, and an idea's, in two columns from 1024px: the thread at the left, the facts at the right. Below
-   that width the columns are not boxes at all, and every part of either falls into one column in the order its
-   `at` says, which is the order the page has on a phone. A part with nothing in it takes no room. */
-const AT = [
-  "", "order-1", "order-2", "order-3", "order-4", "order-5", "order-6", "order-7", "order-8", "order-9", "order-10",
-  "order-11", "order-12", "order-13", "order-14", "order-15", "order-16", "order-17", "order-18", "order-19", "order-20",
-];
-
-export function Sheet({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex max-w-7xl flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-x-8">
-      {children}
-    </div>
-  );
-}
-
-export function Column({ children }: { children: React.ReactNode }) {
-  return <div className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">{children}</div>;
-}
-
-/** `at`: where the part comes on a phone, counting from 1. */
-export function Part({ at, id, className, children }: { at: number; id?: string; className?: string; children?: React.ReactNode }) {
-  return <div id={id} className={cn("min-w-0 empty:hidden lg:order-none", id && "scroll-mt-14", AT[at], className)}>{children}</div>;
-}
-
-/** The agent's last word on a ticket, set apart. */
-export function LastWord({ word }: { word: { body: string; at: string } }) {
-  return (
-    <div className="rounded-md border border-border bg-background px-3 py-2 text-sm">
-      <p className="text-xs text-muted-foreground">
-        The agent's last word · <time dateTime={word.at}>{when(word.at)}</time>
-      </p>
-      <Markdown lines className="mt-0.5">{word.body}</Markdown>
-    </div>
-  );
+function reveal(id: string) {
+  const target = document.getElementById(id);
+  const details = target?.closest("details");
+  if (details) details.open = true;
+  target?.scrollIntoView({ behavior: "smooth", block: "start" });
+  return target;
 }
 
 const waits = "rounded-md border border-warn/40 bg-warn/5 p-4 sm:p-3"; // something that waits on the owner
-const mergeable = "rounded-md border border-ok/50 bg-ok/10 p-4 sm:p-3"; // a change that is ready for the owner to merge
 
 /** Whether to throw confetti: once, when the page sees the ticket's change become merged. That is after the owner
     approves it here, and when a ticket being watched merges by itself. A ticket that had merged before the page
@@ -99,26 +67,30 @@ function useMerged(ticket: Ticket | null) {
 export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
   const { ticket, activity, error, missing, moduleOff, refresh, change } = useTicket(id, signed.onSignedOut);
   const start = useRequest();
-  const approve = useRequest();
   const close = useRequest();
   const menu = useRequest();                 // what the actions sheet asks of the Engine; its refusal shows at the top
   const [closing, setClosing] = React.useState(false);
-  const [approving, setApproving] = React.useState(false); // "Approve and merge" in the actions sheet asks first
+  const [approving, setApproving] = React.useState(false);
   const [editing, setEditing] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
   const adjusting = useAdjustments(ticket); // what the owner staged in a prototype shown here, sent with their next reply
   const confetti = useMerged(ticket);
   const several = useSeveralRepos(signed.onSignedOut);
   const { modules } = signed.meta;
-  const activityRef = React.useRef<HTMLDivElement>(null);
+  const [discussing, discuss] = React.useState(false);
+  const [writing, writeIn] = React.useState<string>();
+  const current = React.useRef<HTMLDetailsElement>(null);
   const focus = useLocation().search.get("focus");
   const loadedId = ticket?.id;
   React.useEffect(() => {
     if (focus === "activity" && loadedId) {
-      activityRef.current?.focus();
-      activityRef.current?.scrollIntoView({block:"center"});
+      reveal("ticket-activity")?.querySelector("summary")?.focus({ preventScroll: true });
     }
   }, [focus, loadedId]);
+  const pending = ticket?.sessions.at(-1)?.question;
+  React.useEffect(() => {
+    if (current.current) current.current.open = true;
+  }, [pending, ticket?.state, ticket?.last_word?.at]);
   const isIdea = modules.ideas && ticket?.kind === "idea";
   // An idea has a page of its own.
   React.useEffect(() => { if (isIdea) navigate(`/ideas/${id}`, true); }, [isIdea, id]);
@@ -147,14 +119,22 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
   const question = newest?.state === "needs_owner" ? newest.question : null;
   const heldForPrototype = ticket.prototype_first && !modules.ideas;
   const stopped = ticket.state === "needs_owner" && newest?.state === "failed";
-  // The question waiting for an answer is shown on its own above, so it is left out of the comments until answered.
-  const last = ticket.comments.at(-1);
-  // The factory asks too, when sessions keep ending without a report or a question.
-  const asker = question && last?.who === "factory" && last.body === question ? "The factory asks" : "The agent asks";
-  const comments = question && (last?.who === "agent" || last?.who === "factory") && last.body === question
-    ? ticket.comments.slice(0, -1) : ticket.comments;
-  const say = (body: string, adjustments?: Adjustments) =>
-    asOwner(signed, () => change(() => api.comment(id, body, adjustments, adjusting.previewId)));
+  // A question is also a comment. Keep it out of the thread until the owner answers.
+  const asked = question ? [...ticket.comments].reverse().find((c) => c.who !== "owner" && c.body === question) : null;
+  const factoryAsks = asked?.who === "factory";
+  const asker = factoryAsks ? "The factory asks" : "The agent asks";
+  const comments = ticket.comments.filter((c) => c !== asked);
+  const word = ticket.last_word;
+  // Only a reply to a wait counts as an answer. A comment on a change can also restart work.
+  const wait = [...ticket.phases].reverse().find((phase) => phase.state === "needs_owner");
+  const resumed = wait && ticket.phases[ticket.phases.indexOf(wait) + 1];
+  const answer = !question && word && wait && word.at <= wait.at && resumed?.state === "working"
+    ? comments.find((c) => c.who === "owner" && c.created_at >= wait.at && c.created_at <= resumed.at) : undefined;
+  const say = async (body: string, adjustments?: Adjustments) => {
+    await asOwner(signed, () => change(() => api.comment(id, body, adjustments, adjusting.previewId)));
+    if (question) writeIn(undefined);
+    else discuss(true);
+  };
   // While the change is open, a comment sends the agent back to change it.
   const changeOpen = ticket.state === "checks" || ticket.state === "approval";
   const shown = ticket.change;
@@ -172,7 +152,6 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
       throw e;
     }
   }
-  const approveShown = (commit: string) => approve.run(() => approveCommit(commit));
 
   const assigned = ticket.assignees?.map((login) => "@" + login).join(", ");
   const blocked = ticket.worker === "" || (!!assigned && !ticket.mine);
@@ -181,12 +160,16 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
   // far down the page the owner has read.
   const live = ticket.state !== "done" && ticket.state !== "closed";
   const { label, tone, hollow } = ticketStateSays(ticket.state, ticket.kind);
-  const jump = (id: string) => () => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
-  // To a box the owner writes in: bring it into view and put the cursor in it.
-  const write = (id: string) => () => {
-    jump(id)();
-    document.getElementById(id)?.querySelector("textarea")?.focus({ preventScroll: true });
+  const jump = (id: string) => () => {
+    if (id === "ticket-comments") discuss(true);
+    requestAnimationFrame(() => reveal(id));
   };
+  const write = (id: string) => () => {
+    writeIn(id);
+    requestAnimationFrame(() => reveal(id)?.querySelector("textarea")?.focus({ preventScroll: true }));
+  };
+  const Previews = installed.find((m) => modules[m.name] && m.Previews)?.Previews;
+  const hasPreviews = !!Previews && ticket.previews.length > 0;
   // Whether the page offers Start now, and may press it: the same test as the Start button further down.
   const startable = !heldForPrototype && (ticket.state === "draft" || stopped);
   const openChoices = ticket.choices.some((c) => c.state === "open");
@@ -240,11 +223,278 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
         items: [
           ...(shown ? [{ label: "Change and checks", icon: GitPullRequestIcon, onSelect: jump("ticket-change") }] : []),
           { label: "Comments", icon: MessageSquareIcon, onSelect: jump("ticket-comments") },
+          ...(hasPreviews ? [{ label: "All prototypes", icon: LayersIcon, onSelect: jump("ticket-prototypes") }] : []),
+          ...(ticket.evidence.length ? [{ label: "Evidence", icon: PaperclipIcon, onSelect: jump("ticket-evidence") }] : []),
           { label: "Activity", icon: ActivityIcon, onSelect: jump("ticket-activity") },
+          ...(ticket.phases.length ? [{ label: "Phases", icon: FlagIcon, onSelect: jump("ticket-phases") }] : []),
         ],
       },
     ],
   };
+  const approvingChange = ticket.state === "approval" && shown;
+  const done = ticket.state === "done";
+  const replyId = question ? "ticket-question" : done ? "ticket-follow-up" : "ticket-comment";
+  const replyLabel = question ? "Answer" : done ? "Follow up" : changeOpen ? "Ask for a change" : "Add a comment";
+  const toggleReply = (target: string) => writing === target ? writeIn(undefined) : write(target)();
+  const content = (prototypes?: TicketPrototypes) => (
+    <div className="max-w-6xl space-y-3">
+      <div>
+        {error && <Alert variant="destructive" className="mb-3">{error}</Alert>}
+        {menu.error && <Alert variant="destructive" className="mb-3">{menu.error}</Alert>}
+        {close.error && <Alert variant="destructive" className="mb-3">{close.error}</Alert>}
+        <h1 className="text-xl font-bold tracking-tight break-words">{ticket.title}</h1>
+        {ticket.assignees && !ticket.issue_pending && (
+          <p className="mt-1 text-sm text-muted-foreground">
+            {assigned ? "Assigned to " + assigned : ticket.issue_ready ? "Ready · waiting for an assignee" : "Unassigned"}
+          </p>
+        )}
+        <span role="status" className="sr-only">{label}</span>
+        <TicketDetails ticket={ticket}>
+          <Panel>
+            <PanelSection>
+              <Facts>
+                <Fact name="State">
+                  <TicketStateBadge state={ticket.state} kind={ticket.kind} />
+                </Fact>
+                {/* A run review belongs to no project: it says what it is where the project would be. */}
+                {ticket.kind === "review" ? <Fact name="Kind">Run review</Fact>
+                  : ticket.project && <Fact name="Project">{ticket.project}</Fact>}
+                {/* The one repository it works in, said where its project has several. */}
+                {ticket.repo && several(ticket.project_id) && (
+                  <Fact name="Repository"><span className="font-mono text-sm break-all">{ticket.repo}</span></Fact>
+                )}
+                {(ticket.kind === "plan" || ticket.round > 1 || ticket.priority || ticket.prototype_first || ticket.prepare) && (
+                  <Fact name="Labels">
+                    <span className="flex flex-wrap gap-1">
+                      {ticket.kind === "plan" && <Tag>Plan</Tag>}
+                      {ticket.prepare && <Tag title="Made by Prepare this repository: an agent writes its setup script">Prepares its repository</Tag>}
+                      {ticket.round > 1 && <Tag>Follow-up</Tag>}
+                      {ticket.priority && <Tag variant="warning">Priority</Tag>}
+                      {ticket.prototype_first && <Tag>Prototype first</Tag>}
+                    </span>
+                  </Fact>
+                )}
+                {(ticket.issue_pending || onTheWeb(ticket.url)) && <Fact name="Issue"><IssueLink ticket={ticket} /></Fact>}
+                <Relations ticket={ticket} signed={signed} />
+              </Facts>
+            </PanelSection>
+            <TicketPick ticket={ticket} signed={signed} change={change} />
+          </Panel>
+        </TicketDetails>
+        <BuildWaitLine since={newest?.state === "working" ? newest.build_wait_since : null}
+                       className="text-sm break-words text-info" />
+      </div>
+      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-7">
+        <div className="flex min-w-0 flex-col gap-4">
+          <section aria-label={question ? asker : "Latest update"} className="rounded-lg border border-border bg-card">
+            <details ref={current} open className="group/current scroll-mt-14">
+              <summary className="flex min-h-11 cursor-pointer items-center gap-2 p-3.5 text-sm before:hidden! hover:bg-background group-open/current:pb-2 sm:p-3">
+                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="font-semibold">{factoryAsks ? asker : word || question ? "The agent's last word" : label}</span>
+                  {(question || approvingChange) && (
+                    <span className="rounded-sm bg-warn/10 px-1.5 py-0.5 text-xs font-medium text-warn">
+                      {question ? "Answer needed" : "Approval needed"}
+                    </span>
+                  )}
+                  {!question && shown?.host_number && (
+                    <span className="text-xs font-normal text-muted-foreground">Change #{shown.host_number}</span>
+                  )}
+                  {answer && <span className="rounded-sm bg-ok/10 px-1.5 py-0.5 text-xs font-medium text-ok">Answered</span>}
+                  {(asked || word) && <time className="ml-auto text-xs text-muted-foreground">{when(asked?.created_at ?? word!.at)}</time>}
+                </span>
+                <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground group-open/current:rotate-180" />
+              </summary>
+              <div className="flex min-w-0 flex-col gap-3 px-3.5 pb-3.5 sm:px-3 sm:pb-3">
+                {(question || word) && (
+                  <Markdown lines className="text-sm text-muted-foreground [&>p:first-child]:text-lg [&>p:first-child]:leading-snug [&>p:first-child]:font-semibold [&>p:first-child]:text-foreground">
+                    {question || word!.body}
+                  </Markdown>
+                )}
+                {question && word && (factoryAsks || word.body !== question) && (
+                  <div className="border-l-2 border-border pl-3 text-sm">
+                    <p className="text-muted-foreground">The agent's last word · {when(word.at)}</p>
+                    <Markdown lines>{word.body}</Markdown>
+                  </div>
+                )}
+                {answer && (
+                  <div className="border-l-2 border-ok pl-3 text-sm">
+                    <p className="font-semibold">You answered <time className="font-normal text-muted-foreground">{when(answer.created_at)}</time>
+                      {prototypes?.revision(answer.preview_id)}
+                    </p>
+                    <Markdown lines>{answer.body}</Markdown>
+                  </div>
+                )}
+                {question && prototypes?.thumbnail}
+                {heldForPrototype && (ticket.state === "ready" || ticket.state === "draft" || stopped) && (
+                  <Alert variant="warning">
+                    This ticket needs a prototype before work can start. Turn on Ideas and prototypes in{" "}
+                    <Link to="/setup/modules" className="underline">Setup, Modules</Link>.
+                  </Alert>
+                )}
+                {startable && (
+                  <div className="space-y-2">
+                    <p className="text-sm text-muted-foreground">
+                      {ticket.worker === "" ? "Choose your GitHub login in Setup → Modules → GitHub to start work."
+                        : blocked ? "To run this ticket here, assign it only to @" + ticket.worker + " on GitHub."
+                        : ticket.worker && !assigned ? "Start assigns this issue to @" + ticket.worker + " and adds the ready label."
+                        : stopped ? "The last session stopped. Start puts this ticket back in the queue."
+                        : "This is a draft. Start puts it in the queue for an agent."}
+                    </p>
+                    {start.error && <Alert variant="destructive">{start.error}</Alert>}
+                    <Button size="lg" className="w-full sm:w-auto" busy={start.busy} disabled={blocked}
+                            onClick={() => start.run(() => asOwner(signed, () => change(() => api.startTicket(id))))}>
+                      {start.busy ? "Starting…" : "Start"}
+                    </Button>
+                  </div>
+                )}
+                {trial && <TrialBuildPanel trial={trial} />}
+                {!question && shown && <CheckSummary change={shown} />}
+                {!question && shown && ticket.evidence.length > 0 && <EvidencePreview items={ticket.evidence} />}
+                {(shown || ticket.evidence.length > 0) && (
+                  <div className="flex flex-wrap gap-x-4 text-sm font-medium text-primary">
+                    {shown && <button type="button" className="min-h-8" onClick={jump("ticket-change")}>Change and checks</button>}
+                    {ticket.evidence.length > 0 && <button type="button" className="min-h-8" onClick={jump("ticket-evidence")}>View all evidence</button>}
+                  </div>
+                )}
+                {approvingChange && <>
+                  {ticket.floor.length > 0 && (
+                    <div className="mt-2 text-sm">
+                      <p className="font-medium">This change touches the safety floor:</p>
+                      <ul role="list" className="list-disc pl-5">
+                        {ticket.floor.map((rule) => <li key={rule}>{rule}</li>)}
+                      </ul>
+                    </div>
+                  )}
+                  {trial && (
+                    <p className="mt-2 text-sm">
+                      This change touches the repository's setup script. The trial build above says whether the script
+                      builds as this change leaves it.
+                    </p>
+                  )}
+                </>}
+                <div className="flex flex-wrap gap-2">
+                  {approvingChange && <Button variant="success" className="flex-1 sm:flex-none" onClick={() => setApproving(true)}>
+                    <GitMergeIcon /> Approve and merge
+                  </Button>}
+                  <Button variant={approvingChange ? "outline" : "default"} aria-expanded={writing === replyId}
+                          className="flex-1 px-3 font-semibold sm:flex-none" onClick={() => toggleReply(replyId)}>
+                    {replyLabel}{(question || done) && <ArrowRightIcon />}
+                  </Button>
+                  <Button variant="ghost" aria-expanded={discussing} className="flex-1 px-2 sm:flex-none"
+                          onClick={() => discuss(!discussing)}>
+                    <MessageSquareIcon />{comments.length ? `${comments.length} comment${comments.length === 1 ? "" : "s"}` : "Comments"}
+                  </Button>
+                </div>
+                {question && (
+                  <div id="ticket-question" hidden={writing !== "ticket-question"} className="scroll-mt-14">
+                    <Say label="Your answer" hint="Your answer goes to the agent, which carries on with it." button="Send answer"
+                         busyButton="Answering…" primary adjusting={modules.ideas ? adjusting : undefined} onSay={say} />
+                  </div>
+                )}
+                {done && (
+                  <div id="ticket-follow-up" hidden={writing !== "ticket-follow-up"} className="scroll-mt-14">
+                    <FollowUp id={id} signed={signed} change={change} merged={!!shown}
+                              onGitHub={ticket.source === "github" || Boolean(ticket.issue)} />
+                  </div>
+                )}
+                <div id="ticket-comments" hidden={!discussing} className="scroll-mt-14">
+                  {comments.length ? (
+                    <ol role="list" aria-label="Comments" className="divide-y divide-border overflow-hidden rounded-md border border-border">
+                      {comments.map((comment) => <Said key={comment.id} comment={comment} owner={signed.owner.name}
+                                                      revision={prototypes?.revision(comment.preview_id)} />)}
+                    </ol>
+                  ) : <p className="text-sm text-muted-foreground">No comments yet.</p>}
+                </div>
+                {!question && (
+                  <div id="ticket-comment" hidden={writing !== "ticket-comment" && !(done && discussing)} className="scroll-mt-14">
+                    <Say label={changeOpen ? "Ask for a change" : "Add a comment"}
+                         hint={changeOpen ? "Your comment sends the agent back to change it."
+                           : "Kept on the ticket's thread, which the agent can read."}
+                         button="Comment" busyButton="Sending…" adjusting={modules.ideas ? adjusting : undefined}
+                         onSay={say} />
+                  </div>
+                )}
+              </div>
+            </details>
+          </section>
+          <div id="ticket-choices" className="scroll-mt-14 empty:hidden">
+            {openChoices && (
+              <section aria-label="Choices" className="space-y-3">
+                {ticket.choices.filter((c) => c.state === "open").map((c) => (
+                  <ChoiceBox key={c.id} choice={c} signed={signed} change={change} />
+                ))}
+              </section>
+            )}
+          </div>
+          <AfterMergePanel ticket={ticket} signed={signed} change={change} />
+          {(ticket.kind === "plan" || ticket.kind === "review" || ticket.children.length > 0) && (
+            <PlanTickets ticket={ticket} signed={signed} change={change} />
+          )}
+        </div>
+        <Panel className="min-w-0 rounded-lg">
+          {shown && (
+            <Fold id="ticket-change" title="Change and checks" icon={GitPullRequestIcon} initial={ticket.state === "checks"}>
+              <ChangeSection change={shown} checking={ticket.state === "checks"} />
+            </Fold>
+          )}
+          {hasPreviews && (
+            <Fold id="ticket-prototypes" title="All prototypes" icon={LayersIcon} count={ticket.previews.length}>
+              {prototypes?.list}
+            </Fold>
+          )}
+          {ticket.evidence.length > 0 && (
+            <Fold id="ticket-evidence" title="Evidence" icon={PaperclipIcon} count={ticket.evidence.length}>
+              <EvidenceSection items={ticket.evidence} request={shown && onTheWeb(shown.url) ? shown.url : undefined} compact />
+            </Fold>
+          )}
+          <Fold id="ticket-activity" title="Activity" icon={ActivityIcon}>
+            <TicketUsage ticket={ticket} breakdown />
+            {newest ? (
+              <TicketActivityPanel signed={signed} sessions={ticket.sessions} activity={activity} />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                {ticket.state === "draft" ? "Nothing yet. An agent begins once the ticket is started."
+                  : "Waiting for an agent to pick this ticket up."}
+              </p>
+            )}
+          </Fold>
+          {ticket.phases.length > 0 && (
+            <Fold id="ticket-phases" title="Phases" icon={FlagIcon} count={ticket.phases.length}>
+              <ol role="list" aria-label="Phases" className="space-y-1.5 text-sm">
+                {ticket.phases.map((phase, n) => (
+                  <li key={n} className="flex gap-2">
+                    <Mark status={phaseMark(ticket, n)} />
+                    <time dateTime={phase.at} className="w-28 shrink-0 text-muted-foreground">{when(phase.at)}</time>
+                    <p className="min-w-0 break-words">
+                      <span className="font-medium">{ticketStateLabel(phase.state)}</span>
+                      {phase.by && <span className="text-muted-foreground"> · by {phase.by === signed.owner.name ? "you" : phase.by}</span>}
+                    </p>
+                  </li>
+                ))}
+              </ol>
+            </Fold>
+          )}
+          {ticket.builds.length > 0 && installed.map(({ name, TicketBuilds }) => TicketBuilds && modules[name] && (
+            <Fold key={name} title="Builds" icon={ListChecksIcon} count={ticket.builds.length}>
+              <TicketBuilds ticket={ticket} signed={signed} onChanged={refresh} />
+            </Fold>
+          ))}
+          {ticket.choices.some((c) => c.state !== "open") && (
+            <Fold title="Earlier choices" icon={ListChecksIcon}>
+              <ul role="list" aria-label="Earlier choices" className="space-y-1 text-sm text-muted-foreground">
+                {ticket.choices.filter((c) => c.state !== "open").map((c) => (
+                  <li key={c.id} className="break-words">
+                    {c.question} <span className="text-foreground">{c.state === "answered" ? `You chose: ${c.answer}` : "Dismissed"}</span>
+                  </li>
+                ))}
+              </ul>
+            </Fold>
+          )}
+          <Controls ticket={ticket} signed={signed} change={change} editing={editing} onEditing={setEditing} />
+        </Panel>
+      </div>
+    </div>
+  );
   return (
     <Shell title={`${ticket.key} ${ticket.title}`} signed={signed} heading={false} actions={actions}
            crumbs={[{ label: "Tickets", to: "/tickets" }, { label: <span className="font-mono">{ticket.key}</span> }]}>
@@ -260,228 +510,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
                  yes="Approve and merge" yesBusy="Merging…" no="Not yet" request={menu}
                  onConfirm={() => approveCommit(shown.head_commit)} />
       )}
-      <Sheet>
-        <Column>
-          <Part at={1}>
-            {error && <Alert variant="destructive" className="mb-3">{error}</Alert>}
-            {menu.error && <Alert variant="destructive" className="mb-3">{menu.error}</Alert>}
-            {close.error && <Alert variant="destructive" className="mb-3">{close.error}</Alert>}
-            <h1 className="text-lg font-semibold break-words">{ticket.title}</h1>
-            {ticket.assignees && !ticket.issue_pending && (
-              <p className="mt-1 text-sm text-muted-foreground">
-                {assigned ? "Assigned to " + assigned : ticket.issue_ready ? "Ready · waiting for an assignee" : "Unassigned"}
-              </p>
-            )}
-          </Part>
-          <Part at={3}>{ticket.last_word && <LastWord word={ticket.last_word} />}</Part>
-          <Part at={4}><TicketDetails ticket={ticket} /></Part>
-          <Part at={6}>
-            {(ticket.kind === "plan" || ticket.kind === "review" || ticket.children.length > 0) && <PlanTickets ticket={ticket} signed={signed} change={change} />}
-          </Part>
-          <Part at={7}>
-            {installed.map(({ name, Previews }) => Previews && modules[name] && (
-              <Previews key={name} items={ticket.previews} adjusting={adjusting} />
-            ))}
-            {heldForPrototype && (ticket.state === "ready" || ticket.state === "draft" || stopped) && (
-              <Alert variant="warning">
-                This ticket needs a prototype before work can start. Turn on Ideas and prototypes in{" "}
-                <Link to="/setup/modules" className="underline">Setup, Modules</Link>.
-              </Alert>
-            )}
-          </Part>
-          <Part at={8}>
-            {startable && (
-              <div className="space-y-2">
-                <p className="text-sm text-muted-foreground">
-                  {ticket.worker === "" ? "Choose your GitHub login in Setup → Modules → GitHub to start work."
-                    : blocked ? "To run this ticket here, assign it only to @" + ticket.worker + " on GitHub."
-                    : ticket.worker && !assigned ? "Start assigns this issue to @" + ticket.worker + " and adds the ready label."
-                    : stopped ? "The last session stopped. Start puts this ticket back in the queue."
-                    : "This is a draft. Start puts it in the queue for an agent."}
-                </p>
-                {start.error && <Alert variant="destructive">{start.error}</Alert>}
-                <Button size="lg" className="w-full sm:w-auto" busy={start.busy} disabled={blocked}
-                        onClick={() => start.run(() => asOwner(signed, () => change(() => api.startTicket(id))))}>
-                  {start.busy ? "Starting…" : "Start"}
-                </Button>
-              </div>
-            )}
-          </Part>
-          <Part at={9}><AfterMergePanel ticket={ticket} signed={signed} change={change} /></Part>
-          <Part at={9} className="space-y-3">
-            {/* Outside the panel: after a refusal the ticket may no longer wait for approval, and the words must stay. */}
-            {approve.error && <Alert variant="destructive">{approve.error}</Alert>}
-            {/* Over the approval, so that it is read before the button under it is pressed. */}
-            {trial && <TrialBuildPanel trial={trial} />}
-            {ticket.state === "approval" && shown && (
-              <section aria-labelledby="waits-for-approval" className={mergeable}>
-                <h2 id="waits-for-approval" className="text-lg font-semibold">This change waits for your approval</h2>
-                <p className="mt-1 text-sm">Look at the change and its evidence below, then approve it if it is what you wanted.</p>
-                {ticket.floor.length > 0 && (
-                  <div className="mt-2 text-sm">
-                    <p className="font-medium">This change touches the safety floor:</p>
-                    <ul role="list" className="list-disc pl-5">
-                      {ticket.floor.map((rule) => <li key={rule}>{rule}</li>)}
-                    </ul>
-                  </div>
-                )}
-                {trial && (
-                  <p className="mt-2 text-sm">
-                    This change touches the repository's setup script. The trial build above says whether the script
-                    builds as this change leaves it.
-                  </p>
-                )}
-                <Button variant="success" size="lg" className="mt-3 w-full sm:w-auto" busy={approve.busy}
-                        onClick={() => approveShown(shown.head_commit)}>
-                  {approve.busy ? "Merging…" : "Approve and merge"}
-                </Button>
-              </section>
-            )}
-          </Part>
-          <Part at={10} id="ticket-question">
-            {question && (
-              <section aria-labelledby="the-agent-asks" className={waits}>
-                <h2 id="the-agent-asks" className="text-sm font-semibold text-warn">{asker}</h2>
-                <Markdown lines className="mt-1 text-lg font-medium">{question}</Markdown>
-                <Say label="Your answer" hint="Your answer goes to the agent, which carries on with it." button="Answer"
-                     busyButton="Answering…" primary adjusting={modules.ideas ? adjusting : undefined} onSay={say} />
-              </section>
-            )}
-          </Part>
-          <Part at={11} id="ticket-choices">
-            {openChoices && (
-              <section aria-label="Choices" className="space-y-3">
-                {ticket.choices.filter((c) => c.state === "open").map((c) => (
-                  <ChoiceBox key={c.id} choice={c} signed={signed} change={change} />
-                ))}
-              </section>
-            )}
-          </Part>
-          <Part at={12}>
-            {ticket.evidence.length > 0 && (
-              <EvidenceSection items={ticket.evidence} request={onTheWeb(ticket.change?.url ?? "") ? ticket.change!.url : undefined} />
-            )}
-          </Part>
-          <Part at={13} id="ticket-follow-up">
-            {ticket.state === "done" && (
-              <FollowUp id={id} signed={signed} change={change} merged={ticket.change !== null}
-                        onGitHub={ticket.source === "github" || Boolean(ticket.issue)} />
-            )}
-          </Part>
-          <Part at={14} id="ticket-comments">
-            <SectionHeader title="Comments" count={comments.length > 0 ? comments.length : undefined} />
-            {comments.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No comments yet.</p>
-            ) : (
-              <Panel className="overflow-hidden">
-                <ol role="list" aria-label="Comments" className="divide-y divide-border">
-                  {comments.map((comment) => <Said key={comment.id} comment={comment} owner={signed.owner.name} />)}
-                </ol>
-              </Panel>
-            )}
-            {!question && (
-              <Say label={changeOpen ? "Ask for a change" : "Add a comment"}
-                   hint={changeOpen ? "Your comment sends the agent back to change it."
-                     : "Kept on the ticket's thread, which the agent can read."}
-                   button="Comment" busyButton="Sending…" adjusting={modules.ideas ? adjusting : undefined} onSay={say} />
-            )}
-          </Part>
-          <Part at={15} id="ticket-activity">
-            <div ref={activityRef} tabIndex={-1}>
-              <SectionHeader title="Activity" />
-              <TicketUsage ticket={ticket} breakdown />
-            </div>
-            {newest ? (
-              <TicketActivityPanel signed={signed} sessions={ticket.sessions} activity={activity} />
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                {ticket.state === "draft" ? "Nothing yet. An agent begins once the ticket is started."
-                  : "Waiting for an agent to pick this ticket up."}
-              </p>
-            )}
-          </Part>
-          <Part at={16} id="ticket-change">{shown && <ChangeSection change={shown} checking={ticket.state === "checks"} />}</Part>
-          <Part at={17}>
-            {installed.map(({ name, TicketBuilds }) => TicketBuilds && modules[name] && (
-              <TicketBuilds key={name} ticket={ticket} signed={signed} onChanged={refresh} />
-            ))}
-          </Part>
-          <Part at={18}>
-            {ticket.choices.some((c) => c.state !== "open") && (
-              <>
-                <SectionHeader title="Earlier choices" />
-                <ul role="list" aria-label="Earlier choices" className="space-y-1 text-sm text-muted-foreground">
-                  {ticket.choices.filter((c) => c.state !== "open").map((c) => (
-                    <li key={c.id} className="break-words">
-                      {c.question} <span className="text-foreground">{c.state === "answered" ? `You chose: ${c.answer}` : "Dismissed"}</span>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-          </Part>
-        </Column>
-
-        <Column>
-          <Part at={2}>
-            <Panel>
-              <PanelSection>
-                <Facts>
-                  <Fact name="State">
-                    <TicketStateBadge role="status" state={ticket.state} kind={ticket.kind} />
-                    {/* Its session waits while its repository's image is built: it is working, and holds no slot. */}
-                    <BuildWaitLine since={newest?.state === "working" ? newest.build_wait_since : null}
-                                   className="mt-1 text-sm break-words text-info" />
-                  </Fact>
-                  {/* A run review belongs to no project: it says what it is where the project would be. */}
-                  {ticket.kind === "review" ? <Fact name="Kind">Run review</Fact>
-                    : ticket.project && <Fact name="Project">{ticket.project}</Fact>}
-                  {/* The one repository it works in, said where its project has several. */}
-                  {ticket.repo && several(ticket.project_id) && (
-                    <Fact name="Repository"><span className="font-mono text-sm break-all">{ticket.repo}</span></Fact>
-                  )}
-                  {(ticket.kind === "plan" || ticket.round > 1 || ticket.priority || ticket.prototype_first || ticket.prepare) && (
-                    <Fact name="Labels">
-                      <span className="flex flex-wrap gap-1">
-                        {ticket.kind === "plan" && <Tag>Plan</Tag>}
-                        {ticket.prepare && <Tag title="Made by Prepare this repository: an agent writes its setup script">Prepares its repository</Tag>}
-                        {ticket.round > 1 && <Tag>Follow-up</Tag>}
-                        {ticket.priority && <Tag variant="warning">Priority</Tag>}
-                        {ticket.prototype_first && <Tag>Prototype first</Tag>}
-                      </span>
-                    </Fact>
-                  )}
-                  {(ticket.issue_pending || onTheWeb(ticket.url)) && <Fact name="Issue"><IssueLink ticket={ticket} /></Fact>}
-                  <Relations ticket={ticket} signed={signed} />
-                </Facts>
-              </PanelSection>
-              <TicketPick ticket={ticket} signed={signed} change={change} />
-            </Panel>
-          </Part>
-          <Part at={5}><Controls ticket={ticket} signed={signed} change={change} editing={editing} onEditing={setEditing} /></Part>
-          <Part at={19}>
-            {ticket.phases.length > 0 && (
-              <>
-                <SectionHeader title="Phases" />
-                <Panel>
-                  <ol role="list" aria-label="Phases" className="space-y-1.5 px-3 py-2.5 text-sm">
-                    {ticket.phases.map((phase, n) => (
-                      <li key={n} className="flex gap-2">
-                        <Mark status={phaseMark(ticket, n)} />
-                        <time dateTime={phase.at} className="w-28 shrink-0 text-muted-foreground">{when(phase.at)}</time>
-                        <p className="min-w-0 break-words">
-                          <span className="font-medium">{ticketStateLabel(phase.state)}</span>
-                          {phase.by && <span className="text-muted-foreground"> · by {phase.by === signed.owner.name ? "you" : phase.by}</span>}
-                        </p>
-                      </li>
-                    ))}
-                  </ol>
-                </Panel>
-              </>
-            )}
-          </Part>
-        </Column>
-      </Sheet>
+      {Previews ? <Previews adjusting={adjusting}>{content}</Previews> : content()}
     </Shell>
   );
 }
@@ -496,7 +525,7 @@ export function TicketPick({ ticket, signed, change }: { ticket: Ticket; signed:
   );
 }
 
-function TicketDetails({ ticket }: { ticket: Ticket }) {
+function TicketDetails({ ticket, children }: { ticket: Ticket; children: React.ReactNode }) {
   const key = `foreman.ticket.${ticket.id}.details`;
   const [choice, setChoice] = React.useState(() => {
     try {
@@ -515,13 +544,20 @@ function TicketDetails({ ticket }: { ticket: Ticket }) {
     } catch { /* Keep the choice for this visit. */ }
   }
   return (
-    <details open={open} className="rounded-md border border-border bg-card text-card-foreground">
-      <summary onClick={toggle} className="flex h-11 cursor-pointer items-center px-3 text-sm font-medium sm:h-8">
-        Ticket details
+    <details open={open} className="group/brief">
+      <summary onClick={toggle} className="flex min-h-10 cursor-pointer items-center gap-2 text-sm text-muted-foreground before:hidden!">
+        <FolderIcon className="size-4 shrink-0" />
+        <span className="min-w-0 truncate">{ticket.project ?? "Run review"}</span> ·
+        <span className="flex shrink-0 items-center gap-1 font-medium text-primary">
+          Ticket details <ChevronDownIcon className="size-4 group-open/brief:rotate-180" />
+        </span>
       </summary>
-      <div className="divide-y divide-border border-t border-border">
-        <Words title="What is wanted">{ticket.wanted}</Words>
-        {ticket.done_when && <Words title="What done looks like">{ticket.done_when}</Words>}
+      <div className="grid items-start gap-3 py-2 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <Panel>
+          <Words title="What is wanted">{ticket.wanted}</Words>
+          {ticket.done_when && <Words title="What done looks like">{ticket.done_when}</Words>}
+        </Panel>
+        {children}
       </div>
     </details>
   );
@@ -620,6 +656,45 @@ function phaseMark(ticket: Ticket, index: number): MarkStatus {
   return "Waiting";
 }
 
+/** Only call it passed when every check actually succeeded. */
+function CheckSummary({ change }: { change: Change }) {
+  const marks = change.checks.map((check) => runStands(check).mark);
+  if (!marks.length) return null;
+  const failed = marks.filter((m) => m === "Failed").length;
+  const passed = marks.filter((m) => m === "Completed").length;
+  return (
+    <p className={cn("flex gap-2 text-sm", failed ? "text-destructive" : passed === marks.length ? "text-ok" : "text-muted-foreground")}>
+      <Mark status={failed ? "Failed" : marks.find((m) => m !== "Completed") ?? "Completed"} />
+      {failed ? `${failed} of ${marks.length} checks failed`
+        : passed === marks.length ? (passed === 1 ? "1 check passed" : `All ${passed} checks passed`)
+        : `${passed} of ${marks.length} checks passed`}
+    </p>
+  );
+}
+
+function EvidencePreview({ items }: { items: Evidence[] }) {
+  const seen = items.filter(isShown);
+  const latest = seen.at(-1);
+  const [open, setOpen] = React.useState(false);
+  if (!latest) return null;
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}
+              className="relative block w-full overflow-hidden rounded-lg border border-border text-left hover:bg-background">
+        {latest.media_type.startsWith("image/")
+          ? <img src={latest.url} alt="" className="h-28 w-full bg-background object-contain sm:h-44" />
+          : <video src={latest.url} muted preload="metadata" className="h-28 w-full bg-background object-contain sm:h-44" />}
+        <span className="absolute top-2 right-2 rounded-md bg-card p-1.5 shadow-sm"><ExpandIcon className="size-4" /></span>
+        <span className="flex min-h-11 items-center gap-2 px-3 py-2 text-sm">
+          <PaperclipIcon className="size-4 shrink-0 text-primary" />
+          <span className="line-clamp-2 break-words">{latest.caption || latest.name}</span>
+        </span>
+      </button>
+      {open && <EvidenceViewer items={seen} start={seen.length - 1} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
 /** `checking`: the ticket waits on this change's checks. */
 function ChangeSection({ change, checking }: { change: Change; checking: boolean }) {
   return (
@@ -682,9 +757,8 @@ function Controls({ ticket, signed, change, editing, onEditing: setEditing }: {
   const open = ticket.state !== "done" && ticket.state !== "closed";
   if (!editable && !open && ticket.state === "closed") return null;
   return (
-    <details ref={box} className="scroll-mt-14 rounded-md border border-border bg-card">
-      <summary className="flex h-11 cursor-pointer items-center px-3 text-sm font-medium sm:h-8">Ticket options</summary>
-      <div className="space-y-3 border-t border-border px-3 py-2.5">
+    <Fold title="Ticket options" icon={Settings2Icon} detailsRef={box}>
+      <div className="space-y-3">
         <CheckField label="Priority" hint={PRIORITY} checked={ticket.priority} disabled={save.busy}
                     onChange={(on) => set({ priority: on })} />
         <CheckField label="I approve this change myself" hint={MERGES_BY_ITSELF} checked={ticket.approval}
@@ -711,7 +785,7 @@ function Controls({ ticket, signed, change, editing, onEditing: setEditing }: {
           </div>
         )}
       </div>
-    </details>
+    </Fold>
   );
 }
 
@@ -788,14 +862,14 @@ function ChoiceBox({ choice, signed, change }: { choice: Choice; signed: Signed;
 
 /** What the agent attached to back its claim: pictures and recordings side by side, each opening at its full size,
     then files of output as links. `request` is the pull request's address: when pictures are missing there, it says so. */
-export function EvidenceSection({ items, request }: { items: Evidence[]; request?: string }) {
+export function EvidenceSection({ items, request, compact }: { items: Evidence[]; request?: string; compact?: boolean }) {
   const seen = items.filter(isShown);
   const files = items.filter((item) => !isShown(item));
   const [viewing, view] = React.useState<number | null>(null); // the index in `seen` the full-screen viewer is on
   return (
     <>
-      <SectionHeader title="Evidence" count={items.length} />
-      <ul role="list" aria-label="Evidence" className="grid gap-3 sm:grid-cols-2">
+      {!compact && <SectionHeader title="Evidence" count={items.length} />}
+      <ul role="list" aria-label="Evidence" className={cn("grid min-w-0 gap-3", !compact && "sm:grid-cols-2")}>
         {seen.map((item, i) => (
           <li key={item.id}>
             <Panel className="relative overflow-hidden">

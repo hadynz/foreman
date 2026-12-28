@@ -71,7 +71,7 @@ Two words first:
 8. **Write your first ticket.** Under Tickets, New ticket. Say what you want and what done looks
    like. Press Start.
 
-9. **Watch it.** The ticket's page shows the session's activity as it happens. Answer the agent
+9. **Watch it.** Open **Activity** on the ticket to follow the session as it happens. Answer the agent
    if it asks. When the change's checks pass, the change merges by itself, unless you marked the
    ticket for approval or the change touches the safety floor.
 
