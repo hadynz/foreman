@@ -44,7 +44,7 @@ both five-hour and weekly readings to compare providers. A checked account with 
 readings can still work in saved order.
 
 Use the pulse icon to check an account again. This runs a small turn that uses provider
-allowance. Foreman then reads the model list that the provider's program saved for the
+allowance. Once the answer arrives, Foreman stops the agent's program and waits for it to end. Foreman then reads the model list that the provider's program saved for the
 account, so a check is also how you refresh the models offered in the picker. To remove an
 account, select the trash icon and confirm.
 
