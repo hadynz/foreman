@@ -26,6 +26,8 @@
   --limit-warning: #b44800;
   --bad: #c62a37;
   --info: #1d63d1;
+  --paused: #f5b301;    /* the bar and the outline that say the queue is paused */
+  --paused-fg: #2b1d00;
   --scrim: rgb(0 0 0 / 0.45); /* what dims the page behind a dialog or a sheet */
 }
 @media (prefers-color-scheme: dark) {
@@ -83,6 +85,8 @@
   --color-warn: var(--warn);
   --color-limit-warning: var(--limit-warning);
   --color-info: var(--info);
+  --color-paused: var(--paused);
+  --color-paused-foreground: var(--paused-fg);
   --color-scrim: var(--scrim);
 
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;

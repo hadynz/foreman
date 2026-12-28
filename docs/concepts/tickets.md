@@ -238,6 +238,8 @@ More of what you do on the issue is followed:
 - Take `ready` off before a session has started, and the ticket goes back to a draft.
 - Close the issue, and the ticket is closed and its session stopped. If GitHub closed it
   because the linked change merged, Foreman records the merge and marks the ticket done.
+  The ticket's record keeps who closed the issue and how (completed, not planned or a
+  duplicate), where GitHub says, and the run report gives it.
 - Edit the title or the text while the ticket is a draft or up next, and the new words are read.
   Once an agent has started, comment instead.
 - Comment, and your words reach the agent. A comment from you is an answer. It needs no label.
@@ -385,7 +387,7 @@ the results to project 1. Use a returned group key as `filter` to inspect it and
   each piece of evidence with its caption, and the pictures are on the ticket's page.
   [Set an upload token](../guides/set-an-upload-token.md).
 - **Notifications do not reach your phone.** Web push needs the Console on HTTPS.
-  Check Setup → Modules → Web push on that device. Notifications are also listed in the Console.
+  Check Setup → Modules → Web push on that device. Check the device's own notification settings too.
 - **If the store is lost**, a fresh factory connected to the same repositories finds its tickets
   again from their issues, with their text, settings and pick. Sessions in flight, timelines and
   the `T-12` keys are lost. A ticket whose repository's issues are not taken lives only in the

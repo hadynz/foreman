@@ -316,7 +316,9 @@ These optional settings are in Setup under General, Limits and Agents → Model 
 - **Minutes a turn may run.**
 - **Limits on each session's container:** memory, processors and processes. Memory and processors
   are not limited unless you say so, because a limit set too low makes real builds fail.
-- **Pause the queue:** no new work starts. Sessions already going carry on.
+- **Pause the queue:** no new work starts. Sessions already going carry on. While the queue is paused, every page of
+  the Console, the Bench included, shows an amber bar at the top and an amber outline around the window. The bar has a
+  Resume button that turns the queue back on.
 
 You cannot add tools to the workbench. A repository that needs more gets a setup script:
 [Prepare a repository](../guides/prepare-a-repository.md).

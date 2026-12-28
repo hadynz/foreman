@@ -688,15 +688,19 @@ def add_ticket(
     return ticket_id
 
 
-def _phase(conn: sqlite3.Connection, ticket_id: int, state: str, by: str, at: str | None = None) -> None:
+def _phase(
+    conn: sqlite3.Connection, ticket_id: int, state: str, by: str, at: str | None = None, why: str = ""
+) -> None:
     hint(conn, "ticket", ticket_id)
     conn.execute(
-        "INSERT INTO ticket_phases (ticket_id, at, state, by) VALUES (?, ?, ?, ?)", (ticket_id, at or now(), state, by)
+        "INSERT INTO ticket_phases (ticket_id, at, state, by, why) VALUES (?, ?, ?, ?, ?)",
+        (ticket_id, at or now(), state, by, why),
     )
 
 
-def set_state(conn: sqlite3.Connection, ticket_id: int, state: str, by: str = "Factory") -> None:
-    """Move a ticket to a state and record the move, together."""
+def set_state(conn: sqlite3.Connection, ticket_id: int, state: str, by: str = "Factory", why: str = "") -> None:
+    """Move a ticket to a state and record the move, together. `why` is kept with the move where the
+    factory knows more than who made it, for the run report."""
     current = conn.execute(
         "SELECT t.state, p.removed_at FROM tickets t JOIN projects p ON p.id = t.project_id WHERE t.id = ?",
         (ticket_id,),
@@ -707,7 +711,7 @@ def set_state(conn: sqlite3.Connection, ticket_id: int, state: str, by: str = "F
     at = now()
     conn.execute("UPDATE tickets SET state = ?, updated_at = ? WHERE id = ?", (state, at, ticket_id))
     if current and current["state"] != state:
-        _phase(conn, ticket_id, state, by, at)
+        _phase(conn, ticket_id, state, by, at, why)
         outbound.enqueue(conn, "ticket_state", at, ticket_id)
         _moved(conn, ticket_id, current["state"], state, by)
         if state in ("done", "closed"):
@@ -895,13 +899,14 @@ def was_done(conn: sqlite3.Connection, ticket_id: int) -> bool:
     ).fetchone() is not None
 
 
-def close_ticket(conn: sqlite3.Connection, ticket_id: int, by: str) -> list[int]:
-    """Close a ticket the owner no longer wants worked on. Returns the sessions that must be stopped."""
+def close_ticket(conn: sqlite3.Connection, ticket_id: int, by: str, why: str = "") -> list[int]:
+    """Close a ticket the owner no longer wants worked on. Returns the sessions that must be stopped.
+    `why` says what happened where it was closed, when that was not the Console (`set_state`)."""
     ticket = _ticket(conn, ticket_id)
     if ticket["state"] in ("done", "closed"):
         raise Refused("already_closed", "This ticket is already finished.", 409)
     live = stop_sessions(conn, ticket_id, "The owner closed the ticket.")
-    set_state(conn, ticket_id, "closed", by)
+    set_state(conn, ticket_id, "closed", by, why)
     return live
 
 

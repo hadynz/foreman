@@ -847,6 +847,26 @@ async def import_issues(engine: Engine, repo_id: int, numbers: list[int]) -> dic
     return {"imported": imported, "skipped": skipped}
 
 
+_CLOSED_AS = {"completed": "as completed", "not_planned": "as not planned", "duplicate": "as a duplicate"}
+
+
+async def _closed_why(client: TicketSource, issue: Issue) -> str:
+    """What happened on the source to a closed issue, in words kept with the move that closes its
+    ticket, for the run report: who closed it and how, as far as the source says. A list of issues
+    may leave out who closed one, so the issue itself is asked; when that fails it is left unsaid."""
+    closer = issue.closed_by
+    if not closer:
+        try:
+            closer = (await client.issue(issue.number)).closed_by
+        except Exception:  # noqa: BLE001 - only the report loses this; the ticket closes all the same
+            closer = ""
+    how = _CLOSED_AS.get(issue.closed_reason, f"as {issue.closed_reason}" if issue.closed_reason else "")
+    return (
+        f"its issue {issue.key} was closed there by {closer or 'someone the issue does not name'}"
+        + (f", {how}" if how else "")
+    )
+
+
 def _wanted(issue: Issue, ideas: bool) -> bool:
     """Whether an issue becomes a ticket: one labelled `foreman` or `ready`; or, in the
     ideas repository, any open one; or one the factory itself wrote, for a ticket written in the
@@ -908,6 +928,8 @@ async def _read_issue(
     if ticket is not None and not is_open and ticket["state"] in ("checks", "approval"):
         if not await delivery.before_issue_close(engine, ticket["id"]):
             return None
+    closing = ticket is not None and not is_open and ticket["state"] not in work.FINISHED
+    closed_why = await _closed_why(client, issue) if closing else ""
     stopped: list[int] = []
     with engine.store.write() as conn:
         if ideas and not modules.enabled(conn, "ideas"):
@@ -931,6 +953,7 @@ async def _read_issue(
             approval_kept,
             verified=verified,
             manual=manual,
+            closed_why=closed_why,
         )
     for session_id in stopped:  # a turn that is running is cut off, as when a ticket is closed in the Console
         task = engine.tasks.get(session_id)
@@ -1006,13 +1029,15 @@ def _apply(
     *,
     verified: set[str],
     manual: bool = False,
+    closed_why: str = "",
 ) -> bool:
     """Save what one issue says now. Doing it again with the same issue changes nothing.
 
     `ideas` says the issue is in the ideas repository: it is an idea, a draft until labelled `ready`.
     `not_queued` is why its `ready` label queues nothing; empty when an owner put it on. The
     sessions a closed issue stopped are added to `stopped`, for their turns to be cut off.
-    `approval_kept` is why an `approval` label that was taken off still holds. `client` identifies the source."""
+    `approval_kept` is why an `approval` label that was taken off still holds. `client` identifies the source.
+    `closed_why` is what happened on the source, kept with the move when a closed issue closes its ticket."""
     work.reading_source(conn)  # whatever an owner did here is on the issue already
     number = issue.number
     labels = _labels(issue)
@@ -1067,7 +1092,7 @@ def _apply(
         # The issue was closed: so is its ticket. Not while the factory is opening it again, for an
         # owner who took the ticket up again in the Console.
         if ticket is not None and state not in work.FINISHED and not _pending(conn, "issue_reopen", ticket_id):
-            closed = work.close_ticket(conn, ticket_id, client.label)
+            closed = work.close_ticket(conn, ticket_id, client.label, closed_why)
             if stopped is not None:
                 stopped += closed
             changed = True

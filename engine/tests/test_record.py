@@ -582,6 +582,46 @@ def test_a_closed_wait_and_a_usage_limit_hold_are_told_apart_from_nothing_record
     assert "- Size of the change as merged: not recorded" in report
 
 
+def test_a_check_recorded_before_its_commit_was_kept_is_given_the_commit_its_run_watched(store, monkeypatch):
+    monkeypatch.setattr(reviews, "_since", lambda: "2026-12-20T00:00:00Z")
+    _seed_two_sessions(store)
+    with store.write() as conn:
+        ran = [{"name": "lint", "conclusion": "success", "started_at": "2026-12-25T12:00:00Z",
+                "completed_at": "2026-12-25T12:01:00Z", "ran_on": "GitHub Actions: ubuntu-latest"}]  # fmt: skip
+        conn.execute("UPDATE builds SET ran = ?, head_commit = 'fedcba9876543210'", (json.dumps(ran),))
+    with store.read() as conn:
+        report = reviews.report(conn)
+    assert "lint (success) 1m on GitHub Actions: ubuntu-latest, commit fedcba9876, started by not recorded" in report
+
+
+def test_a_check_run_again_says_which_attempt_it_was(store, monkeypatch):
+    monkeypatch.setattr(reviews, "_since", lambda: "2026-12-20T00:00:00Z")
+    _seed_two_sessions(store)
+    with store.write() as conn:
+        ran = [{"name": "lint", "conclusion": "success", "started_at": "2026-12-25T12:00:00Z",
+                "completed_at": "2026-12-25T12:01:00Z", "ran_on": "", "commit": "0123456789abcdef",
+                "trigger": "pull_request", "pipeline": "902", "attempt": 2}]  # fmt: skip
+        conn.execute("UPDATE builds SET ran = ?", (json.dumps(ran),))
+    with store.read() as conn:
+        report = reviews.report(conn)
+    assert "started by the change being opened or updated, run again (attempt 2)" in report
+
+
+def test_a_ticket_closed_from_its_issue_says_what_happened_there(store, monkeypatch):
+    monkeypatch.setattr(reviews, "_since", lambda: "2026-12-20T00:00:00Z")
+    ticket = _seed_two_sessions(store)
+    with store.write() as conn:
+        conn.execute("DELETE FROM ticket_phases WHERE ticket_id = ? AND at >= '2026-12-25T11:30:00Z'", (ticket,))
+        conn.execute("UPDATE tickets SET state = 'needs_owner' WHERE id = ?", (ticket,))
+        work.close_ticket(conn, ticket, "GitHub", "its issue #54 was closed there by sam, as not planned")
+        conn.execute("UPDATE ticket_phases SET at = '2026-12-25T11:30:00Z' WHERE state = 'closed'")
+    with store.read() as conn:
+        report = reviews.report(conn)
+    because = "because its issue #54 was closed there by sam, as not planned"
+    assert f"  - 2026-12-25T11:30:00Z closed (moved by GitHub, {because})" in report
+    assert f"how it ended: answered by the owner after 50m; closed by GitHub, {because} after 1h 0m" in report
+
+
 def test_a_turn_cut_off_by_a_restart_is_named_apart_from_a_cost_not_reported(store, monkeypatch):
     monkeypatch.setattr(reviews, "_since", lambda: "2026-12-20T00:00:00Z")
     _seed_two_sessions(store)

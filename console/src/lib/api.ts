@@ -616,10 +616,6 @@ export type Build = {
 /** `log` is a job's output so far, and empty for a checks run. */
 export type BuildDetails = Build & { log: string };
 export type BuildFilter = { project_id?: number; ticket_id?: number; kind?: Build["kind"]; state?: BuildState };
-export type Notification = {
-  ticket_kind?: TicketKind | null;
-  id: number; at: string; kind: string; title: string; body: string; link: string; read: boolean;
-};
 export type PushDevice = { id: number; label: string; created_at: string; endpoint: string };
 
 /** A version newer than the one running. `behind` is how many changes separate the two, null when the Engine cannot
@@ -785,8 +781,6 @@ export const api = {
     request<SettingsAnswer>("PUT", "/api/settings/model-routing/" + difficulty, { expected, route }),
   saveSettings: (settings: Partial<Settings>) => request<SettingsAnswer>("POST", "/api/settings", settings),
   sessions: (live: boolean) => request<{ sessions: SessionRow[] }>("GET", `/api/sessions${live ? "?live=1" : ""}`),
-  notifications: () => request<{ notifications: Notification[]; unread: number }>("GET", "/api/notifications"),
-  markRead: (ids: number[] | null) => request<{ ok: boolean }>("POST", "/api/notifications/read", { ids }),
   pushKey: () => request<{ key: string }>("GET", "/api/push/key"),
   pushDevices: () => request<{ devices: PushDevice[] }>("GET", "/api/push/devices"),
   addPushDevice: (subscription: unknown, label: string) =>

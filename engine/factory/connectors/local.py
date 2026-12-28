@@ -86,6 +86,7 @@ class LocalCodeHost:
                 "commit": run["commit"],
                 "trigger": "",
                 "pipeline": "",
+                "attempt": 0,
                 "runner": None,
                 "said": "",
             }

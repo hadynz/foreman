@@ -424,7 +424,7 @@ class GitHubCodeHost:
         check run shares its id), the runner's labels and name, read from the job; else the app that ran it.
         Each also says the commit it ran for, and what started its pipeline (the workflow run's `event`,
         such as `push` or `pull_request`) with the pipeline's number, so that two pipelines for one
-        commit can be told apart.
+        commit can be told apart, and which attempt of the pipeline it was: above 1 when someone ran it again.
 
         `runner` is the name of the runner a GitHub Actions job was given, an empty string when GitHub
         says it was given none, and None when that cannot be read. For a failed job given none, `said`
@@ -436,7 +436,7 @@ class GitHubCodeHost:
         for r in runs.get("check_runs", []):
             app = r.get("app") or {}
             ran_on = app.get("name") or ""
-            trigger, pipeline, runner, said = "", "", None, ""
+            trigger, pipeline, attempt, runner, said = "", "", 0, None, ""
             if app.get("slug") == "github-actions" and r.get("id"):
                 try:
                     job = (await self._call("GET", f"/repos/{repo.host_ref}/actions/jobs/{r['id']}")).json()
@@ -451,6 +451,7 @@ class GitHubCodeHost:
                         except (GitHubError, httpx.HTTPError, ValueError):
                             pipelines[job["run_id"]] = {}  # the trigger is left unsaid
                     trigger = str(pipelines[job["run_id"]].get("event") or "")
+                    attempt = int(job.get("run_attempt") or pipelines[job["run_id"]].get("run_attempt") or 0)
                 labels = ", ".join(job.get("labels") or [])
                 if job:  # a job that could not be read leaves its runner unknown
                     runner = str(job.get("runner_name") or "")
@@ -469,6 +470,7 @@ class GitHubCodeHost:
                     "commit": r.get("head_sha") or commit,
                     "trigger": trigger,
                     "pipeline": pipeline,
+                    "attempt": attempt,
                     "runner": runner,
                     "said": said,
                 }

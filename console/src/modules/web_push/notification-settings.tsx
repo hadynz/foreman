@@ -1,9 +1,7 @@
 /* Notifications, in Setup: whether this device is told, which kinds of notification are pushed at all, and the
-   devices that are told. Each row saves itself. The notifications themselves are a page of their own
-   (`pages/notifications`). */
+   devices that are told. Each row saves itself. */
 import * as React from "react";
 import { api, type PushDevice, type SettingsAnswer } from "../../lib/api";
-import { Link } from "../../lib/router";
 import { useLoaded } from "../../lib/use-loaded";
 import { useRequest } from "../../lib/use-request";
 import { when } from "../../lib/utils";
@@ -22,9 +20,7 @@ export function NotificationSettings({ signed }: { signed: Signed }) {
     <Setup page="Notifications"
            lead={(
              <>
-               What the factory tells you, and where. Everything it has told you is listed under{" "}
-               <Link to="/notifications" className="text-primary underline">Notifications</Link>, whatever is
-               switched off here.
+               What the factory tells you, and where.
              </>
            )}>
       <Loaded from={answer}>{(data) => <Telling data={data} signed={signed} onSaved={answer.reload} />}</Loaded>

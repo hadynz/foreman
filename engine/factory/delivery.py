@@ -66,6 +66,9 @@ GIVE_UP_AFTER = 3600  # seconds of checks still running before the owner is aske
 MAX_ROUNDS = 3  # failed rounds of checks before the owner is asked
 FAILED = {"failure", "timed_out", "cancelled", "action_required", "startup_failure"}
 READ_LOG_FOR = 60  # seconds a failed check's log may take to read before the agent is sent back without it
+# How every reason the factory gives for stopping a change it could not merge begins (`_refused`).
+# The run report finds each such stop on the ticket's thread by it.
+NOT_MERGED = "The change could not be merged"
 
 _last_look = 0.0
 
@@ -536,7 +539,7 @@ async def _refused(engine: Engine, change: sqlite3.Row, by: str) -> None:
         _stop(
             engine,
             change,
-            f"The change could not be merged: the main branch moved on {rounds} times while it waited, "
+            f"{NOT_MERGED}: the main branch moved on {rounds} times while it waited, "
             "and the factory stopped bringing it up to date.",
         )
         return
@@ -555,13 +558,13 @@ async def _refused(engine: Engine, change: sqlite3.Row, by: str) -> None:
             found = await gate.with_main(place, access, change["branch"], change["head_commit"], repo.main_branch)
         except Exception as problem:  # noqa: BLE001 - the owner is asked, with what went wrong
             traceback.print_exc()
-            _stop(engine, change, f"The change could not be merged, and the factory could not find out why: {problem}")
+            _stop(engine, change, f"{NOT_MERGED}, and the factory could not find out why: {problem}")
             return
         if found.state == "current":
             _stop(
                 engine,
                 change,
-                "The change could not be merged: the code host refused it, though it is up to date with the main "
+                f"{NOT_MERGED}: the code host refused it, though it is up to date with the main "
                 "branch and has no conflict. The code host's own rules may ask for more, such as a person's review.",
             )
         elif found.state == "conflict":
@@ -585,7 +588,7 @@ async def _brought_up_to_date(engine: Engine, change: sqlite3.Row, repo: Repo, c
         _stop(
             engine,
             change,
-            f"The change could not be merged: it fell behind {main}, and the factory merged {main} into it, "
+            f"{NOT_MERGED}: it fell behind {main}, and the factory merged {main} into it, "
             f"but could not send that to the code host ({sent}).",
         )
         return
@@ -624,7 +627,7 @@ def _conflicts(engine: Engine, change: sqlite3.Row, files: list[str]) -> None:
             return
         session = _parked(conn, ticket_id)
         if session is None:
-            reason = f"The change could not be merged: it conflicts with the main branch, in:\n{listed}\n"
+            reason = f"{NOT_MERGED}: it conflicts with the main branch, in:\n{listed}\n"
         else:
             conn.execute("UPDATE changes SET main_conflicts = main_conflicts + 1 WHERE id = ?", (change["id"],))
             message = (

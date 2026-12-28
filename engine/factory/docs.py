@@ -54,7 +54,11 @@ GENERATED = (
 # Each setting of `factory.settings`: what it does, and the page of the Console it is changed on.
 SETTINGS: dict[str, tuple[str, str]] = {
     **{key: (field.description, field.page) for key, field in settings.MODULE_SETTINGS.items()},
-    "paused": ("Pauses the queue. While on, no new work starts. Sessions already going carry on.", "Setup, General"),
+    "paused": (
+        "Pauses the queue. While on, no new work starts. Sessions already going carry on. "
+        "Every Console page shows an amber bar with a Resume button.",
+        "Setup, General",
+    ),
     "slots": (
         "How many agent sessions may be working at the same time. A session that is waiting on you, on its "
         "checks or on a connected machine holds no slot.",

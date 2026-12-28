@@ -1,11 +1,11 @@
 /* The frame every page lives in.
 
    For a signed-in owner, from about 768px wide: a sidebar at the left holding the product name, the pages in groups
-   with a count where one is known, Setup, whether the pages are hearing from the Engine, the version, the owner's
-   own menu and the button to the notifications. Narrower than that, the same things are behind the menu button at
-   the top left of the bar: a panel with the product name, the pages and their counts, Setup, the owner and Sign out.
-   Nothing is fixed to the bottom of a phone's screen, so the Bench's writing area ends the page. The notifications,
-   or the page's own status and actions, stay at the top right.
+   with a count where one is known, Setup, whether the pages are hearing from the Engine, the version and the owner's
+   own menu. Narrower than that, the same things are behind the menu button at the top left of the bar: a panel
+   with the product name, the pages and their counts, Setup, the owner and Sign out.
+   Nothing is fixed to the bottom of a phone's screen, so the Bench's writing area ends the page. The page's own
+   status and actions stay at the top right.
 
    Over every page, a bar with the page's name or its path (Tickets / T-41), the jump box, and the page's one main
    action. Under it the page uses the screen's width; a form keeps a readable one, at the left. Setup is not a page
@@ -15,7 +15,7 @@
 import * as React from "react";
 import foremanMark from "../foreman.svg?no-inline";
 import {
-  ActivityIcon, CheckIcon, CircleArrowUpIcon, BellIcon, BotIcon, ChevronRightIcon, ChevronsUpDownIcon,
+  ActivityIcon, CheckIcon, CircleArrowUpIcon, BotIcon, ChevronRightIcon, ChevronsUpDownIcon,
   EllipsisVerticalIcon, GitMergeIcon, HouseIcon, KanbanIcon, ListTodoIcon, LogOutIcon, MenuIcon, RouteIcon, SettingsIcon,
   XIcon, type LucideIcon,
 } from "lucide-react";
@@ -29,6 +29,7 @@ import { cn } from "../lib/utils";
 import { useLoaded, type Loaded } from "../lib/use-loaded";
 import { readVersion, REFRESH_VERSION, useVersion, versionLabel } from "../lib/version";
 import { Jump, type Place } from "./jump";
+import { PAUSED_BAR, PausedBar, PausedOutline } from "./paused";
 import { SETUP_ABOUT, SETUP_FIRST, SETUP_PROVIDERS, setupPages } from "./setup-pages";
 import { Alert } from "./ui/alert";
 import { Button } from "./ui/button";
@@ -89,7 +90,6 @@ function navigation() {
   ];
   const places: Place[] = [
     ...groups.flatMap((group) => group.pages),
-    { to: "/notifications", label: "Notifications" },
     { to: "/tickets/new", label: "New ticket" },
     ...installed.flatMap(({ create }) => create ? [create] : []),
     ...setupPages().map(({ to, label, words }) => ({ to, label: `Setup: ${label}`, words })),
@@ -125,8 +125,8 @@ export type SheetItem = {
 };
 export type SheetGroup = { title?: string; items: SheetItem[] };
 
-/** What a page puts at the right of the bar in place of the bell: where it stands, in words with a dot, and the
-    sheet of actions behind the three dots. The notifications are the sheet's last line. */
+/** What a page puts at the right of the bar: where it stands, in words with a dot, and the sheet of actions behind
+    the three dots. */
 export type PageActions = {
   status: { label: string; tone: Tone; hollow?: boolean };
   title: string;             // the sheet's name, and the three dots' name: "Ticket actions"
@@ -141,7 +141,7 @@ type Framed = {
   heading?: boolean;         // false: the page has a heading of its own, so the name in the bar is not one
   views?: React.ReactNode;   // view choices beside the page title
   action?: React.ReactNode;  // the page's one main action, a small button at the right of the bar
-  actions?: PageActions;     // the page's status and its actions sheet, which take the bell's place in the bar
+  actions?: PageActions;     // the page's status and its actions sheet, at the right of the bar
   form?: boolean;            // a form, not a list: a readable width, at the left
   children: React.ReactNode;
 };
@@ -168,8 +168,8 @@ export function Shell({ signed, narrow, ...page }: Framed & {
   );
 }
 
-const NOTIFICATIONS = ["notifications"] as const;
 const OVERVIEW = ["overview"] as const;
+const SETTINGS = ["settings"] as const;
 
 /** The frame of a signed-in owner's page. */
 function Frame({ homeOverview, brand, title, crumbs, heading = true, views, action, actions, form, signed, children }: Framed & { signed: Signed }) {
@@ -183,12 +183,6 @@ function Frame({ homeOverview, brand, title, crumbs, heading = true, views, acti
   const [sheet, setSheet] = React.useState(false);
   const notLive = useNotLive();
 
-  const notices = useLoaded(api.notifications, signed.onSignedOut, NOTIFICATIONS);
-  // On the notifications page the list itself is what changes, so the count is read again when it is left or
-  // entered, whether or not a hint says so.
-  React.useEffect(() => { notices.reload(); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
-  const unread = notices.data?.unread ?? 0;
-
   // The counts beside the pages come from the one answer Home is made of, kept fresh by the hints for it. If it
   // cannot be read, the pages are listed without them.
   const own = useLoaded(homeOverview ? null : api.overview, signed.onSignedOut, OVERVIEW);
@@ -197,6 +191,10 @@ function Frame({ homeOverview, brand, title, crumbs, heading = true, views, acti
     needs: overview.data?.needs_you.filter((item) => ticketEnabled(signed.meta.modules, item.ticket_kind)).length ?? 0,
     working: overview.data?.working.filter((item) => ticketEnabled(signed.meta.modules, item.kind)).length ?? 0,
   };
+
+  // Whether the queue is paused, for the bar and the outline. If the setting cannot be read, there is no bar.
+  const settings = useLoaded(api.settings, signed.onSignedOut, SETTINGS);
+  const paused = settings.data?.settings.paused === true;
 
   const onSignOut = () => signOut.run(async () => {
     await api.signOut().catch((e) => { if (!notSignedIn(e)) throw e; });
@@ -235,26 +233,26 @@ function Frame({ homeOverview, brand, title, crumbs, heading = true, views, acti
           </div>
           <div className="mt-1 flex items-center gap-1">
             <OwnerMenu owner={signed.owner} busy={signOut.busy} onSignOut={onSignOut} />
-            <Bell unread={unread} path={path} />
           </div>
         </div>
       </header>
 
+      {paused && <PausedOutline />}
       <div data-page-scroll className="flex min-h-0 min-w-0 flex-1 flex-col max-md:overflow-y-auto max-md:pr-[env(safe-area-inset-right)] max-md:pl-[env(safe-area-inset-left)]">
+        {paused && <PausedBar signed={signed} onResumed={settings.reload} />}
         {signed.meta.dev && (
           <p role="note" className="border-b border-border bg-background px-4 py-1.5 text-xs text-muted-foreground">
             This factory is in development mode: a fake agent does the work, and repositories are kept on this server.
           </p>
         )}
         {/* The bar over the page. */}
-        <div className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b border-border bg-card px-4 sm:h-10">
+        <div style={paused ? { top: PAUSED_BAR } : undefined} className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b border-border bg-card px-4 sm:h-10">
           <MenuButton counts={counts} newer={newer} onOpen={() => setMenu(true)} />
           {brand && <span className="flex shrink-0 md:hidden"><Mark /></span>}
           <Path crumbs={path_} heading={heading} views={views} />
           <Jump modules={signed.meta.modules} places={places.filter(visible)} onSignedOut={signed.onSignedOut} className="hidden md:flex" />
           {action}
-          {actions ? <PageStatus actions={actions} unread={unread} open={sheet} onOpen={setSheet} />
-            : <Bell unread={unread} path={path} className="-mr-2 md:hidden" />}
+          {actions && <PageStatus actions={actions} open={sheet} onOpen={setSheet} />}
         </div>
         {/* On a phone, said under the bar while the stream of hints has been down for a while. The line is always
             there, empty while the stream is up, so that a screen reader says it when it fills. */}
@@ -411,11 +409,10 @@ function Path({ crumbs, heading, views }: { crumbs: Crumb[]; heading: boolean; v
   );
 }
 
-/** The status and the three dots at the right of the bar, and the sheet they open: the page's actions in groups, then
-    the notifications with how many are unread. A line that is pressed closes the sheet first, so that what it opens
-    (a dialog, a place further down the page) is not behind it. */
-function PageStatus({ actions, unread, open, onOpen }: {
-  actions: PageActions; unread: number; open: boolean; onOpen: (open: boolean) => void;
+/** The status and the three dots at the right of the bar, and the sheet they open: the page's actions in groups. A line that
+    is pressed closes the sheet first, so that what it opens (a dialog, a place further down the page) is not behind it. */
+function PageStatus({ actions, open, onOpen }: {
+  actions: PageActions; open: boolean; onOpen: (open: boolean) => void;
 }) {
   const { status } = actions;
   const choose = (item: SheetItem) => {
@@ -430,9 +427,8 @@ function PageStatus({ actions, unread, open, onOpen }: {
         {status.label}
       </span>
       <Button variant="ghost" size="icon" className="relative -mr-2 shrink-0" onClick={() => onOpen(true)}
-              aria-haspopup="dialog" aria-label={unread > 0 ? `${actions.title}, ${unread} unread notifications` : actions.title}>
+              aria-haspopup="dialog" aria-label={actions.title}>
         <EllipsisVerticalIcon className="size-6 sm:size-5" aria-hidden />
-        {unread > 0 && <StatusDot tone="warning" className="absolute top-2 right-2 size-2.5 ring-2 ring-card" />}
       </Button>
       <Drawer open={open} onOpenChange={onOpen}>
         <DrawerContent aria-describedby={undefined}>
@@ -444,18 +440,6 @@ function PageStatus({ actions, unread, open, onOpen }: {
                 {group.items.map((item) => <SheetLine key={item.label} item={item} onChoose={() => choose(item)} />)}
               </div>
             ))}
-            <div role="group" className="mt-2 border-t border-border pt-2">
-              <Link to="/notifications" role="menuitem" onClickCapture={() => onOpen(false)} className={sheetLine}>
-                <BellIcon className={sheetIcon} aria-hidden />
-                Notifications
-                {unread > 0 && (
-                  <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-foreground px-1.5 text-xs font-semibold text-background">
-                    {unread > 99 ? "99+" : unread}
-                    <span className="sr-only"> unread</span>
-                  </span>
-                )}
-              </Link>
-            </div>
           </div>
         </DrawerContent>
       </Drawer>
@@ -483,24 +467,6 @@ function SheetLine({ item, onChoose }: { item: SheetItem; onChoose: () => void }
             onClickCapture={onChoose} className={className}>
       {inside}
     </button>
-  );
-}
-
-/** A small button to the notifications, with how many are unread. */
-function Bell({ unread, path, className }: { unread: number; path: string; className?: string }) {
-  return (
-    <Button asChild variant="ghost" size="icon" className={cn("relative shrink-0", className)}>
-      <Link to="/notifications" aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
-            aria-current={path === "/notifications" ? "page" : undefined}>
-        <BellIcon className="size-5 sm:size-4" aria-hidden />
-        {unread > 0 && (
-          <span aria-hidden
-                className="absolute top-1 right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-foreground px-1 text-[0.625rem] leading-none font-semibold text-background sm:-top-1 sm:-right-1">
-            {unread > 99 ? "99+" : unread}
-          </span>
-        )}
-      </Link>
-    </Button>
   );
 }
 
