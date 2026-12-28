@@ -293,6 +293,8 @@ light on a project to open its card. When several requests are pending, the arro
 the card step through all of them across the factory, even from inside a project.
 Each choice on a ticket has its own place in the queue. You can move between requests
 without sending a reply. Your unsent answer stays with its question.
+When an agent's question comes with a prototype, its card shows **Try prototype**. Choose it to
+open the ticket with that prototype revision already full screen.
 
 On a phone, swipe left for the next card in a stack or right for the previous one.
 Drag at least a quarter of the card’s width and release to send it behind the stack. A shorter drag returns

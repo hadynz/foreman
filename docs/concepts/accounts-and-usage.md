@@ -188,6 +188,8 @@ Scroll inside the card to read a long update, or choose **Maximize card** for mo
 Select a running ticket to see its agent and any model and reasoning level the agent has
 reported for this turn. Choose
 **Open ticket** to compare those reports with the settings Foreman requested.
+If the agent's question comes with a prototype, choose **Try prototype** on the card to open the
+ticket with that revision full screen.
 
 The ticket total includes input and output across its sessions. Cached input already counts
 toward input. Choose **Open ticket** and see **Activity** for the breakdown. A partial total excludes
