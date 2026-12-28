@@ -54,7 +54,12 @@ def test_a_turn_that_completes():
         ToolUsed("Bash: factory ticket show"),
         ToolUsed("Edit"),
         # Everything sent to the model is input, whether it was read from a cache, written to one or neither.
-        Ended("completed", usage=Usage(input_tokens=5312, output_tokens=240, cached_tokens=5000, cost_usd=0.0421)),
+        Ended(
+            "completed",
+            usage=Usage(
+                input_tokens=5312, output_tokens=240, cached_tokens=5000, cost_usd=0.0421, cache_write_tokens=300
+            ),
+        ),
     ]
     # A result line that reports nothing is no usage at all, not a usage of nothing.
     assert read({"type": "result", "subtype": "success", "is_error": False})[-1] == Ended("completed")
@@ -81,9 +86,9 @@ def test_what_a_turn_has_used_so_far_comes_with_each_reply_of_the_model():
     )
 
     assert [e for e in events if isinstance(e, Used)] == [
-        Used(Usage(input_tokens=1110, output_tokens=5, cached_tokens=1000)),
-        Used(Usage(input_tokens=1110, output_tokens=30, cached_tokens=1000)),
-        Used(Usage(input_tokens=2220, output_tokens=37, cached_tokens=2000)),
+        Used(Usage(input_tokens=1110, output_tokens=5, cached_tokens=1000, cache_write_tokens=100)),
+        Used(Usage(input_tokens=1110, output_tokens=30, cached_tokens=1000, cache_write_tokens=100)),
+        Used(Usage(input_tokens=2220, output_tokens=37, cached_tokens=2000, cache_write_tokens=200)),
     ]
     # No cost in money comes before the result line.
     assert all(e.usage.cost_usd is None for e in events if isinstance(e, Used))

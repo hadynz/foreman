@@ -132,8 +132,14 @@ the result of its last check and when any hold ends.
 ### Usage
 
 Each agent program says what a turn used when the turn ends. The factory keeps those numbers with
-the turn. It holds no prices and multiplies nothing: money is kept only where the program
-reported it. Working time is a turn's length, less the time it waited for a connected machine.
+the turn. Spending totals include only money the program reported. Working time is a turn's
+length less the time it waited for a connected machine.
+
+When a turn has token counts and a known model but no reported cost, the run review gives
+a separate estimate. It uses standard short-context API prices for ordinary input, cache reads,
+short cache writes and output. A subscription bill can differ. The estimate uses the
+OpenAI and Anthropic rates from December 2026.
+A missing model price or token count leaves the estimate unavailable.
 
 On Bench, select a working ticket to see the reported agent, model and usage when available.
 The Checks label describes work on the change. A running check alone does not mean an agent
@@ -209,16 +215,19 @@ turns without usage reports. Pending and unavailable mean the count is unknown.
    - each wait on you, with the question or words that started it, shortened, and how it ended:
      answered, closed, or still waiting
    - each session, with its pick, when it started and ended, its turns, working time and tokens,
-     and its cost in money, or that the agent program reported none. A turn that a restart of the
-     factory cut off is counted apart: its tokens up to the restart are in the total, and its
-     cost, which never came, is not said to be not reported
+     reported cost and any separate estimate. Cache reads and writes are shown for each session
+     and turn. Both count toward input. A restart can leave partial counts
+   - time spent running local test commands in each session and across the ticket. Overlapping
+     commands count once. A command that mixes setup and testing includes time for both
+   - earlier project and repository names and the projects a repository has moved from
    - the size of each merged change, in files and lines. A ticket sent back and later followed up
      has more than one merged change: each is listed once, numbered, with when it merged
    - each run of its checks, with each check's time, what it ran on, the commit it ran for and
      what started its pipeline (a push, or the change being opened or updated), where the code
      host says so. Two pipelines for one commit show as the same commit with two starters
    - for a draft ticket, which session of which ticket filed it
-   - the failing tests named in each failed check log and how often each test failed
+   - the failing tests named in each failed check log and how often each test failed. When a log
+     names none, the report includes its first error and last 20 lines, trimmed for length
    - runs whose checks could not run, because none was given a runner, with the code host's
      reason, apart from the checks that failed. They count as no round sent back to the agent
    - how often the main branch moved under its change (brought up to date, or a conflict sent

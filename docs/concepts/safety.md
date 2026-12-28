@@ -47,6 +47,10 @@ push to refuses that. Nothing depends on the agent behaving.
 - An agent holds no key to a [connected machine](connected-machines.md) either. The server
   reaches a machine with a key of the factory's own, and only for the projects you opened it to.
 
+A failed check can put log excerpts in both a session and the run review. Foreman keeps
+the host's masking and filters common credentials such as authorization headers and token
+assignments. Keep secrets out of check output, since custom formats can escape masking.
+
 ### Public repositories
 
 When anyone can open an issue, keep reports separate from instructions to an agent.

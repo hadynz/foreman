@@ -598,6 +598,8 @@ def test_a_closed_change_stops_checks_and_asks_the_owner(live, host):
     assert "closed" in stopped["comments"][-1]["body"] and "sam" in stopped["comments"][-1]["body"]
     assert stopped["after_merge"] is None and host.merged == []
     assert stopped["builds"][0]["state"] == "cancelled"
+    [project] = live.http.get("/api/projects").json()["projects"]
+    assert on_host(live, project, ticket["change"]["branch"]) == status.head_commit
 
 
 @pytest.fixture
@@ -998,3 +1000,63 @@ def test_a_session_woken_after_the_factory_updated_its_branch_is_told_to_pull_fi
     assert "tests: failure" in woken and f"git pull --no-rebase origin {updated['branch']}" in woken
     assert len(back["sessions"]) == 1
     assert on_host(live, project, f"{back['change']['head_commit']}^") == updated["head_commit"]
+
+
+def test_no_named_test_sends_and_keeps_the_same_masked_excerpt(desk, approving, monkeypatch):
+    host = desk.engine.local_host
+    host.checks = AsyncMock(return_value=FAILED)
+    host.checks_ran = AsyncMock(side_effect=GitHubError(503, "second request unavailable"))
+    log = "RuntimeError: Event loop is closed\n" + "line\n" * 80 + "749 passed\npassword=example\ncleanup"
+    host.check_log = AsyncMock(return_value=log)
+    monkeypatch.setattr(images, "trial", AsyncMock(return_value=None))
+    with desk.store.write() as conn:
+        work.set_state(conn, approving, "checks")
+        conn.execute(
+            "INSERT INTO sessions (ticket_id, repo_id, account_id, agent, state, branch, started_at) "
+            "SELECT id, repo_id, 1, 'fake', 'parked', 'feature', created_at FROM tickets WHERE id = ?", (approving,)
+        )
+    asyncio.run(delivery.watch(desk.engine, force=True))
+    with desk.store.read() as conn:
+        report = reviews.report(conn)
+        message = conn.execute("SELECT pending_message FROM sessions").fetchone()[0]
+    for text in (report, message):
+        assert "RuntimeError: Event loop is closed" in text and "749 passed" in text and "cleanup" in text
+        assert "password=example" not in text
+    assert "tests (failure)" in report and "commit 123" in report
+
+
+def test_github_close_keeps_the_branch_and_in_progress_checks(desk, approving, monkeypatch):
+    host = desk.engine.local_host
+    monkeypatch.setattr(host, "kind", "github")
+    host.checks = AsyncMock(return_value=RUNNING)
+    monkeypatch.setattr(images, "trial", AsyncMock(return_value=None))
+    with desk.store.write() as conn:
+        work.set_state(conn, approving, "checks")
+    asyncio.run(delivery.watch(desk.engine, force=True))
+    host.change_status = AsyncMock(return_value=ChangeStatus("closed", "123", "main", "garden[bot]"))
+    asyncio.run(delivery.watch(desk.engine, force=True))
+    asyncio.run(delivery.watch(desk.engine, force=True))
+    words = "Your change was closed on GitHub without merging, by garden[bot]. The branch is kept."
+    with desk.store.read() as conn:
+        assert tuple(conn.execute("SELECT closed_by, branch, merged_at FROM changes").fetchone()) == (
+            "garden[bot]", "feature", None
+        )
+        report = reviews.report(conn)
+    assert [c["body"] for c in desk.view(approving)["comments"]].count(words) == 1
+    assert words in report and "commit 123" in report and "tests (no conclusion)" in report
+
+
+def test_a_closed_pull_request_is_noticed_while_waiting_for_the_owner(desk, approving, monkeypatch):
+    host = desk.engine.local_host
+    monkeypatch.setattr(host, "kind", "github")
+    host.change_status = AsyncMock(return_value=ChangeStatus("closed", "123", "main", "sam"))
+    with desk.store.write() as conn:
+        work.set_state(conn, approving, "needs_owner")
+        conn.execute("UPDATE changes SET host_number = '22'")
+    asyncio.run(delivery.watch(desk.engine, force=True))
+    asyncio.run(delivery.watch(desk.engine, force=True))
+    host.change_status.assert_awaited_once()
+    stopped = desk.view(approving)
+    assert stopped["state"] == "needs_owner"
+    words = "Your change was closed on GitHub without merging, by sam. The branch is kept."
+    assert stopped["comments"][-1]["body"] == words

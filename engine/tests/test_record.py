@@ -748,3 +748,100 @@ def test_a_prototype_first_ticket_is_told_so_and_the_owners_adjustments_reach_th
     assert "history.back()" in script.text  # the full-screen viewer's Back button
     assert script.headers["content-security-policy"].startswith("sandbox allow-scripts")
     assert live.http.get("/api/meta").json()["prototype_script"] == "/previews/factory.js"
+
+
+def test_list_price_estimate_excludes_cache_hits_from_full_price_and_billing(store, monkeypatch):
+    from factory import record, sessions
+
+    monkeypatch.setattr(reviews, "_since", lambda: "2026-12-20T00:00:00Z")
+    ticket = _seed_two_sessions(store)
+    with store.write() as conn:
+        conn.execute("UPDATE turns SET agent='codex', model='gpt-6-sol', model_seen='gpt-6.3-astra' WHERE id=1")
+    sessions._finish(store, 1, Ended("completed", usage=Usage(1_000_000, 10_000, 900_000)), turn_id=1)
+    with store.read() as conn:
+        assert tuple(conn.execute("SELECT estimated_usd, cost_usd FROM turns WHERE id=1").fetchone()) == (1.56, None)
+        assert record.ticket_cost(conn, ticket)["cost_usd"] == 1.25
+        assert "estimated cost: $1.56 at API list price" in reviews.report(conn)
+    with store.write() as conn:
+        conn.execute("UPDATE turns SET model_seen='unknown' WHERE id=1")
+    sessions._finish(store, 1, Ended("completed", usage=Usage(100, 10)), turn_id=1)
+    with store.read() as conn:
+        assert "estimate unavailable" in reviews.report(conn)
+
+
+def test_cache_writes_and_reads_survive_both_partial_and_final_usage(store, monkeypatch):
+    from factory import sessions
+
+    monkeypatch.setattr(reviews, "_since", lambda: "2026-12-20T00:00:00Z")
+    _seed_two_sessions(store)
+    with store.write() as conn:
+        conn.execute(
+            "INSERT INTO turns (session_id, n, message, started_at, ended_at, end_reason, model) "
+            "VALUES (2, 2, 'Go.', ?, ?, 'restart', 'claude-opus-5-5')", (now(), now())
+        )
+    sessions._used(store, 2, Usage(300, 2, 100, cache_write_tokens=75))
+    sessions._finish(store, 2, Ended("completed", usage=Usage(1000, 20, 400, 1.25, 150)), turn_id=2)
+    sessions._used(store, 3, Usage(500, 5, 200, cache_write_tokens=30))
+    with store.read() as conn:
+        report = reviews.report(conn)
+    assert "Session cache reads: 600, cache writes: 180" in report
+    assert "Turn 1 cache reads: 400, cache writes: 150" in report
+    assert "Turn 2 cache reads: 200, cache writes: 30" in report
+    assert "1500 in (600 of them from cache)" in report
+    assert "Session cache reads: 7000, cache writes: not reported" in report
+
+
+def test_the_report_keeps_earlier_project_names_and_follows_repository_moves(desk):
+    from unittest.mock import AsyncMock
+
+    from factory import connections
+    from factory.connectors.base import Repository
+
+    old, new = desk.project("First"), desk.project("Garden")
+    repo = old["repos"][0]
+    connection = repo["connection_id"]
+    host = desk.engine.local_host
+    host.repositories = AsyncMock(return_value=[Repository(repo["host_ref"], "main", host_id="42")])
+    asyncio.run(connections.repos(desk.engine, connection))
+    with desk.store.write() as conn:
+        work.rename_project(conn, old["id"], "Second")
+        work.rename_project(conn, new["id"], "Farm")
+        assert work.move_repo(conn, repo["id"], new["id"])["left"]["removed"]
+    host.repositories.return_value = [Repository("group/orchard", "main", host_id="42")]
+    asyncio.run(connections.repos(desk.engine, connection))
+    with desk.store.read() as conn:
+        report = reviews.report(conn)
+    assert "Farm (" in report and "Garden" in report
+    assert "First, Second" in report and f"group/orchard [formerly {repo['host_ref']}" in report
+
+
+def test_local_test_time_matches_tools_and_counts_concurrent_commands_once(store, monkeypatch):
+    from factory.agents import claude_code, codex
+    from factory.agents.base import event_data
+
+    monkeypatch.setattr(reviews, "_since", lambda: "2026-12-20T00:00:00Z")
+    _seed_two_sessions(store)
+    reader = codex.Reader()
+    shell = {"type": "command_execution", "id": "a", "command": "/bin/sh -lc 'cd engine && uv run pytest'"}
+    other = shell | {"id": "b", "command": "echo setup\ncd console && pnpm test"}
+    info = shell | {"id": "c", "command": "echo pytest"}
+    claude = claude_code.Reader()
+    use = {"type": "tool_use", "id": "a", "name": "Bash", "input": {"command": "node --test scripts"}}
+    result = {"type": "tool_result", "tool_use_id": "a", "is_error": True}
+    with store.write() as conn:
+        def log(second, session, events):
+            for event in events:
+                conn.execute(
+                    "INSERT INTO session_events(session_id, turn_id, at, type, data) VALUES (?, ?, ?, 'tool', ?)",
+                    (session, session, f"2026-12-25T10:01:{second:02d}Z", json.dumps(event_data(event))),
+                )
+        for offset, item in [(0, info), (10, shell), (20, other)]:
+            log(offset, 1, reader.read(json.dumps({"type": "item.started", "item": item})))
+        for offset, item in [(25, shell), (30, other), (40, info)]:
+            log(offset, 1, reader.read(json.dumps({"type": "item.completed", "item": item | {"exit_code": 1}})))
+        log(40, 2, claude.read(json.dumps({"type": "assistant", "message": {"content": [use]}})))
+        log(55, 2, claude.read(json.dumps({"type": "user", "message": {"content": [result]}})))
+        report = reviews.report(conn)
+    assert "Time running tests in sessions: 35s" in report
+    assert "Local tests: 20s (pytest 15s, pnpm test 10s)" in report
+    assert "Local tests: 15s (node --test 15s)" in report

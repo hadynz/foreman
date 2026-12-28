@@ -33,7 +33,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from factory.agents import allowance, catalogue
+from factory.agents import allowance, catalogue, test_commands
 from factory.agents.base import (
     Account,
     AccountCheck,
@@ -94,11 +94,13 @@ def _tokens(used: dict, cost: float | None = None) -> Usage:
     """The program counts tokens read from a cache and tokens written to one apart from the rest of
     the input; here they are all input, and the ones read from a cache are also counted as cached."""
     cached = count(used.get("cache_read_input_tokens"))
+    written = count(used["cache_creation_input_tokens"]) if "cache_creation_input_tokens" in used else None
     return Usage(
-        count(used.get("input_tokens")) + count(used.get("cache_creation_input_tokens")) + cached,
+        count(used.get("input_tokens")) + (written or 0) + cached,
         count(used.get("output_tokens")),
         cached,
         cost,
+        written,
     )
 
 
@@ -146,6 +148,8 @@ class Reader:
                     sum(r.input_tokens for r in replies),
                     sum(r.output_tokens for r in replies),
                     sum(r.cached_tokens for r in replies),
+                    cache_write_tokens=sum(r.cache_write_tokens or 0 for r in replies)
+                    if all(r.cache_write_tokens is not None for r in replies) else None,
                 )
             )
         ]
@@ -190,7 +194,9 @@ class Reader:
                     name, key = _tool(part), reported(part.get("id"))
                     if key:
                         self.tools[key] = name
-                    events.append(ToolUsed(name, key, "started" if key else "unknown"))
+                    command = (part.get("input") or {}).get("command") if part.get("name") == "Bash" else None
+                    test = test_commands.runner(command) if isinstance(command, str) else None
+                    events.append(ToolUsed(name, key, "started" if key else "unknown", test))
             return events
         if kind == "rate_limit_event":
             info = item.get("rate_limit_info")
