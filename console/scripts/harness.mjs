@@ -1,0 +1,100 @@
+// What every journey needs: a real Engine of its own, and a place to save screenshots.
+//
+//   FACTORY_ENGINE_CMD  the command that starts the Engine, run in ../engine (default: uv run python -m factory)
+//   FACTORY_SHOTS       a folder to save a screenshot of each page in (default: none are saved)
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const consoleDir = fileURLToPath(new URL("..", import.meta.url));
+const engineDir = join(consoleDir, "..", "engine");
+const dist = join(consoleDir, "dist");
+const shots = process.env.FACTORY_SHOTS;
+
+/** Whether screenshots are being saved, for a journey that would open more pages only to take them. */
+export const savingShots = Boolean(shots);
+
+/** Save a screenshot of the page under this name, if a folder was given. `options` are Playwright's. */
+export async function shot(page, name, options = {}) {
+  if (!shots) return;
+  await mkdir(shots, { recursive: true });
+  await page.screenshot({ path: join(shots, `${name}.png`), ...options });
+}
+
+async function freePort() {
+  const server = createServer().listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const { port } = server.address();
+  server.close();
+  await once(server, "close");
+  return port;
+}
+
+/** Start an Engine on a free port with an empty data folder, serving the built Console. `env` is added to its
+    environment (FACTORY_DEV: "1" for development mode). The answer has:
+      base        the Console's address
+      until       wait for something to become true, giving up with the Engine's output if it does not
+      setupCode   the newest setup code the Engine printed
+      stop        stop the Engine and remove its data folder; call it when the journey ends, pass or fail */
+export async function startEngine(env = {}) {
+  assert.ok(existsSync(join(dist, "index.html")), "The Console is not built. Run `pnpm build` first.");
+  const dataDir = await mkdtemp(join(tmpdir(), "factory-journey-"));
+  const port = await freePort();
+  const base = `http://127.0.0.1:${port}`;
+  let output = "";
+  const engine = spawn(process.env.FACTORY_ENGINE_CMD || "uv run python -m factory", {
+    cwd: engineDir, shell: true, detached: true, stdio: ["ignore", "pipe", "pipe"],
+    env: { ...process.env, FACTORY_DATA: dataDir, FACTORY_PORT: String(port), FACTORY_HOST: "127.0.0.1", FACTORY_STATIC: dist, ...env },
+  });
+  engine.stdout.on("data", (chunk) => { output += chunk; });
+  engine.stderr.on("data", (chunk) => { output += chunk; });
+
+  const gone = () => engine.exitCode !== null || engine.signalCode !== null;
+
+  // The Engine runs in its own process group, so whatever the command started stops with it.
+  function signal(name) {
+    if (gone()) return;
+    try { process.kill(-engine.pid, name); } catch { /* already gone */ }
+  }
+  const atExit = () => signal("SIGKILL"); // if this process is stopped before `stop` is called
+  process.on("exit", atExit);
+
+  async function stop() {
+    if (!gone()) {
+      const exited = once(engine, "exit");
+      signal("SIGTERM");
+      const timer = setTimeout(() => signal("SIGKILL"), 5_000);
+      await exited;
+      clearTimeout(timer);
+    }
+    process.off("exit", atExit);
+    await rm(dataDir, { recursive: true, force: true });
+  }
+
+  async function until(what, check, ms = 30_000) {
+    const end = Date.now() + ms;
+    for (;;) {
+      const got = await check();
+      if (got) return got;
+      if (gone()) throw new Error(`The Engine stopped (exit ${engine.exitCode}) before ${what}.\n${output}`);
+      if (Date.now() > end) throw new Error(`Gave up waiting for ${what}.\n${output}`);
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  }
+
+  const setupCode = () => output.match(/Setup code:\s+(\S+)/g)?.at(-1)?.split(/\s+/).at(-1);
+
+  try {
+    await until("the Engine answered /api/health", () => fetch(`${base}/api/health`).then((r) => r.ok, () => false));
+  } catch (e) {
+    await stop();
+    throw e;
+  }
+  return { base, until, setupCode, stop };
+}

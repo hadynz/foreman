@@ -1,0 +1,713 @@
+"""The run review: an agent looks back over recent work for waste, and suggests tickets.
+
+It is off unless the owner turns it on, because it spends tokens. When on, it runs once a day at
+the hour set on the Run review page, by the server's own clock; the owner can also run one now.
+
+A review is a ticket of kind `review` that belongs to no project, titled with its date. Its
+session is a session like any other: it takes a slot, and runs with the review's pick or else the
+Hard route. The Engine writes the facts it is to look at into its working folder as a file
+(`run-report.md`), from the store alone. The agent reports what it found with `factory report`,
+and files each fix it suggests with `factory ticket draft --project <name>`, naming the repository
+with `--repo` where the project has several. Those drafts are children of the review, and they
+stay drafts: nothing here starts work. The owner starts the ones they want.
+
+One review never runs while another is going, whoever asked for it.
+
+**Where it works.** A session needs a working copy and a push gate, and a review has no project.
+So the factory keeps a small repository of its own on the server, holding one commit, and a
+hidden row beside the projects that owns it, as the ideas repository has. The review's session
+works in a copy of it. Nothing of any project is in it, and nothing a review writes there goes
+anywhere else.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from factory import after_merge, clock, modules, settings, work
+from factory.auth import Refused
+from factory.connectors.local import MAIN
+from factory.procs import Place
+from factory.record import working_seconds
+from factory.sessions import NOTHING_REPORTED, last_words
+from factory.store import at, now, seconds
+from factory.store.db import FORM
+
+if TYPE_CHECKING:
+    from factory.engine import Engine
+
+DAYS = 3  # how far back a review looks
+EARLIER = 30  # days of earlier reviews' suggestions it is shown, so that it does not repeat them
+HOME = "factory-reviews"  # the factory's own repository, on this server, that a review's session works in
+REPORT = "run-report.md"
+GOING = ("ready", "working", "needs_owner", "checks", "approval")
+PHASE_WORDS = {"ready": "up next", "needs_owner": "waiting on the owner", "approval": "waiting for approval"}
+OWNERS = ("needs_owner", "approval")  # the states in which a ticket waits on the owner
+
+
+# --- where a review's session works ---------------------------------------------------------------
+
+
+async def ensure_home(engine: Engine) -> int:
+    """The row beside the projects that run reviews belong to, made with its repository the first time."""
+
+    def home(conn: sqlite3.Connection) -> sqlite3.Row | None:
+        return conn.execute("SELECT id FROM projects WHERE ideas = ?", (work.REVIEWS,)).fetchone()
+
+    with engine.store.read() as conn:
+        found = home(conn)
+    if found:
+        return found["id"]
+    host = engine.local_host
+    host.root.mkdir(parents=True, exist_ok=True)
+    host.root.chmod(0o700)
+    if not host.path(HOME).exists():
+        await host.create_repo(HOME, "Run reviews")
+    with engine.store.write() as conn:
+        found = home(conn)  # another call may have made it meanwhile
+        if found:
+            return found["id"]
+        link = conn.execute("SELECT id FROM connections WHERE kind = 'internal'").fetchone()
+        link_id = (
+            link["id"]
+            if link
+            else conn.execute(
+                "INSERT INTO connections (kind, role, label, created_at) VALUES ('internal', 'code_host', ?, ?)",
+                ("The factory's own repositories", now()),
+            ).lastrowid
+        )
+        project_id = conn.execute(
+            "INSERT INTO projects (name, ideas, created_at) VALUES (?, ?, ?)", (work.REVIEWS_NAME, work.REVIEWS, now())
+        ).lastrowid
+        work.add_repo(conn, project_id, link_id, HOME, MAIN)
+        return int(project_id)
+
+
+# --- starting one ---------------------------------------------------------------------------------
+
+
+def _since() -> str:
+    return (datetime.now(UTC) - timedelta(days=DAYS)).strftime(FORM)
+
+
+def going(conn: sqlite3.Connection) -> sqlite3.Row | None:
+    """The review that is not over yet, if there is one."""
+    marks = ",".join("?" * len(GOING))
+    return conn.execute(
+        f"SELECT id, key, state FROM tickets WHERE kind = 'review' AND state IN ({marks}) ORDER BY id LIMIT 1", GOING
+    ).fetchone()
+
+
+def _start(conn: sqlite3.Connection, project_id: int, by: str) -> int:
+    live = going(conn)
+    if live:
+        waits = " It stopped and waits for you: close it, or start it again." if live["state"] == "needs_owner" else ""
+        raise Refused("review_going", f"{live['key']} is not over yet, and one review runs at a time.{waits}", 409)
+    worked = conn.execute(
+        "SELECT 1 FROM turns u JOIN sessions s ON s.id = u.session_id JOIN tickets t ON t.id = s.ticket_id "
+        "WHERE u.started_at >= ? AND t.kind != 'review' LIMIT 1",
+        (_since(),),
+    ).fetchone()
+    if not worked:
+        raise Refused(
+            "nothing_to_review", f"No session has worked in the last {DAYS} days, so there is nothing to review.", 409
+        )
+    from factory import record  # noqa: PLC0415 - it uses this module's neighbours
+
+    return work.add_ticket(
+        conn,
+        project_id,
+        f"Run review, {record.today(clock.of(conn)).isoformat()}",
+        f"Look back over the factory's work of the last {DAYS} days for waste, and suggest tickets where a fix "
+        "would help.",
+        "Findings reported, and a draft ticket for each fix worth making. Nothing is started.",
+        by,
+        start=True,
+        source="factory",
+        kind="review",
+    )
+
+
+async def run_now(engine: Engine, by: str) -> int:
+    """Start a review now, whether or not the daily one is on. Returns its ticket."""
+    project_id = await ensure_home(engine)
+    with engine.store.write() as conn:
+        modules.require(conn, "reviews")
+        ticket_id = _start(conn, project_id, by)
+    engine.poke()
+    return ticket_id
+
+
+async def due(engine: Engine) -> None:
+    """Start today's review, once its hour has come, if the owner turned the daily review on.
+
+    It is tried once a day. A day on which it could not start (one was still going, or nothing was
+    worked on) is passed over, and why is kept for the owner to read."""
+    with engine.store.read() as conn:
+        if not modules.enabled(conn, "reviews"):
+            return
+        config = settings.read(conn)
+        last = conn.execute("SELECT value FROM meta WHERE key = 'review_day'").fetchone()
+    local = clock.now(clock.zone(config["time_zone"]))
+    day = local.date().isoformat()
+    if not config["review_on"] or local.hour < config["review_hour"] or (last and last["value"] == day):
+        return
+    if "review" in engine.busy:
+        return
+    engine.busy.add("review")
+    try:
+        project_id = await ensure_home(engine)
+        with engine.store.write() as conn:
+            if not modules.enabled(conn, "reviews"):
+                return
+            conn.execute(
+                "INSERT INTO meta (key, value) VALUES ('review_day', ?) "
+                "ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                (day,),
+            )
+            try:
+                _start(conn, project_id, "Factory")
+            except Refused as passed:
+                conn.execute(
+                    "INSERT INTO events (at, kind, subject, details) VALUES (?, 'review_skipped', ?, ?)",
+                    (now(), day, json.dumps({"why": passed.message})),
+                )
+        engine.poke()
+    finally:
+        engine.busy.discard("review")
+
+
+# --- the facts a review looks at ------------------------------------------------------------------
+
+
+def _span(total: float) -> str:
+    """A length of time in words short enough for a table."""
+    total = int(total)
+    if total < 60:
+        return f"{total}s"
+    if total < 3600:
+        return f"{total // 60}m"
+    if total < 86400:
+        return f"{total // 3600}h {total % 3600 // 60}m"
+    return f"{total // 86400}d {total % 86400 // 3600}h"
+
+
+def _in_phases(phases: list[sqlite3.Row]) -> dict[str, int]:
+    """Seconds a ticket spent in each state, from its recorded moves."""
+    moves = list(phases)
+    spent: dict[str, int] = {}
+    for n, move in enumerate(moves):
+        if n + 1 < len(moves):
+            until = moves[n + 1]["at"]
+        elif move["state"] in ("done", "closed"):
+            continue  # it is over: no more time is spent
+        else:
+            until = None
+        spent[move["state"]] = spent.get(move["state"], 0) + seconds(move["at"], until)
+    return spent
+
+
+def _moved(updates: int, conflicts: int) -> str:
+    """How often the main branch moved under a waiting change (`factory.delivery`), in words."""
+
+    def times(n: int) -> str:
+        return f"{n} time{'' if n == 1 else 's'}"
+
+    return (
+        f"{times(updates)} the main branch moved on and the factory brought it up to date; "
+        f"{times(conflicts)} it conflicted with the main branch and went back to the agent"
+    )
+
+
+def report(conn: sqlite3.Connection, review_id: int | None = None) -> str:
+    """The last days' work as a file of facts, from the store alone: nothing here is a judgement."""
+    since = _since()
+    config = settings.read(conn)
+    tickets = conn.execute(
+        f"SELECT t.id, t.key, t.title, t.kind, t.state, t.source, t.prototype_first, "
+        f"(SELECT p.key FROM tickets p WHERE p.id = t.parent_id) AS parent, {work.PROJECT_OF} FROM tickets t "
+        "JOIN projects a ON a.id = t.project_id WHERE t.kind != 'review' AND (EXISTS (SELECT 1 FROM ticket_phases p "
+        "WHERE p.ticket_id = t.id AND p.at >= ?) OR EXISTS (SELECT 1 FROM turns u "
+        "JOIN sessions s ON s.id = u.session_id WHERE s.ticket_id = t.id AND u.started_at >= ?)) ORDER BY t.id",
+        (since, since),
+    ).fetchall()
+    listed = conn.execute(
+        "SELECT a.name, (SELECT group_concat(r.host_ref, ', ') FROM repos r WHERE r.project_id = a.id) AS repos "
+        "FROM active_projects a ORDER BY a.name"
+    ).fetchall()
+    projects = [f"{row['name']} ({row['repos']})" if row["repos"] else row["name"] for row in listed]
+    held = conn.execute(
+        "SELECT label, held_until, held_reason FROM accounts WHERE held_until > ? ORDER BY id", (now(),)
+    ).fetchall()
+    out = [
+        "# Run report",
+        "",
+        f"Written {now()} (UTC) from the factory's own record. It covers every ticket that moved or was worked on "
+        f"since {since}, {len(tickets)} in all. Phase times are over each ticket's whole life, and every time is UTC. "
+        "Every number is a fact as recorded; nothing here is a judgement. A 0 is a count that was kept and "
+        "came to nothing; what was not kept is said to be not recorded or not reported.",
+        "",
+        "## The factory",
+        "",
+        f"- Slots (agent sessions that may be working at the same time; one that waits holds none): {config['slots']}",
+        f"- The queue is {'paused' if config['paused'] else 'not paused'}",
+        f"- A turn is stopped after {config['turn_minutes']} minutes; a job on a connected machine after "
+        f"{config['job_minutes']} minutes",
+        "- Projects, each with its repositories (name the project with `--project` when you file a suggestion, "
+        f"and one of its repositories with `--repo` when it has several): {'; '.join(projects) or 'none'}",
+    ]
+    out += [f"- The account {row['label']} is held until {row['held_until']}: {row['held_reason']}" for row in held]
+    totals = {
+        "turns": 0,
+        "work": 0,
+        "owner": 0,
+        "input": 0,
+        "output": 0,
+        "failed": 0,
+        "unreported": 0,
+        "updates": 0,
+        "conflicts": 0,
+    }
+    totals |= {"cost": 0.0, "priced": 0, "unpriced": 0, "unpriced_input": 0}
+    body: list[str] = []
+    for ticket in tickets:
+        body += ["", *_ticket(conn, ticket, totals)]
+    out += [
+        "",
+        "## In all",
+        "",
+        f"- Turns: {totals['turns']}, working for {_span(totals['work'])}",
+        f"- Tokens: {totals['input']} in, {totals['output']} out",
+        f"- Cost reported: ${totals['cost']:.2f}, by {totals['priced']} sessions. Sessions that reported no cost in "
+        f"money: {totals['unpriced']}, using {totals['unpriced_input']} tokens in"
+        + (f" ({totals['unpriced_input'] * 100 // totals['input']}% of all)" if totals["input"] else ""),
+        f"- Time tickets waited on the owner: {_span(totals['owner'])}",
+        f"- Sessions that stopped without finishing: {totals['failed']}",
+        f"- Turns that ended without asking a question or reporting the work done: {totals['unreported']} "
+        "(the first in a session is followed by a reminder in the same session)",
+        f"- Changes the code host would not merge as they were: {_moved(totals['updates'], totals['conflicts'])}",
+        "",
+        "## Tickets",
+        *body,
+    ]
+    earlier = conn.execute(
+        f"SELECT t.key, t.title, t.state, {work.PROJECT_OF}, r.key AS review FROM tickets t "
+        "JOIN tickets r ON r.id = t.parent_id JOIN projects a ON a.id = t.project_id "
+        "WHERE r.kind = 'review' AND r.id != ? AND t.created_at >= ? ORDER BY t.id",
+        (review_id or 0, (datetime.now(UTC) - timedelta(days=EARLIER)).strftime(FORM)),
+    ).fetchall()
+    out += ["", "## What earlier reviews suggested", ""]
+    out += [
+        f"- {row['key']} ({row['project']}, from {row['review']}, now {row['state']}): {row['title']}"
+        for row in earlier
+    ] or ["None."]
+    return "\n".join(out) + "\n"
+
+
+SHORT = 300  # characters of a question the report gives
+
+
+def _short(text: str) -> str:
+    """Words on one line, cut to `SHORT` characters."""
+    words = " ".join((text or "").split())
+    return words if len(words) <= SHORT else words[: SHORT - 1].rstrip() + "…"
+
+
+def _later(when: str, by: int) -> str:
+    return (at(when) + timedelta(seconds=by)).strftime(FORM)
+
+
+def _timeline(phases: list[sqlite3.Row]) -> list[str]:
+    """Each move of a ticket, in order, with how long it stayed there."""
+    lines = []
+    for n, move in enumerate(phases):
+        stay = ""
+        if n + 1 < len(phases):
+            stay = f", {_span(seconds(move['at'], phases[n + 1]['at']))}"
+        elif move["state"] not in ("done", "closed"):
+            stay = f", {_span(seconds(move['at']))} so far"
+        lines.append(f"  - {move['at']} {PHASE_WORDS.get(move['state'], move['state'])}{stay} (moved by {move['by']})")
+    return lines
+
+
+def _owner_waits(phases: list[sqlite3.Row], comments: list[sqlite3.Row]) -> list[str]:
+    """Each wait on the owner: what was said that started it, and how it ended."""
+    lines = []
+    for n, move in enumerate(phases):
+        if move["state"] not in OWNERS:
+            continue
+        began = move["at"]
+        after = phases[n + 1] if n + 1 < len(phases) else None
+        until = after["at"] if after else None
+        since = phases[n - 1]["at"] if n else ""
+        # What started it was written as the wait began: the agent's question, or the factory's words.
+        said = [c for c in comments if c["who"] != "owner" and since <= c["created_at"] <= _later(began, 5)]
+        if said:
+            whose = "The agent asked" if said[-1]["who"] == "agent" else "The factory said"
+            asked = f'{whose}: "{_short(said[-1]["body"])}"'
+        else:
+            asked = "No question was recorded"
+        answers = [c for c in comments if c["who"] == "owner" and began <= c["created_at"] <= (until or "9999")]
+        if answers:
+            ended = f"answered by the owner after {_span(seconds(began, answers[0]['created_at']))}"
+        else:
+            ended = "no answer"
+        if after is None:
+            ended += f"; still waiting, {_span(seconds(began))} so far"
+        elif after["state"] == "closed":
+            ended += f"; closed by {after['by']} after {_span(seconds(began, until))}"
+        else:
+            words = PHASE_WORDS.get(after["state"], after["state"])
+            ended += f"; then {words} after {_span(seconds(began, until))} (moved by {after['by']})"
+        lines.append(f"  - {began}, {PHASE_WORDS[move['state']]}. {asked}; how it ended: {ended}")
+    return lines
+
+
+def _tests_of(counted: dict[str, int] | None) -> str:
+    """The failing tests of one check across its failed runs, each with how often it failed when more than once."""
+    if not counted:
+        return ""
+    return " (" + ", ".join(f"{test} ×{n}" if n > 1 else test for test, n in counted.items()) + ")"
+
+
+def _failing(run: sqlite3.Row) -> str:
+    """What failed in one failed run, naming the failing tests each check's log named."""
+    each = []
+    for f in json.loads(run["failed"] or "[]"):
+        if f.get("tests"):
+            more = f", and {f['more']} more" if f.get("more") else ""
+            each.append(f"{f['name']}: {', '.join(f['tests'])}{more}")
+        elif "tests" in f:
+            each.append(f"{f['name']}: its log named no test")
+        else:
+            each.append(f"{f['name']}: failing tests not recorded")
+    return f". Failing tests: {'; '.join(each)}" if each else ""
+
+
+COMMIT_SHOWN = 10  # characters of a commit the report gives
+# What started a pipeline, as the code host says it (GitHub Actions' `event`), in the owner's words.
+_TRIGGERS = {
+    "push": "a push",
+    "pull_request": "the change being opened or updated",
+    "pull_request_target": "the change being opened or updated",
+    "workflow_dispatch": "someone running it by hand",
+    "schedule": "a schedule",
+}
+
+
+def _check_runs(checks: list[sqlite3.Row]) -> list[str]:
+    """Each run of the checks: when, how it ended, and each check's time, what it ran on, the commit it
+    ran for and what started its pipeline. A commit seen twice with different starters is two pipelines."""
+    lines = []
+    for n, run in enumerate(checks, 1):
+        took = _span(seconds(run["started_at"], run["ended_at"])) if run["ended_at"] else "still running"
+        head = f"  - Run {n}, from {run['started_at']}: {run['state']}, {took}"
+        if run["state"] == "failed":
+            head += _failing(run)
+        ran = json.loads(run["ran"] or "[]")
+        if not ran:
+            lines.append(f"{head}. Each check's time, what it ran on, commit and trigger: not recorded")
+            continue
+        each = []
+        for check in ran:
+            try:
+                spent = _span(seconds(check["started_at"], check["completed_at"])) if check["completed_at"] else "?"
+            except (KeyError, ValueError):
+                spent = "?"
+            on = check.get("ran_on") or "not reported"
+            commit = (check.get("commit") or "")[:COMMIT_SHOWN] or "not recorded"
+            started = _TRIGGERS.get(check.get("trigger") or "", check.get("trigger") or "") or "not recorded"
+            each.append(
+                f"{check['name']} ({check.get('conclusion') or 'no conclusion'}) {spent} on {on}, "
+                f"commit {commit}, started by {started}"
+            )
+        lines.append(f"{head}. " + "; ".join(each))
+    return lines
+
+
+def _holds(session_turns: list[sqlite3.Row], session: sqlite3.Row) -> tuple[int, int]:
+    """How many times a session was held at a usage limit, and for how long in all: from the turn the
+    limit cut off to the next turn, or to the session's end, or to now."""
+    count = held = 0
+    for n, turn in enumerate(session_turns):
+        if turn["end_reason"] != "limit" or not turn["ended_at"]:
+            continue
+        count += 1
+        nxt = session_turns[n + 1]["started_at"] if n + 1 < len(session_turns) else session["ended_at"]
+        held += seconds(turn["ended_at"], nxt)
+    return count, held
+
+
+def _tokens(turns: list[sqlite3.Row]) -> str:
+    used = [t for t in turns if t["input_tokens"] is not None]
+    if not used:
+        return "no tokens reported"
+    cached = sum(t["cached_tokens"] or 0 for t in used)
+    return (
+        f"{sum(t['input_tokens'] for t in used)} in ({cached} of them from cache), "
+        f"{sum(t['output_tokens'] or 0 for t in used)} out"
+    )
+
+
+def _cost(turns: list[sqlite3.Row]) -> str:
+    """A session's cost in money, or that it was not reported, said plainly."""
+    costs = [t["cost_usd"] for t in turns if t["cost_usd"] is not None]
+    if not costs:
+        return "cost not reported"
+    if len(costs) == len(turns):
+        return f"cost reported: ${sum(costs):.2f}"
+    words = [f"cost reported: ${sum(costs):.2f}, for {len(costs)} of its {len(turns)} turns"]
+    # A restart of the factory cut these off before the program reported their cost. What they used
+    # up to then is in the tokens.
+    cut = sum(1 for t in turns if t["cost_usd"] is None and t["end_reason"] == "restart")
+    if cut:
+        words.append(f"cut off by a restart of the factory before a cost came: {cut}, its tokens up to then counted")
+    if len(costs) + cut < len(turns):
+        words.append("not reported for the rest")
+    return "; ".join(words)
+
+
+def _ticket(conn: sqlite3.Connection, ticket: sqlite3.Row, totals: dict) -> list[str]:
+    ticket_id = ticket["id"]
+    phases = conn.execute(
+        "SELECT at, state, by FROM ticket_phases WHERE ticket_id = ? ORDER BY id", (ticket_id,)
+    ).fetchall()
+    spent = _in_phases(phases)
+    sessions = conn.execute(
+        f"SELECT id, agent, {work.SESSION_MODEL}, level, state, end_reason, restarts, started_at, ended_at "
+        "FROM sessions WHERE ticket_id = ? ORDER BY id",
+        (ticket_id,),
+    ).fetchall()
+    turns = conn.execute(
+        "SELECT u.* FROM turns u JOIN sessions s ON s.id = u.session_id WHERE s.ticket_id = ? ORDER BY u.id",
+        (ticket_id,),
+    ).fetchall()
+    changes = conn.execute(
+        "SELECT check_rounds, merged_at, main_updates, main_conflicts, files_changed, lines_added, lines_removed "
+        "FROM changes WHERE ticket_id = ? ORDER BY id",
+        (ticket_id,),
+    ).fetchall()
+    runs = conn.execute(
+        "SELECT kind, state, reason, failed, ran, queued_at, started_at, ended_at FROM builds WHERE ticket_id = ? "
+        "ORDER BY id",
+        (ticket_id,),
+    ).fetchall()
+    comments = conn.execute(
+        "SELECT who, body, created_at FROM ticket_comments WHERE ticket_id = ? ORDER BY id", (ticket_id,)
+    ).fetchall()
+    owner = sum(spent.get(state, 0) for state in OWNERS)
+    work_time = sum(working_seconds(t) for t in turns)
+    used = [t for t in turns if t["input_tokens"] is not None]
+    costs = [t["cost_usd"] for t in turns if t["cost_usd"] is not None]
+    stopped = [s for s in sessions if s["state"] == "failed"]
+    totals["turns"] += len(turns)
+    totals["work"] += work_time
+    totals["owner"] += owner
+    totals["input"] += sum(t["input_tokens"] for t in used)
+    totals["output"] += sum(t["output_tokens"] or 0 for t in used)
+    totals["failed"] += len(stopped)
+    totals["cost"] += sum(costs)
+    unreported = [t for t in turns if t["end_reason"] == NOTHING_REPORTED]
+    totals["unreported"] += len(unreported)
+
+    where = f"project {ticket['project']}" if ticket["project"] else "no project"
+    lines = [
+        f"### {ticket['key']} {ticket['title']}",
+        "",
+        f"- A {ticket['kind']} ticket, {where}, now {ticket['state']}",
+    ]
+    if ticket["prototype_first"]:
+        lines.append("- It asked for a prototype first")
+    in_words = ", ".join(f"{PHASE_WORDS.get(state, state)} {_span(time)}" for state, time in spent.items())
+    if ticket["parent"]:
+        # A draft a session filed: the first move of the ticket names who wrote it.
+        filed = phases[0]["by"] if phases else "not recorded"
+        lines.append(f"- Filed from {ticket['parent']}, by {filed}")
+    lines.append(f"- Time in each phase: {in_words or 'none recorded'}")
+    lines.append("- Timeline, each move in order (UTC):" if phases else "- Timeline: none recorded")
+    lines += _timeline(phases)
+    lines.append(f"- Waited on the owner: {_span(owner)}")
+    lines += _owner_waits(phases, comments)
+    merged = [change for change in changes if change["merged_at"]]
+    if not merged:
+        lines.append("- Size of the change: none merged")
+    for n, change in enumerate(merged, 1):
+        # A ticket that was sent back and later had a follow-up has more than one merged change: each is
+        # told once, and numbered with when it merged so that the lines cannot be read as one printed twice.
+        label = "Size of the change as merged"
+        if len(merged) > 1:
+            label += f" (change {n} of {len(merged)}, merged {change['merged_at']})"
+        if change["files_changed"] is None:
+            lines.append(f"- {label}: not recorded")
+        else:
+            lines.append(
+                f"- {label}: {change['files_changed']} files changed, "
+                f"{change['lines_added']} lines added, {change['lines_removed']} removed"
+            )
+    checks = [r for r in runs if r["kind"] == "checks"]
+    if checks or any(change["check_rounds"] for change in changes):
+        failed: dict[str, int] = {}
+        tests: dict[str, dict[str, int]] = {}
+        for check in checks:
+            if check["state"] != "failed":
+                continue
+            listed = json.loads(check["failed"])
+            for name in [f["name"] for f in listed] or ([check["reason"]] if check["reason"] else []):
+                failed[name] = failed.get(name, 0) + 1
+            for f in listed:
+                for test in f.get("tests") or []:
+                    tests.setdefault(f["name"], {})[test] = tests.setdefault(f["name"], {}).get(test, 0) + 1
+        took = sum(seconds(r["started_at"], r["ended_at"]) for r in checks if r["ended_at"])
+        named = "; ".join(f"{name} ×{count}{_tests_of(tests.get(name))}" for name, count in failed.items())
+        named = named or "nothing"
+        lines.append(
+            f"- Checks: {len(checks)} runs taking {_span(took)} in all; "
+            f"{sum(change['check_rounds'] for change in changes)} rounds failed and sent back to the agent. "
+            f"What failed: {named}"
+        )
+        lines += _check_runs(checks)
+    else:
+        lines.append("- Checks: none ran")
+    updates = sum(change["main_updates"] for change in changes)
+    conflicts = sum(change["main_conflicts"] for change in changes)
+    totals["updates"] += updates
+    totals["conflicts"] += conflicts
+    if updates or conflicts:
+        lines.append(f"- Waiting to merge: {_moved(updates, conflicts)}")
+    jobs = [r for r in runs if r["kind"] == "job"]
+    machine_wait = sum(t["waited_seconds"] for t in turns)
+    ended = ", ".join(f"{sum(1 for j in jobs if j['state'] == s)} {s}" for s in ("done", "failed", "cancelled"))
+    ran = sum(seconds(j["started_at"], j["ended_at"]) for j in jobs if j["started_at"] and j["ended_at"])
+    lines.append(
+        f"- Connected machines: {len(jobs)} jobs ({ended}), running for {_span(ran)}; "
+        f"its sessions waited {_span(machine_wait)} for a machine's turn"
+    )
+    by_session = {s["id"]: [t for t in turns if t["session_id"] == s["id"]] for s in sessions}
+    holds = [_holds(by_session[s["id"]], s) for s in sessions]
+    restarts = sum(s["restarts"] for s in sessions)
+    lines.append(
+        f"- Usage-limit holds: {sum(n for n, _ in holds)}, held for {_span(sum(h for _, h in holds))} in all. "
+        f"Turns cut off by a restart of the factory: {restarts}"
+    )
+    lines.append(f"- Turns: {len(turns)}, working for {_span(work_time)}")
+    if used:
+        lines.append(f"- Tokens: {_tokens(turns)}; {_ticket_cost(sessions, by_session)}")
+    lines.append("- Sessions:" if sessions else "- Sessions: none")
+    for session in sessions:
+        own = by_session[session["id"]]
+        pick = "/".join(part for part in (session["agent"], session["model"], session["level"]) if part)
+        why = " ".join((session["end_reason"] or "").split())[:300].rstrip(".")
+        ending = {"done": "finished", "failed": f"stopped: {why}"}
+        span = f"{session['started_at']} to {session['ended_at'] or 'now, still going'}"
+        lines.append(
+            f"  - Session {session['id']} ({pick}), {span}: "
+            f"{ending.get(session['state'], 'still ' + session['state'])}. "
+            f"Turns: {len(own)}, working for {_span(sum(working_seconds(t) for t in own))}; "
+            f"tokens {_tokens(own)}; {_cost(own) if own else 'no turns'}"
+        )
+        if own and not any(t["cost_usd"] is not None for t in own):
+            totals["unpriced"] += 1
+            totals["unpriced_input"] += sum(t["input_tokens"] or 0 for t in own)
+        elif own:
+            totals["priced"] += 1
+    for turn in unreported:
+        said = " ".join(last_words(conn, turn["id"]).split())[:300] or "nothing"
+        lines.append(
+            f"- Session {turn['session_id']}, turn {turn['n']}, ended without asking a question or reporting the "
+            f"work done. Its last message: {said}"
+        )
+    if merged:
+        lines.append(f"- Its change merged; {after_merge.plain_state(conn, ticket_id)}")
+    return lines
+
+
+def _ticket_cost(sessions: list[sqlite3.Row], by_session: dict[int, list[sqlite3.Row]]) -> str:
+    """A ticket's cost, and which of its sessions it covers."""
+    priced = [s for s in sessions if any(t["cost_usd"] is not None for t in by_session[s["id"]])]
+    unpriced = [s for s in sessions if by_session[s["id"]] and s not in priced]
+    total = sum(t["cost_usd"] for s in priced for t in by_session[s["id"]] if t["cost_usd"] is not None)
+    if not priced:
+        return "no cost in money was reported, by any of its sessions"
+    words = f"cost reported: ${total:.2f}"
+    if not unpriced:
+        return words + ", covering every session"
+    named = ", ".join(f"{s['id']} ({s['agent']}/{s['model'] or '?'})" for s in unpriced)
+    covered = ", ".join(str(s["id"]) for s in priced)
+    return f"{words}, from sessions {covered} only; not reported for sessions {named}"
+
+
+async def write_report(engine: Engine, ticket_id: int, place: Place, workdir: Path, env: dict[str, str]) -> None:
+    """Put the report in the review's working folder, written where the session runs, as the agent that reads it."""
+    with engine.store.read() as conn:
+        text = report(conn, ticket_id)
+    await place.run(["sh", "-c", 'cat > "$1"', "sh", str(workdir / REPORT)], env, stdin=text.encode())
+
+
+# --- what the Console shows -----------------------------------------------------------------------
+
+
+def _drafts(conn: sqlite3.Connection, where: str, args: tuple) -> list[dict]:
+    rows = conn.execute(
+        "SELECT t.id, t.key, t.title, t.state, t.created_at, a.name AS project, t.project_id, r.id AS review_id, "
+        "r.key AS review_key FROM tickets t JOIN tickets r ON r.id = t.parent_id "
+        "JOIN projects a ON a.id = t.project_id "
+        f"WHERE r.kind = 'review' AND {where} ORDER BY t.id",
+        args,
+    )
+    return [dict(row) for row in rows]
+
+
+def suggested(conn: sqlite3.Connection) -> list[dict]:
+    """The tickets run reviews suggested that the owner has neither started nor closed."""
+    return _drafts(conn, "t.state = 'draft'", ())
+
+
+def one(conn: sqlite3.Connection, ticket_id: int) -> dict:
+    """A review with what it found and what it suggested."""
+    from factory import record  # noqa: PLC0415 - it uses this module's neighbours
+
+    ticket = conn.execute(
+        "SELECT id, key, title, state, created_by, created_at, updated_at FROM tickets "
+        "WHERE id = ? AND kind = 'review'",
+        (ticket_id,),
+    ).fetchone()
+    if ticket is None:
+        raise Refused("no_such_review", "There is no such review.", 404)
+    findings = conn.execute(
+        "SELECT body, created_at FROM ticket_comments WHERE ticket_id = ? AND who = 'agent' ORDER BY id", (ticket_id,)
+    )
+    session = conn.execute(
+        f"SELECT id, agent, {work.SESSION_MODEL}, level, state, started_at, ended_at, end_reason FROM sessions "
+        "WHERE ticket_id = ? ORDER BY id DESC LIMIT 1",
+        (ticket_id,),
+    ).fetchone()
+    return dict(ticket) | {
+        "going": ticket["state"] in GOING,
+        "findings": [{"body": row["body"], "at": row["created_at"]} for row in findings],
+        "suggested": _drafts(conn, "r.id = ?", (ticket_id,)),
+        "session": dict(session) if session else None,
+        "cost": record.ticket_cost(conn, ticket_id),
+    }
+
+
+def listing(conn: sqlite3.Connection) -> dict:
+    """Every review, newest first, and how the daily one is set."""
+    config = settings.read(conn)
+    ids = conn.execute("SELECT id FROM tickets WHERE kind = 'review' ORDER BY id DESC LIMIT 50").fetchall()
+    skipped = conn.execute(
+        "SELECT at, subject, details FROM events WHERE kind = 'review_skipped' ORDER BY id DESC LIMIT 1"
+    ).fetchone()
+    return {
+        "reviews": [one(conn, row["id"]) for row in ids],
+        "going": going(conn) is not None,
+        "settings": {name: config[name] for name in ("review_on", "review_hour", "review_pick")},
+        "days": DAYS,
+        # The last day the daily review was passed over, and why; None if it never was.
+        "last_skipped": {"at": skipped["at"], "day": skipped["subject"], "why": json.loads(skipped["details"])["why"]}
+        if skipped
+        else None,
+    }

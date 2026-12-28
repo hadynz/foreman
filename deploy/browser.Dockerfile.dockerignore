@@ -1,0 +1,5 @@
+# The browser image takes one file from the repository: its capture script.
+*
+!deploy
+deploy/*
+!deploy/browser

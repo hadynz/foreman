@@ -1,0 +1,48 @@
+[project]
+name = "factory"
+version = "0.1.0"
+description = "The Engine: the one long-running program of the factory (docs/specs/2026-12-20-factory-design.md)"
+requires-python = ">=3.12"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn>=0.32",
+  "httpx>=0.28",
+  "pyjwt[crypto]>=2.9",
+  "pywebpush>=2.0",
+]
+
+[dependency-groups]
+dev = [
+  "pytest>=8",
+  "pytest-xdist>=3.6",
+  "ruff>=0.8",
+]
+
+[tool.uv]
+package = false
+
+# Always the public index, whatever a machine's own settings say, so the lockfile never names
+# a private one.
+[[tool.uv.index]]
+name = "pypi"
+url = "https://pypi.org/simple"
+default = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+# Tests run one at a time unless asked otherwise: `pytest -n auto` runs them in several processes
+# (CONTRIBUTING.md). `--dist loadgroup` does nothing by itself. With `-n` it keeps the tests of one
+# `xdist_group` in one process: those that use a real Docker daemon, which must not run two at a time.
+addopts = "--dist loadgroup"
+markers = [
+  "module(name): the built-in exercised by a whole-factory test, or core",
+  "whole_factory: starts a whole factory: a real server, real git and a fake agent's session. Given by tests/conftest.py to every test that uses the `live` fixture, and to those that use a real Docker daemon.",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]

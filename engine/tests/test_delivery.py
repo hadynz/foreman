@@ -1,0 +1,810 @@
+"""From an open change to a merged one, on a stand-in code host that can merge."""
+
+import asyncio
+import json
+import secrets
+import subprocess
+from unittest.mock import AsyncMock
+
+import pytest
+
+from factory import builds, check_activity, delivery, images, modules, stream, work
+from factory.agents.fake import steps
+from factory.auth import Refused
+from factory.connectors.base import ChangeStatus
+from factory.modules.github.api import GitHubError
+from factory.modules.reviews import reviews
+from factory.store import now
+
+PASSED = [{"name": "tests", "status": "completed", "conclusion": "success", "url": ""}]
+RUNNING = [{"name": "tests", "status": "in_progress", "conclusion": None, "url": ""}]
+FAILED = [{"name": "tests", "status": "completed", "conclusion": "failure", "url": "http://ci.example/1"}]
+
+
+class Host:
+    """What the stand-in code host is told to answer, and what it was asked to merge."""
+
+    def __init__(self, live) -> None:
+        self.checks, self.merged, self.merge_works = PASSED, [], True
+        host = live.engine.local_host
+        host.merges = True
+
+        async def checks(repo, commit):
+            return self.checks
+
+        async def merge_if_at(repo, change, commit):
+            self.merged.append(commit)
+            return "c0ffee" if self.merge_works else None  # the commit the merge made, or a refusal
+
+        host.checks, host.merge_if_at = checks, merge_if_at
+
+
+@pytest.fixture
+def host(live) -> Host:
+    return Host(live)
+
+
+def look(live) -> None:
+    asyncio.run(delivery.watch(live.engine, force=True))
+
+
+def waiting_on_checks(live, approval: bool = True) -> dict:
+    """A ticket whose change is open. Unless told otherwise, the ticket is marked for approval."""
+    project = live.project()
+    ticket = {"project_id": project["id"], "title": "Add a line", "wanted": "One line.", "start": True}
+    ticket["approval"] = approval
+    made = live.http.post("/api/tickets", json=ticket).json()["ticket"]
+    return live.wait(made["id"], "checks", "needs_owner")
+
+
+def test_list_reports_check_activity(live, host):
+    host.checks = [dict(RUNNING[0], status="queued")]
+    ticket = waiting_on_checks(live)
+
+    def summary():
+        rows = live.http.get("/api/tickets").json()["tickets"]
+        return next(row for row in rows if row["id"] == ticket["id"])
+
+    assert summary()["check_activity"] == "unknown"  # the watcher alone proves nothing
+    look(live)
+    assert summary()["check_activity"] == "queued"
+    host.checks = RUNNING
+    look(live)
+    row = summary()
+    assert row["state"] == "checks" and row["check_activity"] == "running"
+    assert not {"checks", "observed_checks", "observed_trial", "issue_seen", "trial_build"} & row.keys()
+
+
+def test_only_changed_observations_refresh_the_list(live, host, monkeypatch):
+    host.checks = RUNNING
+    waiting_on_checks(live)
+    writes = []
+    listener = live.store.on_write
+
+    def record(tables, named):
+        writes.append((tables, stream.hints_of(tables, named)))
+        listener(tables, named)
+
+    monkeypatch.setattr(live.store, "on_write", record)
+    look(live)
+    assert any("changes" in tables for tables, _ in writes)
+    writes.clear()
+    look(live)
+    assert all("changes" not in tables and ("tickets", None) not in hints for tables, hints in writes)
+
+    host.checks = [dict(RUNNING[0], status="queued")]
+    look(live)
+    assert any("changes" in tables and ("tickets", None) in hints for tables, hints in writes)
+    [row] = live.http.get("/api/tickets").json()["tickets"]
+    assert row["state"] == "checks" and row["check_activity"] == "queued"
+
+    # The same response on a new commit must still replace the watcher.
+    with live.store.write() as conn:
+        conn.execute("UPDATE changes SET head_commit = '456'")
+    writes.clear()
+    look(live)
+    assert any("builds" in tables and ("tickets", None) in hints for tables, hints in writes)
+    assert all("changes" not in tables for tables, _ in writes)
+    [row] = live.http.get("/api/tickets").json()["tickets"]
+    assert row["check_activity"] == "queued"
+
+
+@pytest.mark.parametrize(("raw", "trial", "expected"), [
+    (None, None, "unknown"),
+    ("[]", "built", "unknown"),
+    (json.dumps(PASSED), None, "unknown"),
+    ("invalid", None, "unknown"),
+    ('{"status":"running"}', None, "unknown"),
+    ('[null,"running",{"status":[],"conclusion":{}}]', None, "unknown"),
+    ('[null,{"status":"running"}]', "failed", "running"),
+    (json.dumps(RUNNING + FAILED), None, "running"),
+    (json.dumps(FAILED), "building", "running"),
+    (json.dumps(FAILED), "waiting", "failed"),
+    ('[{"status":"pending"}]', "failed", "failed"),
+    ('[{"status":"waiting"}]', None, "queued"),
+    ('[{"status":"requested"}]', None, "queued"),
+    ('[{"status":"pending"}]', None, "queued"),
+    ('[{"status":"queued"}]', None, "queued"),
+])
+def test_check_activity_precedence(raw, trial, expected):
+    assert check_activity.classify(raw, trial) == expected
+
+
+@pytest.mark.parametrize("conclusion", sorted(delivery.FAILED))
+def test_check_activity_recognises_each_unsuccessful_conclusion(conclusion):
+    raw = json.dumps([dict(PASSED[0], conclusion=conclusion), {"status": "queued"}])
+    assert check_activity.classify(raw, None) == "failed"
+
+
+def test_a_reported_change_waits_on_its_checks_and_holds_no_slot(live, host):
+    host.checks = RUNNING
+
+    ticket = waiting_on_checks(live)
+    look(live)
+
+    assert ticket["state"] == "checks" and ticket["sessions"][0]["state"] == "parked"
+    assert live.view(ticket["id"])["state"] == "checks" and host.merged == []
+    assert live.view(ticket["id"])["change"]["checks"] == RUNNING
+    # The slot is free: another ticket can be worked on meanwhile.
+    other = live.ticket(ticket["project_id"], title="Another")
+    assert live.wait(other["id"], "checks")["sessions"][0]["state"] == "parked"
+
+
+def test_a_ticket_marked_for_approval_waits_once_its_checks_pass(live, host):
+    ticket = waiting_on_checks(live)
+
+    look(live)
+
+    waiting = live.view(ticket["id"])
+    assert waiting["state"] == "approval" and host.merged == []
+    assert "waits for your approval" in waiting["comments"][-1]["body"]
+    assert [item["kind"] for item in live.http.get("/api/overview").json()["needs_you"]] == ["approval"]
+
+
+def test_the_owner_approves_the_commit_they_saw_and_only_that_one(live, host):
+    ticket = waiting_on_checks(live)
+    look(live)
+    seen = live.view(ticket["id"])["change"]["head_commit"]
+
+    moved = live.http.post(f"/api/tickets/{ticket['id']}/approve", json={"commit": "0" * 40})
+    assert moved.status_code == 409 and moved.json()["error"]["code"] == "change_moved" and host.merged == []
+
+    approved = live.http.post(f"/api/tickets/{ticket['id']}/approve", json={"commit": seen})
+
+    assert approved.status_code == 200 and host.merged == [seen]
+    done = approved.json()["ticket"]
+    assert done["state"] == "done" and done["sessions"][0]["state"] == "done" and done["change"]["merged_at"]
+    assert done["phases"][-1] == {"at": done["phases"][-1]["at"], "state": "done", "by": "Sam"}
+    again = live.http.post(f"/api/tickets/{ticket['id']}/approve", json={"commit": seen})
+    assert again.json()["error"]["code"] == "not_waiting" and host.merged == [seen]
+
+
+def test_a_ticket_not_marked_for_approval_merges_on_green_at_the_commit_that_was_checked(live, host):
+    ticket = waiting_on_checks(live, approval=False)
+
+    look(live)
+
+    done = live.view(ticket["id"])
+    assert done["state"] == "done" and host.merged == [done["change"]["head_commit"]]
+    assert done["phases"][-1]["by"] == "Factory"
+
+
+def test_marking_a_ticket_for_approval_later_still_makes_its_change_wait(live, host):
+    project = live.project()
+    draft = live.ticket(project["id"], start=False)
+    marked = live.http.post(f"/api/tickets/{draft['id']}/settings", json={"approval": True}).json()["ticket"]
+    assert marked["approval"] is True
+    live.http.post(f"/api/tickets/{draft['id']}/start")
+    live.wait(draft["id"], "checks")
+
+    look(live)
+
+    assert live.view(draft["id"])["state"] == "approval" and host.merged == []
+
+
+def test_no_project_has_a_say_in_whether_a_change_merges_by_itself(live, host):
+    project = live.project()
+    assert "auto_merge" not in project
+
+    # The old per-project switch is gone: sending it changes nothing, and the answer does not carry it.
+    answer = live.http.post(f"/api/projects/{project['id']}/settings", json={"auto_merge": False})
+    assert answer.status_code == 200 and "auto_merge" not in answer.json()["project"]
+    ticket = live.wait(live.ticket(project["id"])["id"], "checks")
+    look(live)
+
+    assert live.view(ticket["id"])["state"] == "done" and len(host.merged) == 1
+
+
+def test_the_rule_for_a_change_whose_checks_passed():
+    floor = ["Pipelines and checks"]
+
+    assert delivery.needs_approval(marked=False, touches=[]) is False  # merges by itself
+    assert delivery.needs_approval(marked=True, touches=[]) is True  # the owner asked to approve it
+    assert delivery.needs_approval(marked=False, touches=floor) is True  # the safety floor overrides the ticket
+    assert delivery.needs_approval(marked=True, touches=floor) is True
+
+
+def test_failed_checks_wake_the_session_with_what_failed(live, host):
+    host.checks = FAILED
+    ticket = waiting_on_checks(live)
+
+    look(live)
+    host.checks = PASSED  # the agent's next push passes
+    live.wait(ticket["id"], "checks")
+
+    woken = live.fake.turns[-1]
+    assert "tests: failure http://ci.example/1" in woken.message and woken.agent_session_id
+    assert len(live.view(ticket["id"])["sessions"]) == 1  # the same session carried on
+    with live.store.write() as conn:
+        modules.change(conn, "machines", False)
+    view = live.view(ticket["id"])
+    assert not view["builds"]
+    first = next(p for p in view["phases"] if p["state"] == "checks")
+    assert first["check_outcome"] == "failed"
+
+
+def test_an_agent_sent_back_after_a_failed_check_sees_the_failing_tests_and_their_error_output(live, host):
+    log = (
+        "2026-12-26T14:03:42.5Z ============ FAILURES ============\n"
+        "2026-12-26T14:03:42.5Z ____________ test_a_follow_up ____________\n"
+        "2026-12-26T14:03:42.5Z E       TimeoutError: ticket 3 never reached working within 10s\n"
+        "2026-12-26T14:03:42.6Z ===== short test summary info =====\n"
+        "2026-12-26T14:03:42.6Z FAILED tests/test_classification.py::test_a_follow_up - TimeoutError\n"
+        "2026-12-26T14:03:42.6Z 1 failed, 1179 passed in 160.12s\n"
+        "2026-12-26T14:03:42.9Z ##[error]Process completed with exit code 1.\n"
+    )
+    asked = []
+
+    async def check_log(repo, commit, name):
+        asked.append((commit, name))
+        return log
+
+    live.engine.local_host.check_log = check_log
+    host.checks = FAILED
+    ticket = waiting_on_checks(live)
+
+    look(live)
+    host.checks = PASSED
+    live.wait(ticket["id"], "checks")
+
+    told = live.fake.turns[-1].message
+    named = "- tests: failure http://ci.example/1\n  Failing tests: tests/test_classification.py::test_a_follow_up"
+    assert named in told
+    assert "What tests printed about its failure, trimmed:\n```\n============ FAILURES" in told
+    assert "E       TimeoutError: ticket 3 never reached working within 10s" in told
+    assert "2026-12-26T" not in told  # GitHub's stamps on each line are left out
+    [(commit, name)] = asked
+    assert name == "tests" and commit == ticket["change"]["head_commit"]  # the commit whose checks failed
+    # The failing tests are kept with the failed run, for the run report; the output is not.
+    with live.store.read() as conn:
+        [failed] = json.loads(conn.execute("SELECT failed FROM builds WHERE state = 'failed'").fetchone()["failed"])
+    assert failed["tests"] == ["tests/test_classification.py::test_a_follow_up"] and "output" not in failed
+
+    look(live)
+    live.wait(ticket["id"], "approval")
+    with live.store.read() as conn:
+        report = reviews.report(conn)
+    assert "What failed: tests ×1 (tests/test_classification.py::test_a_follow_up)" in report
+    assert ": failed, " in report and ". Failing tests: tests: tests/test_classification.py::test_a_follow_up" in report
+
+
+def test_a_failed_check_whose_log_cannot_be_read_still_sends_the_agent_back(live, host):
+    async def check_log(repo, commit, name):
+        raise RuntimeError("the log is gone")
+
+    live.engine.local_host.check_log = check_log
+    host.checks = FAILED
+    ticket = waiting_on_checks(live)
+
+    look(live)
+    host.checks = PASSED
+    live.wait(ticket["id"], "checks")
+
+    told = live.fake.turns[-1].message
+    assert "- tests: failure http://ci.example/1\n\nThe code host did not say what the failing checks printed." in told
+    with live.store.read() as conn:
+        report = reviews.report(conn)
+    assert ". Failing tests: tests: failing tests not recorded" in report
+
+
+def test_after_three_failed_rounds_the_owner_is_asked(live, host):
+    host.checks = FAILED
+    ticket = waiting_on_checks(live)
+    for _ in range(delivery.MAX_ROUNDS):
+        look(live)
+        live.wait(ticket["id"], "checks")
+
+    look(live)
+
+    stopped = live.view(ticket["id"])
+    assert stopped["state"] == "needs_owner" and stopped["sessions"][0]["state"] == "failed"
+    assert "failed 3 times" in stopped["comments"][-1]["body"]
+
+
+def test_a_change_that_cannot_be_merged_asks_the_owner(live, host):
+    host.merge_works = False
+    ticket = waiting_on_checks(live)
+    look(live)
+
+    seen = live.view(ticket["id"])["change"]["head_commit"]
+    live.http.post(f"/api/tickets/{ticket['id']}/approve", json={"commit": seen})
+
+    stopped = live.view(ticket["id"])
+    assert stopped["state"] == "needs_owner" and "could not be merged" in stopped["comments"][-1]["body"]
+
+
+def test_the_owners_comment_on_a_waiting_change_sends_the_agent_back_to_it(live, host):
+    ticket = waiting_on_checks(live)
+    look(live)
+
+    live.http.post(f"/api/tickets/{ticket['id']}/comments", json={"body": "Make the line shorter."})
+    live.wait(ticket["id"], "checks")
+
+    assert "Make the line shorter." in live.fake.turns[-1].message
+    assert len(live.view(ticket["id"])["sessions"]) == 1
+
+
+def test_a_change_that_touches_the_safety_floor_waits_though_its_ticket_was_not_marked(live, host):
+    project = live.project()
+    plain = live.wait(live.ticket(project["id"])["id"], "checks")
+    look(live)
+    assert live.view(plain["id"])["state"] == "done" and len(host.merged) == 1
+
+    live.fake.script = steps(
+        "mkdir -p .github/workflows && echo 'on: push' > .github/workflows/ci.yml && echo x > project.py",
+        "git add -A && git commit -q -m pipeline && git push -q origin HEAD",
+        "factory change open --title 'Change the pipeline' --body 'What changed.'",
+        "factory report --done 'Opened it.'",
+    )
+    floor = live.wait(live.ticket(project["id"], title="Change the pipeline")["id"], "checks")
+    look(live)
+
+    waiting = live.view(floor["id"])
+    assert waiting["approval"] is False  # nobody marked it: the floor alone holds it
+    assert waiting["state"] == "approval" and len(host.merged) == 1  # not merged
+    assert waiting["floor"] == ["Pipelines and checks"]
+    assert "touches the safety floor (Pipelines and checks)" in waiting["comments"][-1]["body"]
+
+
+@pytest.mark.parametrize("action", ["watch", "approve"])
+def test_a_merge_elsewhere_ends_the_wait_without_counting_as_owner_approval(live, host, monkeypatch, action):
+    ticket = waiting_on_checks(live)
+    look(live)
+    assert live.view(ticket["id"])["state"] == "approval"
+    status = ChangeStatus(
+        state="merged",
+        actor="github-actions[bot]",
+        merge_commit="deadc0de",
+        merged_at="2026-12-22T00:01:00Z",
+        head_commit=ticket["change"]["head_commit"],
+        base="main",
+    )
+    live.engine.local_host.change_status = AsyncMock(return_value=status)
+    merged = AsyncMock()
+    monkeypatch.setattr(images, "merged", merged)
+    if action == "approve":
+        answer = live.http.post(f"/api/tickets/{ticket['id']}/approve", json={"commit": status.head_commit})
+        assert answer.status_code == 409
+    else:
+        look(live)
+    done = live.view(ticket["id"])
+    assert done["state"] == "done" and done["sessions"][0]["state"] == "done"
+    assert done["change"]["merged_at"] == status.merged_at and done["after_merge"]["commit"] == "deadc0de"
+    assert status.actor in done["phases"][-1]["by"]
+    warning = done["comments"][-1]["body"]
+    assert "approval" in warning and status.actor in warning and "outside" in warning
+    look(live)
+    assert live.view(ticket["id"])["comments"] == done["comments"] and host.merged == []
+    merged.assert_awaited_once_with(live.engine, ticket["id"], ticket["repo_id"], "Factory")
+
+
+def test_a_closed_change_stops_checks_and_asks_the_owner(live, host):
+    ticket = waiting_on_checks(live, approval=False)
+    status = ChangeStatus(state="closed", actor="sam", head_commit=ticket["change"]["head_commit"], base="main")
+    live.engine.local_host.change_status = AsyncMock(return_value=status)
+    look(live)
+    stopped = live.view(ticket["id"])
+    assert stopped["state"] == "needs_owner" and stopped["sessions"][0]["state"] == "failed"
+    assert "closed" in stopped["comments"][-1]["body"] and "sam" in stopped["comments"][-1]["body"]
+    assert stopped["after_merge"] is None and host.merged == []
+    assert stopped["builds"][0]["state"] == "cancelled"
+
+
+@pytest.fixture
+def approving(desk):
+    ticket = desk.ticket(desk.project()["id"])
+    with desk.store.write() as conn:
+        conn.execute(
+            "INSERT INTO changes(ticket_id, repo_id, branch, title, body, head_commit, created_at) "
+            "VALUES (?, ?, 'feature', 'Title', 'Body', '123', ?)",
+            (ticket["id"], ticket["repo_id"], now()),
+        )
+        work.set_state(conn, ticket["id"], "approval")
+    return ticket["id"]
+
+
+def test_list_uses_only_the_latest_open_change_and_current_observation(desk, approving):
+    with desk.store.write() as conn:
+        def row():
+            [ticket] = work.tickets(conn)
+            return ticket
+
+        assert row()["check_activity"] is None
+        work.set_state(conn, approving, "checks")
+        conn.execute("UPDATE changes SET checks = ?", (json.dumps(RUNNING),))
+        assert row()["check_activity"] == "unknown"  # no open watcher
+        change = conn.execute("SELECT * FROM changes").fetchone()
+        builds.watching(conn, change)
+        assert row()["check_activity"] == "running"
+        conn.execute("UPDATE changes SET head_commit = '456'")
+        assert row()["check_activity"] == "unknown"
+        conn.execute("UPDATE changes SET head_commit = '123', merged_at = ?", (now(),))
+        assert row()["check_activity"] == "unknown"
+        conn.execute(
+            "INSERT INTO after_merges (change_id, repo_id, state, runs, merged_at, watch_since) "
+            "SELECT id, repo_id, 'watching', checks, merged_at, merged_at FROM changes"
+        )
+        conn.execute(
+            "INSERT INTO changes (ticket_id, repo_id, branch, title, body, head_commit, created_at) "
+            "SELECT ticket_id, repo_id, 'follow-up', title, body, head_commit, created_at FROM changes"
+        )
+        assert row()["after_merge_state"] == "watching"
+        assert row()["check_activity"] == "unknown"
+
+
+def test_list_statement_count_is_independent_of_checks_tickets(desk, approving):
+    with desk.store.write() as conn:
+        def reads(count):
+            statements = []
+            conn.set_trace_callback(statements.append)
+            rows = work.tickets(conn)
+            conn.set_trace_callback(None)
+            assert len(rows) == count
+            assert all(row["check_activity"] == "unknown" for row in rows)
+            return len(statements)
+
+        work.set_state(conn, approving, "checks")
+        one = reads(1)
+        project = conn.execute("SELECT project_id FROM tickets WHERE id = ?", (approving,)).fetchone()[0]
+        for i in range(29):
+            ticket = work.add_ticket(conn, project, f"Another {i}", "Add a line", "", "Sam", False)
+            work.set_state(conn, ticket, "checks")
+            conn.execute(
+                "INSERT INTO changes (ticket_id, repo_id, branch, title, body, head_commit, created_at) "
+                "SELECT id, repo_id, key, title, wanted, '123', created_at FROM tickets WHERE id = ?", (ticket,)
+            )
+        assert reads(30) == one
+
+
+def test_a_change_moved_on_the_host_never_merges_at_a_stale_approval(desk, approving):
+    host = desk.engine.local_host
+    host.change_status = AsyncMock(return_value=ChangeStatus(state="open", head_commit="456", base="main"))
+    host.merge_if_at = AsyncMock(return_value="unexpected")
+    answer = desk.http.post(f"/api/tickets/{approving}/approve", json={"commit": "123"})
+    assert answer.status_code == 409 and desk.view(approving)["state"] == "needs_owner"
+    host.merge_if_at.assert_not_awaited()
+
+
+def test_a_stale_host_read_cannot_merge_or_revive_a_ticket_the_owner_closed(desk, approving):
+    async def close(repo, change):
+        with desk.store.write() as conn:
+            work.close_ticket(conn, approving, "Sam")
+        return ChangeStatus(state="open", head_commit="123", base="main")
+
+    host = desk.engine.local_host
+    host.change_status = close
+    host.merge_if_at = AsyncMock(return_value="unexpected")
+    answer = desk.http.post(f"/api/tickets/{approving}/approve", json={"commit": "123"})
+    assert answer.status_code == 409 and desk.view(approving)["state"] == "closed"
+    host.merge_if_at.assert_not_awaited()
+
+
+def test_a_lost_merge_race_is_recorded_as_external(desk, approving):
+    host = desk.engine.local_host
+    host.change_status = AsyncMock(
+        side_effect=[
+            ChangeStatus("open", "123", "main"),
+            ChangeStatus("merged", "123", "main", "other", "abc"),
+        ]
+    )
+    host.merge_if_at = AsyncMock(return_value=None)
+
+    answer = desk.http.post(f"/api/tickets/{approving}/approve", json={"commit": "123"})
+
+    assert answer.status_code == 409
+    done = desk.view(approving)
+    assert done["state"] == "done" and done["phases"][-1]["by"] == "other"
+    assert done["after_merge"]["commit"] == "abc"
+    host.merge_if_at.assert_awaited_once()
+
+
+def test_approval_checks_and_issue_closure_cannot_double_record_a_merge_in_flight(desk, approving):
+    host = desk.engine.local_host
+    host.change_status = AsyncMock(return_value=ChangeStatus("open", "123", "main"))
+
+    async def merging(repo, change, commit):
+        await delivery.watch(desk.engine, force=True)
+        assert not await delivery.before_issue_close(desk.engine, approving)
+        with pytest.raises(Refused) as again:
+            await delivery.approve(desk.engine, approving, "123", "Another owner")
+        assert again.value.status == 409
+        return "abc"
+
+    host.merge_if_at = AsyncMock(side_effect=merging)
+    answer = desk.http.post(f"/api/tickets/{approving}/approve", json={"commit": "123"})
+    assert answer.status_code == 200 and answer.json()["ticket"]["phases"][-1]["by"] == "Sam"
+    host.merge_if_at.assert_awaited_once()
+
+
+def test_approval_refuses_when_the_host_cannot_verify_the_change(desk, approving):
+    host = desk.engine.local_host
+    host.change_status = AsyncMock(side_effect=GitHubError(503, "service unavailable"))
+    host.merge_if_at = AsyncMock()
+    answer = desk.http.post(f"/api/tickets/{approving}/approve", json={"commit": "123"})
+    assert answer.status_code == 503 and desk.view(approving)["state"] == "approval"
+    host.merge_if_at.assert_not_awaited()
+
+
+def test_a_merge_during_checks_still_warns_when_the_change_touched_the_floor(desk, approving, monkeypatch):
+    with desk.store.write() as conn:
+        work.set_state(conn, approving, "checks")
+    host = desk.engine.local_host
+    host.change_status = AsyncMock(return_value=ChangeStatus("merged", "123", "main", "someone", "abc"))
+    host.merge_if_at = AsyncMock()
+    monkeypatch.setattr(delivery, "_floor", AsyncMock(return_value=["Pipelines and checks"]))
+    look(desk)
+
+    done = desk.view(approving)
+    assert done["state"] == "done"
+    assert "bypassed" in done["comments"][-1]["body"]
+    assert "Pipelines and checks" in done["comments"][-1]["body"]
+    host.merge_if_at.assert_not_awaited()
+
+
+def test_a_merge_while_foreman_reads_checks_never_asks_for_approval(live, host):
+    ticket = waiting_on_checks(live)
+    commit = ticket["change"]["head_commit"]
+    live.engine.local_host.change_status = AsyncMock(
+        side_effect=[
+            ChangeStatus("open", commit, "main"),
+            ChangeStatus("merged", commit, "main", "other", "abc"),
+        ]
+    )
+    look(live)
+    done = live.view(ticket["id"])
+    assert done["state"] == "done" and "approval" not in [phase["state"] for phase in done["phases"]]
+    assert done["after_merge"]["commit"] == "abc" and host.merged == []
+
+
+def test_new_floor_during_final_host_check_defers_automatic_merge(desk, approving):
+    with desk.store.write() as conn:
+        work.set_state(conn, approving, "checks")
+        change = conn.execute(delivery._WAITING + " AND t.id = ?", (approving,)).fetchone()
+
+    async def stricter(repo, ref):
+        with desk.store.write() as conn:
+            conn.execute(
+                "UPDATE projects SET floor = 'billing/**' WHERE id = (SELECT project_id FROM repos WHERE id = ?)",
+                (repo.id,),
+            )
+        return ChangeStatus("open", "123", "main")
+
+    host = desk.engine.local_host
+    host.change_status = stricter
+    host.merge_if_at = AsyncMock(return_value="unexpected")
+    assert not asyncio.run(delivery._merge(desk.engine, change, "Factory"))
+    host.merge_if_at.assert_not_awaited()
+    assert desk.view(approving)["state"] == "checks"
+
+
+# --- when the main branch moved while a change waited -----------------------------------------------
+
+
+def strict(live, host: Host) -> None:
+    """The stand-in host refuses to merge a change that is behind its main branch, as a code host
+    does when it asks for changes to be up to date before they merge (or when they conflict)."""
+    stand_in = live.engine.local_host
+
+    async def merge_if_at(repo, change, commit):
+        host.merged.append(commit)
+        behind = subprocess.run(
+            ["git", "merge-base", "--is-ancestor", "main", commit], cwd=stand_in.path(repo.host_ref), check=False
+        )
+        return "c0ffee" if behind.returncode == 0 and host.merge_works else None
+
+    stand_in.merge_if_at = merge_if_at
+
+
+def to_main(live, project: dict, name: str, text: str, tmp_path) -> None:
+    """Another change merges first: a file lands on the main branch of the repository on the code host."""
+    clone = tmp_path / f"clone-{secrets.token_hex(3)}"
+    who = ["-c", "user.name=Owner", "-c", "user.email=owner@localhost.invalid"]
+    subprocess.run(["git", "clone", "-q", str(live.host_repo(project)), str(clone)], check=True)
+    (clone / name).write_text(text)
+    subprocess.run(["git", "add", "-A"], cwd=clone, check=True)
+    subprocess.run(["git", *who, "commit", "-q", "-m", f"Change {name}"], cwd=clone, check=True)
+    subprocess.run(["git", "push", "-q", "origin", "HEAD:main"], cwd=clone, check=True)
+
+
+def on_host(live, project: dict, ref: str) -> str:
+    found = subprocess.run(["git", "rev-parse", ref], cwd=live.host_repo(project), capture_output=True, text=True)
+    return found.stdout.strip()
+
+
+def test_a_change_that_only_fell_behind_is_brought_up_to_date_checked_again_and_merged(live, host, tmp_path):
+    strict(live, host)
+    project = live.project()
+    ticket = live.wait(live.ticket(project["id"])["id"], "checks")
+    checked = live.view(ticket["id"])["change"]["head_commit"]
+    to_main(live, project, "OTHER.md", "Another change merged first.\n", tmp_path)
+    main = on_host(live, project, "main")
+
+    look(live)  # the checks passed; the merge is refused, because the change is behind
+
+    updated = live.view(ticket["id"])
+    head = updated["change"]["head_commit"]
+    assert updated["state"] == "checks" and head != checked and host.merged == [checked]
+    assert updated["sessions"][0]["state"] == "parked"  # the session was not ended
+    assert on_host(live, project, updated["change"]["branch"]) == head  # sent to the code host
+    parents = on_host(live, project, f"{head}^1"), on_host(live, project, f"{head}^2")
+    assert parents == (checked, main)  # the agent's commit, with the main branch merged into it
+    assert "brought the change up to date" in updated["comments"][-1]["body"]
+
+    look(live)  # its checks are read again, for the new commit, and pass
+
+    done = live.view(ticket["id"])
+    assert done["state"] == "done" and host.merged == [checked, head]
+    assert [s["state"] for s in done["sessions"]] == ["done"]  # one session, from start to merge
+    with live.store.read() as conn:
+        row = conn.execute("SELECT main_updates, main_conflicts FROM changes").fetchone()
+        assert (row["main_updates"], row["main_conflicts"]) == (1, 0)
+        report = reviews.report(conn)
+    assert "1 time the main branch moved on and the factory brought it up to date" in report
+
+
+def test_a_real_conflict_goes_back_to_the_same_session_with_the_files_named(live, host, tmp_path):
+    strict(live, host)
+    project = live.project()
+    ticket = live.wait(live.ticket(project["id"])["id"], "checks")
+    checked = live.view(ticket["id"])["change"]["head_commit"]
+    to_main(live, project, "FACTORY-DEMO.md", "Another change wrote this file first.\n", tmp_path)
+    live.fake.script = steps(  # the agent settles the conflict, keeping its own side, and reports done again
+        "git fetch -q origin && git -c user.name=A -c user.email=a@localhost.invalid merge -q -X ours "
+        "-m 'Merge main' origin/main && git push -q origin HEAD",
+        "factory report --done 'Settled the conflict.'",
+    )
+
+    look(live)
+
+    back = live.wait(ticket["id"], "checks")
+    woken = live.fake.turns[-1]
+    assert "conflicts with it, in:\n- FACTORY-DEMO.md\n" in woken.message and woken.agent_session_id
+    assert len(back["sessions"]) == 1  # the same session settled it
+    assert any("FACTORY-DEMO.md" in c["body"] and "conflicts" in c["body"] for c in back["comments"])
+    assert back["change"]["head_commit"] != checked
+
+    look(live)
+
+    done = live.view(ticket["id"])
+    assert done["state"] == "done" and [s["state"] for s in done["sessions"]] == ["done"]
+    with live.store.read() as conn:
+        row = conn.execute("SELECT main_updates, main_conflicts FROM changes").fetchone()
+        assert (row["main_updates"], row["main_conflicts"]) == (0, 1)
+        report = reviews.report(conn)
+    assert "1 time it conflicted with the main branch and went back to the agent" in report
+
+
+def approved_then_behind(live, host, tmp_path) -> tuple[dict, str]:
+    """A ticket marked for approval, which the owner approves just after another change merged first."""
+    strict(live, host)
+    project = live.project()
+    asked = {"project_id": project["id"], "title": "Add a line", "wanted": "One line.", "start": True, "approval": True}
+    ticket = live.wait(live.http.post("/api/tickets", json=asked).json()["ticket"]["id"], "checks")
+    look(live)
+    seen = live.view(ticket["id"])["change"]["head_commit"]
+    to_main(live, project, "OTHER.md", "Another change merged first.\n", tmp_path)
+    approved = live.http.post(f"/api/tickets/{ticket['id']}/approve", json={"commit": seen})
+    assert approved.status_code == 409 and approved.json()["error"]["code"] == "change_updated"
+    assert "without asking you again" in approved.json()["error"]["message"]
+    return ticket, seen
+
+
+def test_an_approved_change_that_fell_behind_is_updated_and_merges_without_asking_again(live, host, tmp_path):
+    ticket, seen = approved_then_behind(live, host, tmp_path)
+    updated = live.view(ticket["id"])
+    head = updated["change"]["head_commit"]
+    assert updated["state"] == "checks" and head != seen
+    assert "merges without asking you again" in updated["comments"][-1]["body"]
+
+    look(live)  # the checks on the commit the factory made pass
+
+    done = live.view(ticket["id"])
+    assert done["state"] == "done" and host.merged == [seen, head] and len(done["sessions"]) == 1
+    assert [phase["state"] for phase in done["phases"]].count("approval") == 1  # it was not asked for again
+    assert "merged without asking you again" in done["comments"][-1]["body"]
+    assert done["phases"][-1]["by"] not in (None, work.FACTORY)  # merged as the owner's approval
+
+
+def test_an_approved_change_the_agent_then_pushed_to_needs_approval_again(live, host, tmp_path):
+    ticket, seen = approved_then_behind(live, host, tmp_path)
+    host.checks = FAILED
+    live.fake.script = steps(
+        'git pull -q --no-rebase origin "$(git branch --show-current)"',
+        "echo fixed >> FACTORY-DEMO.md && git add -A && git -c user.name=A -c user.email=a@localhost.invalid "
+        "commit -q -m fix && git push -q origin HEAD",
+        "factory report --done 'Fixed it.'",
+    )
+
+    look(live)  # the checks on the updated commit fail: the agent fixes them with a commit of its own
+
+    back = live.wait(ticket["id"], "checks")
+    host.checks = PASSED
+    look(live)
+
+    waiting = live.view(ticket["id"])
+    assert waiting["state"] == "approval" and host.merged == [seen]  # the agent's new commit was never seen
+    assert waiting["change"]["head_commit"] == back["change"]["head_commit"]
+
+
+def test_an_approved_change_that_now_touches_more_of_the_floor_asks_again(live, host, tmp_path, monkeypatch):
+    ticket, seen = approved_then_behind(live, host, tmp_path)
+    monkeypatch.setattr(delivery, "_floor", AsyncMock(return_value=["Pipelines and checks"]))
+
+    look(live)
+
+    waiting = live.view(ticket["id"])
+    assert waiting["state"] == "approval" and host.merged == [seen]
+    assert "it asks again" in waiting["comments"][-1]["body"]
+    assert "Pipelines and checks" in waiting["comments"][-1]["body"]
+
+
+def test_a_refusal_that_is_neither_behind_nor_a_conflict_says_so(live, host):
+    host.merge_works = False
+    ticket = waiting_on_checks(live, approval=False)
+
+    look(live)
+
+    stopped = live.view(ticket["id"])
+    assert stopped["state"] == "needs_owner"
+    assert "up to date with the main branch and has no conflict" in stopped["comments"][-1]["body"]
+    assert "up to date" in stopped["sessions"][0]["end_reason"]
+
+
+def test_a_main_branch_that_keeps_moving_stops_after_three_updates(live, host, tmp_path):
+    strict(live, host)
+    project = live.project()
+    ticket = live.wait(live.ticket(project["id"])["id"], "checks")
+    for n in range(delivery.MAX_ROUNDS):
+        to_main(live, project, f"OTHER-{n}.md", "Another change merged first.\n", tmp_path)
+        look(live)
+        assert live.view(ticket["id"])["state"] == "checks"
+    to_main(live, project, "OTHER-last.md", "And another.\n", tmp_path)
+
+    look(live)
+
+    stopped = live.view(ticket["id"])
+    assert stopped["state"] == "needs_owner" and "moved on 3 times" in stopped["comments"][-1]["body"]
+
+
+def test_a_session_woken_after_the_factory_updated_its_branch_is_told_to_pull_first(live, host, tmp_path):
+    strict(live, host)
+    project = live.project()
+    ticket = live.wait(live.ticket(project["id"])["id"], "checks")
+    to_main(live, project, "OTHER.md", "Another change merged first.\n", tmp_path)
+    look(live)  # brought up to date
+    updated = live.view(ticket["id"])["change"]
+    host.checks = FAILED
+    live.fake.script = steps(
+        'git pull -q --no-rebase origin "$(git branch --show-current)"',
+        "test -f OTHER.md && echo fixed >> FACTORY-DEMO.md && git add -A && git -c user.name=A "
+        "-c user.email=a@localhost.invalid commit -q -m fix && git push -q origin HEAD",
+        "factory report --done 'Fixed it.'",
+    )
+
+    look(live)  # the checks on the new commit fail: the same session is woken
+
+    back = live.wait(ticket["id"], "checks")
+    woken = live.fake.turns[-1].message
+    assert "tests: failure" in woken and f"git pull --no-rebase origin {updated['branch']}" in woken
+    assert len(back["sessions"]) == 1
+    assert on_host(live, project, f"{back['change']['head_commit']}^") == updated["head_commit"]
