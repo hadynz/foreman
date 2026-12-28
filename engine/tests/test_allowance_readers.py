@@ -1,6 +1,7 @@
 """Exercise the installed clients' JSON protocols using stand-ins and disposable account folders."""
 
 import asyncio
+import gc
 import json
 import os
 import sys
@@ -240,6 +241,25 @@ print(json.dumps({{'type': 'result', 'is_error': False}}))
     )
     result = asyncio.run(provider.check(account, place.env(), place.scratch, place))
     assert result.ok and result.allowance == [SHORT, WEEK]
+
+
+@pytest.mark.parametrize(
+    "adapter, done",
+    [
+        (ClaudeCode, "{'type': 'result', 'is_error': False}"),
+        (Codex, "{'type': 'turn.completed', 'usage': {}}"),
+    ],
+)
+def test_a_check_that_stops_reading_early_leaves_no_program_unreaped(tmp_path, monkeypatch, adapter, done):
+    """The program is still running when its answer arrives. The check stops it and waits for it, so
+    nothing is left to be cleaned up after the loop is closed ("Event loop is closed")."""
+    provider, account, place = setup(tmp_path, adapter, f"print(json.dumps({done}), flush=True)\ntime.sleep(30)")
+    left = []
+    monkeypatch.setattr(sys, "unraisablehook", left.append)
+    result = asyncio.run(provider.check(account, place.env(), place.scratch, place))
+    gc.collect()
+    assert result.ok
+    assert left == []
 
 
 def test_malformed_rejection_reset_does_not_break_a_turn():

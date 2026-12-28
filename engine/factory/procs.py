@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass
 from pathlib import Path
 from typing import BinaryIO, Protocol
@@ -49,7 +50,13 @@ async def run(
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
-    out, err = await proc.communicate(stdin)
+    try:
+        out, err = await proc.communicate(stdin)
+    except BaseException:  # cancelled: the program is stopped and reaped, not left to outlive the loop
+        with suppress(ProcessLookupError, PermissionError):  # gone already, or started as another user
+            proc.kill()
+        await proc.wait()
+        raise
     result = Result(proc.returncode or 0, out.decode(errors="replace"), err.decode(errors="replace"))
     if check and result.code != 0:
         raise CommandFailed(argv, result)
