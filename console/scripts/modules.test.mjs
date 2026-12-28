@@ -178,9 +178,17 @@ test("module switches hide pages and stop their reads, including on direct visit
 
   // A denied Mac screenshot can be retried without editing the machine or adding it again.
   const { machine } = await post("/api/machines", { name: "mac-test", kind: "local", os: "macos" });
+  let machinesOff = false;
   await page.route("**/api/machines", async (route) => {
     const response = await route.fetch();
     const data = await response.json();
+    // Once Machines is switched off below, a read the page starts before it hears so is refused, with no list.
+    // Pass that refusal on untouched; any other refusal is a fault of its own.
+    if (!response.ok()) {
+      assert.ok(machinesOff, `GET /api/machines answered ${response.status()} while Machines was on`);
+      assert.equal(data.error?.code, "module_off");
+      return route.fulfill({ response });
+    }
     const mac = data.machines.find((item) => item.id === machine.id);
     if (!mac.checked_at) {
       mac.kind = "ssh";
@@ -193,6 +201,7 @@ test("module switches hide pages and stop their reads, including on direct visit
   await page.getByRole("img", { name: "The desktop of mac-test at its last check" }).first().waitFor();
 
   // A switch changed outside the page also removes an open module without a reload.
+  machinesOff = true;
   await post("/api/modules/machines", { enabled: false });
   await page.getByRole("dialog", { name: "Setup" }).getByRole("heading", { name: "This module is off." }).waitFor();
   await link(setup, "Machines").waitFor({ state: "detached" });
