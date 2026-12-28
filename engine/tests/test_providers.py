@@ -124,6 +124,39 @@ def test_github_says_when_each_check_ran_and_what_it_ran_on(store, tmp_path, mon
     assert [r["attempt"] for r in ran] == [2, 0, 0]  # the first was its pipeline run again
 
 
+def test_github_says_a_check_was_given_no_runner_and_why_it_was_not_started(store, tmp_path, monkeypatch):
+    engine = Engine(store, tmp_path)
+    host = engine.code_host(_connection(store, "github"))
+    # Recorded as GitHub answers for a job it would not start: 6 seconds, no runner, and the reason in
+    # an annotation on the check run.
+    times = {"started_at": "2026-12-26T19:44:02Z", "completed_at": "2026-12-26T19:44:08Z"}
+    stuck = {"id": 51, "name": "Engine tests", "conclusion": "failure", "app": {"slug": "github-actions"},
+             "output": {"title": None, "summary": None, "annotations_count": 1}} | times  # fmt: skip
+    passed = {"id": 52, "name": "lint", "conclusion": "success", "app": {"slug": "github-actions"}} | times
+    unread = {"id": 53, "name": "docs", "conclusion": "failure", "app": {"slug": "github-actions"}} | times
+    reason = "The job was not started because your account is locked due to a billing issue."
+    answers = [
+        httpx.Response(200, json={"check_runs": [stuck, passed, unread]}),
+        httpx.Response(200, json={"labels": ["ubuntu-latest"], "runner_name": None, "run_id": 900}),
+        httpx.Response(200, json={"event": "pull_request"}),
+        httpx.Response(200, json=[{"annotation_level": "failure", "message": reason}]),
+        httpx.Response(200, json={"labels": ["ubuntu-latest"], "runner_name": "GitHub Actions 7", "run_id": 900}),
+        httpx.HTTPError("unreachable"),
+    ]
+    installed = AsyncMock(side_effect=answers)
+    monkeypatch.setattr(GitHubApp, "installed", installed)
+
+    ran = asyncio.run(host.checks_ran(Repo(1, "sam/demo", "main"), "head"))
+
+    assert [(r["name"], r["runner"], r["said"]) for r in ran] == [
+        ("Engine tests", "", reason),
+        ("lint", "GitHub Actions 7", ""),  # given a runner: nothing more is asked of it
+        ("docs", None, ""),  # its job could not be read: whether it was given a runner is not known
+    ]
+    assert installed.await_args_list[3].args[1:3] == ("GET", "/repos/sam/demo/check-runs/51/annotations")
+    assert len(installed.await_args_list) == len(answers)
+
+
 def test_github_gives_a_failed_checks_log_from_the_address_it_answers_with_and_sends_no_token_there(
     store, tmp_path, monkeypatch
 ):

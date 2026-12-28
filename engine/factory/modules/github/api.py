@@ -424,14 +424,19 @@ class GitHubCodeHost:
         check run shares its id), the runner's labels and name, read from the job; else the app that ran it.
         Each also says the commit it ran for, and what started its pipeline (the workflow run's `event`,
         such as `push` or `pull_request`) with the pipeline's number, so that two pipelines for one
-        commit can be told apart, and which attempt of the pipeline it was: above 1 when someone ran it again."""
+        commit can be told apart, and which attempt of the pipeline it was: above 1 when someone ran it again.
+
+        `runner` is the name of the runner a GitHub Actions job was given, an empty string when GitHub
+        says it was given none, and None when that cannot be read. For a failed job given none, `said`
+        is what GitHub said about it, such as "The job was not started because ... your spending limit
+        needs to be increased", for `factory.check_starts`."""
         runs = (await self._call("GET", f"/repos/{repo.host_ref}/commits/{commit}/check-runs?per_page=100")).json()
         out = []
         pipelines: dict[int, dict] = {}  # a workflow run is asked once, for all its jobs
         for r in runs.get("check_runs", []):
             app = r.get("app") or {}
             ran_on = app.get("name") or ""
-            trigger, pipeline, attempt = "", "", 0
+            trigger, pipeline, attempt, runner, said = "", "", 0, None, ""
             if app.get("slug") == "github-actions" and r.get("id"):
                 try:
                     job = (await self._call("GET", f"/repos/{repo.host_ref}/actions/jobs/{r['id']}")).json()
@@ -448,10 +453,13 @@ class GitHubCodeHost:
                     trigger = str(pipelines[job["run_id"]].get("event") or "")
                     attempt = int(job.get("run_attempt") or pipelines[job["run_id"]].get("run_attempt") or 0)
                 labels = ", ".join(job.get("labels") or [])
-                runner = job.get("runner_name") or ""
+                if job:  # a job that could not be read leaves its runner unknown
+                    runner = str(job.get("runner_name") or "")
                 if labels or runner:
                     ran_on = f"{ran_on or 'GitHub Actions'}: {labels or 'no labels'}"
                     ran_on += f" (runner {runner})" if runner else ""
+                if runner == "" and r.get("conclusion") in FAILING:
+                    said = await self._said(repo, r)
             out.append(
                 {
                     "name": r["name"],
@@ -463,9 +471,25 @@ class GitHubCodeHost:
                     "trigger": trigger,
                     "pipeline": pipeline,
                     "attempt": attempt,
+                    "runner": runner,
+                    "said": said,
                 }
             )
         return out
+
+    async def _said(self, repo: Repo, run: dict) -> str:
+        """What GitHub said about one check run: its title and summary, and the messages of its
+        annotations, where it says why a job was not started. Empty when none can be read."""
+        output = run.get("output") or {}
+        said = [str(output[k]) for k in ("title", "summary") if output.get(k)]
+        if output.get("annotations_count") and run.get("id"):
+            try:
+                asked = f"/repos/{repo.host_ref}/check-runs/{int(run['id'])}/annotations"
+                notes = (await self._call("GET", asked)).json()
+            except (GitHubError, httpx.HTTPError, ValueError):
+                notes = []  # only the reason is lost: the run is still told apart by its missing runner
+            said += [str(note.get("message")) for note in notes if isinstance(note, dict) and note.get("message")]
+        return "\n".join(dict.fromkeys(said))[:2000]
 
     async def check_log(self, repo: Repo, commit: str, name: str) -> str:
         """What the failed check run called `name` printed. For a GitHub Actions job (whose check run

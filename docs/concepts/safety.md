@@ -230,7 +230,8 @@ the repository. An agent cannot change what it says.
 - **An agent sent back after a failed check reads what that check printed.** The factory gives it
   the failing tests and their output from the check's log, as the code host shows it to anyone who
   opens the check. A code host hides the secrets it knows of in its logs; a check that prints
-  some other secret shows it to the agent too.
+  some other secret shows it to the agent too. Checks that never started are not sent to the agent
+  at all: the ticket waits for you, with the code host's reason.
 - **The factory's data holds the credentials you gave it.** So does a backup of it. Keep both as
   carefully as you would keep the credentials themselves.
 - **What has been run for real.** A real session's branch has gone through the push gate to

@@ -21,7 +21,19 @@ import sqlite3
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 
-from factory import builds, evidence, floor, modules, outbound, outbox, picks, providers, routing, settings
+from factory import (
+    builds,
+    check_starts,
+    evidence,
+    floor,
+    modules,
+    outbound,
+    outbox,
+    picks,
+    providers,
+    routing,
+    settings,
+)
 from factory.auth import Refused
 from factory.check_activity import classify as check_activity
 from factory.store import hint, now
@@ -840,6 +852,7 @@ def start(conn: sqlite3.Connection, ticket_id: int, by: str = "Factory") -> None
                 "SELECT 1 FROM repos WHERE id = ? AND owner_issues AND issues", (ticket["repo_id"],)
             ).fetchone():
                 raise Refused("issue_author", "Only issues verified as written by an owner or Foreman can start.", 409)
+    check_starts.start_pressed(conn, ticket_id)  # on a ticket whose checks could not run: they can again
     set_state(conn, ticket_id, "ready", by)
 
 

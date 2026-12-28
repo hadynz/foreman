@@ -4,6 +4,7 @@ import asyncio
 import json
 import secrets
 import subprocess
+import time
 from unittest.mock import AsyncMock
 
 import pytest
@@ -319,6 +320,185 @@ def test_after_three_failed_rounds_the_owner_is_asked(live, host):
     stopped = live.view(ticket["id"])
     assert stopped["state"] == "needs_owner" and stopped["sessions"][0]["state"] == "failed"
     assert "failed 3 times" in stopped["comments"][-1]["body"]
+
+
+# --- checks that never started -----------------------------------------------------------------------
+
+# A recorded check result like those of T-54 to T-57: four checks, each failed 6 seconds after it
+# started, and none was given a runner. GitHub said why on each.
+BILLING = (
+    "The job was not started because recent account payments have failed or your spending limit needs to be "
+    "increased. Please check the 'Billing & plans' section in your settings"
+)
+NEVER_STARTED = [
+    {"name": name, "status": "completed", "conclusion": "failure", "url": f"https://github.example/job/{n}"}
+    for n, name in enumerate(("Engine tests", "Console build", "Lint and docs", "Images"))
+]
+
+
+def ran(runs: list[dict], commit: str, runner: str | None, said: str = "") -> list[dict]:
+    """Each check as `CodeHost.checks_ran` reports it: 6 seconds, on `runner` ("" for none given)."""
+    return [
+        {
+            "name": run["name"],
+            "conclusion": run["conclusion"],
+            "started_at": "2026-12-26T19:44:02Z",
+            "completed_at": "2026-12-26T19:44:08Z",
+            "ran_on": "GitHub Actions: ubuntu-latest" + (f" (runner {runner})" if runner else ""),
+            "commit": commit,
+            "trigger": "pull_request",
+            "pipeline": "900",
+            "runner": runner,
+            "said": said,
+        }
+        for run in runs
+    ]
+
+
+def never_started(live, host: Host, said: str = BILLING) -> None:
+    """Every check of every commit fails at once, given no runner."""
+    host.checks = NEVER_STARTED
+
+    async def checks_ran(repo, commit):
+        return ran(NEVER_STARTED, commit, "", said)
+
+    live.engine.local_host.checks_ran = checks_ran
+
+
+def said_once(live, ticket_id: int, words: str, timeout: float = 30) -> dict:
+    """The ticket, once the factory has said `words` on it."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        ticket = live.view(ticket_id)
+        if any(words in c["body"] for c in ticket["comments"]):
+            return ticket
+        time.sleep(0.05)
+    raise AssertionError(f"the factory never said {words!r} on ticket {ticket_id}: {ticket['comments']}")
+
+
+def test_checks_that_never_started_hold_the_ticket_for_the_owner_without_sending_it_back(live, host):
+    never_started(live, host)
+    ticket = waiting_on_checks(live)
+    turns = len(live.fake.turns)
+
+    look(live)
+
+    held = live.view(ticket["id"])
+    assert held["state"] == "needs_owner" and held["sessions"][0]["state"] == "failed"
+    assert len(live.fake.turns) == turns  # the agent was not sent back
+    words = (
+        f'The checks on this change did not start. The code host gave this reason: "{BILLING}". '
+        "Nothing in the change is at fault. Press Start once the checks can run again."
+    )
+    assert held["comments"][-1]["body"] == words
+    with live.store.read() as conn:
+        assert conn.execute("SELECT check_rounds FROM changes").fetchone()[0] == 0  # no round counted
+        run = conn.execute("SELECT state, not_started FROM builds WHERE kind = 'checks'").fetchone()
+        told = conn.execute("SELECT kind, body FROM notifications WHERE ticket_id = ?", (ticket["id"],)).fetchall()
+    assert (run["state"], run["not_started"]) == ("cancelled", BILLING)
+    assert [(n["kind"], n["body"]) for n in told] == [("stopped", words)]  # the owner is told once
+    look(live)
+    assert live.view(ticket["id"])["comments"] == held["comments"]  # and only once
+
+    # The run report says the checks could not run, with the reason, apart from what failed.
+    with live.store.read() as conn:
+        report = reviews.report(conn)
+    assert "0 rounds failed and sent back to the agent. What failed: nothing" in report
+    assert f'- Checks could not run: 1 runs, none sent back to the agent. Reason given: "{BILLING}"' in report
+    assert ": checks could not run, " in report
+    assert "Engine tests (failure) 6s on GitHub Actions: ubuntu-latest, " in report  # no runner named
+    assert "- Runs of checks that could not run (never given a runner; not failures of the change): 1" in report
+
+
+def test_checks_that_never_started_and_gave_no_reason_still_hold_the_ticket(live, host):
+    never_started(live, host, said="")
+    ticket = waiting_on_checks(live)
+
+    look(live)
+
+    held = live.view(ticket["id"])
+    assert held["state"] == "needs_owner"
+    no_reason = "The checks on this change did not start. The code host gave no reason. Nothing in the change"
+    assert held["comments"][-1]["body"].startswith(no_reason)
+    with live.store.read() as conn:
+        report = reviews.report(conn)
+    assert "- Checks could not run: 1 runs, none sent back to the agent. No reason given" in report
+
+
+def test_the_same_failed_run_is_never_sent_to_the_agent_twice(live, host):
+    host.checks = FAILED
+    ticket = waiting_on_checks(live)
+    live.fake.script = steps("factory report --done 'Nothing to change: the failure is not mine.'")
+
+    look(live)
+    live.wait(ticket["id"], "checks")  # sent back once, and reported done again with no new commit
+    look(live)
+
+    stopped = live.wait(ticket["id"], "needs_owner")
+    sent = [turn for turn in live.fake.turns if "The checks on your change failed" in turn.message]
+    assert len(sent) == 1
+    assert "does not send the same failed run back to the agent twice" in stopped["comments"][-1]["body"]
+    with live.store.read() as conn:
+        assert conn.execute("SELECT check_rounds FROM changes").fetchone()[0] == 1
+
+
+def test_while_a_repositorys_checks_cannot_run_its_next_ticket_waits_until_the_owner_presses_start(live, host):
+    never_started(live, host)
+    first = waiting_on_checks(live)
+    look(live)
+    live.wait(first["id"], "needs_owner")
+
+    after = live.ticket(first["project_id"], title="Another")
+    waits = said_once(live, after["id"], "This ticket waits: the checks of this repository did not start on")
+    assert waits["state"] == "ready" and not waits["sessions"]
+    assert f'The reason given: "{BILLING}"' in waits["comments"][-1]["body"]
+
+    host.checks = PASSED  # the owner raised the spending limit, and presses Start on the stuck ticket
+    assert live.http.post(f"/api/tickets/{first['id']}/start").status_code == 200
+
+    assert live.wait(after["id"], "checks")["sessions"]
+    assert live.wait(first["id"], "checks")
+
+
+def test_a_check_given_a_runner_again_lets_the_repositorys_next_ticket_start(live, host):
+    stand_in, stuck = live.engine.local_host, set()
+    # Each ticket's change is its own commit. The built-in script adds the same line to every branch,
+    # and two such commits made in the same second are one commit: the other change would be stuck too.
+    body = "printf 'Adds a line.\\n\\n## Evidence\\n\\nNot applicable: a test.' > .git/factory-change.md"
+    live.fake.script = steps(
+        "date +%s%N >> FACTORY-DEMO.md",
+        "git add -A && git commit -q -m 'Add a line'",
+        "git push -q origin HEAD",
+        body,
+        "factory change open --title 'Add a line' --body-file .git/factory-change.md",
+        "factory report --done 'Opened the change.'",
+    )
+
+    async def checks(repo, commit):
+        return NEVER_STARTED if commit in stuck else host.checks
+
+    async def checks_ran(repo, commit):
+        if commit in stuck:
+            return ran(NEVER_STARTED, commit, "", BILLING)
+        return ran(host.checks, commit, "GitHub Actions 7")
+
+    stand_in.checks, stand_in.checks_ran = checks, checks_ran
+    host.checks = RUNNING
+    first = waiting_on_checks(live)
+    other = live.wait(live.ticket(first["project_id"], title="Another")["id"], "checks")
+    assert other["change"]["head_commit"] != first["change"]["head_commit"]
+    stuck.add(first["change"]["head_commit"])
+    look(live)
+    live.wait(first["id"], "needs_owner")
+    third = live.ticket(first["project_id"], title="A third")
+    said_once(live, third["id"], "This ticket waits: the checks of this repository did not start on")
+
+    host.checks = PASSED  # the other change's checks are given a runner, and pass
+    look(live)
+
+    live.wait(other["id"], "approval", "done")
+    assert live.wait(third["id"], "checks")["sessions"]
+    assert live.view(first["id"])["state"] == "needs_owner"  # still waiting on the owner's Start
 
 
 def test_a_change_that_cannot_be_merged_asks_the_owner(live, host):

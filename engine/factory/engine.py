@@ -17,6 +17,7 @@ from pathlib import Path
 
 from factory import (
     allowance,
+    check_starts,
     classification,
     cleanup,
     delivery,
@@ -498,6 +499,10 @@ class Engine:
             if modules.held(active, ticket):
                 continue
             if ticket["repo_id"] is None:
+                continue
+            stuck = check_starts.held(conn, ticket["repo_id"])
+            if stuck:  # its repository's checks cannot run: a session now would work toward nothing
+                self._waiting(conn, ticket["id"], stuck)
                 continue
             decision = routing.resolve(self, conn, ticket, config, at, accounts=accounts)
             assessment = decision.public.get("classification")

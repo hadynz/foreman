@@ -115,6 +115,8 @@ No agent can look for a version or start an update. There is no `factory` comman
 
 The Engine updates the store automatically on startup. Older turns retain their requested
 reasoning level. Their reported level stays unknown because earlier versions did not save it.
+Runs of checks recorded before the factory told apart checks that never started stay as they were
+recorded: the run report shows them as failed, not as checks that could not run.
 
 When upgrading to assignment-based issue sync, Foreman scans older open issues once and
 keeps its place in the feed of recent changes. Issues marked `ready` need one assignee.

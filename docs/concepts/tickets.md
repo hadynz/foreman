@@ -81,7 +81,16 @@ when the Connected machines module is off.
 
 When a check fails, the ticket goes back to **Working** and its agent is told which tests failed
 and what they printed, read from the check's log on the code host. After three failed rounds the
-ticket waits for you, and the factory's comment names the failing tests.
+ticket waits for you, and the factory's comment names the failing tests. A failure is sent back
+once for each commit: if the agent reports done again without a new commit, the ticket waits for
+you instead.
+
+When the checks never started, the ticket goes to **Needs you** instead, and its agent is not sent
+back. That is when every failed check was given no runner and ended within seconds, or the code
+host said it was not started, such as for a spending limit. The factory's comment gives the code
+host's reason; press Start once the checks can run again. Until then the repository's tickets that
+are **Up next** wait, and each says why. They start by themselves once a check of that repository
+is given a runner again, or once you press Start on the ticket that waits.
 
 ## Why it exists
 
