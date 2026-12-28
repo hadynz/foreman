@@ -187,6 +187,10 @@ need you beside **Home**, then Setup, your name, **Sign out** and the version. A
 button says that something needs you, or that an update is available. Nothing is fixed to the
 bottom of the screen. A ticket's or an idea's page keeps its status and its actions at the top right.
 
+While the queue is paused, every page shows a slim amber bar at the top, saying that no new work
+starts, and an amber outline round the window. Press **Resume** in the bar to turn the queue back
+on. The bar and the outline go away by themselves. The Bench shows them too.
+
 The Console follows the device's light or dark appearance on every page, the Bench included.
 Changing the appearance keeps what you were writing and where you were.
 
