@@ -512,6 +512,11 @@ main:has(> .home-views > .bench) > :not(.home-views) {
   gap: 14px;
   padding-top: 14px;
 }
+/* Fit the switch and Needs you in the reserved space so changing projects keeps the line still. */
+.bench-dock:has(.bc-modes) {
+  padding-top: 0;
+  gap: 8px;
+}
 .bench-queue {
   margin: 0 4px 3px;
 }
