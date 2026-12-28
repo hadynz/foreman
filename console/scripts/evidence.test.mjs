@@ -17,13 +17,14 @@ const EVIDENCE = [
 
 async function owner(t, viewport) {
   const engine = await startEngine({ FACTORY_DEV: "1" });
-  let browser;
+  let browser, page;
   t.after(async () => { // the page first: it keeps asking the Engine for the ticket through the routes below
+    await page?.unrouteAll({ behavior: "wait" });
     await browser?.close();
     await engine.stop();
   });
   browser = await chromium.launch();
-  const page = await browser.newPage({ viewport });
+  page = await browser.newPage({ viewport });
   page.setDefaultTimeout(6000);
   const post = async (path, data) => {
     const answer = await page.request.post(engine.base + path, { headers: { "X-Factory-Request": "1" }, data });
@@ -65,7 +66,9 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }], ["deskto
     await page.getByRole("button", { name: "View all evidence" }).click();
     await list.waitFor();
     assert.equal(await list.getByRole("img").count(), 2);
-    const top = async (locator) => (await locator.boundingBox()).y;
+    // View all evidence scrolls smoothly. Compare positions within the page as it moves.
+    const top = (locator) => locator.evaluate((el) =>
+      el.getBoundingClientRect().top + el.closest("[data-page-scroll]").scrollTop);
     assert.ok(await top(latest) < await top(page.getByRole("list", { name: "Comments" })));
     assert.ok(await top(latest) < await top(page.getByRole("button", { name: "Follow up" })));
     // Two tall phone pictures must not push everything else away: each is held to a readable height.
