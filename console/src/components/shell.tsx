@@ -29,6 +29,7 @@ import { cn } from "../lib/utils";
 import { useLoaded, type Loaded } from "../lib/use-loaded";
 import { readVersion, REFRESH_VERSION, useVersion, versionLabel } from "../lib/version";
 import { Jump, type Place } from "./jump";
+import { PAUSED_BAR, PausedBar, PausedOutline } from "./paused";
 import { SETUP_ABOUT, SETUP_FIRST, SETUP_PROVIDERS, setupPages } from "./setup-pages";
 import { Alert } from "./ui/alert";
 import { Button } from "./ui/button";
@@ -170,6 +171,7 @@ export function Shell({ signed, narrow, ...page }: Framed & {
 
 const NOTIFICATIONS = ["notifications"] as const;
 const OVERVIEW = ["overview"] as const;
+const SETTINGS = ["settings"] as const;
 
 /** The frame of a signed-in owner's page. */
 function Frame({ homeOverview, brand, title, crumbs, heading = true, views, action, actions, form, signed, children }: Framed & { signed: Signed }) {
@@ -197,6 +199,10 @@ function Frame({ homeOverview, brand, title, crumbs, heading = true, views, acti
     needs: overview.data?.needs_you.filter((item) => ticketEnabled(signed.meta.modules, item.ticket_kind)).length ?? 0,
     working: overview.data?.working.filter((item) => ticketEnabled(signed.meta.modules, item.kind)).length ?? 0,
   };
+
+  // Whether the queue is paused, for the bar and the outline. If the setting cannot be read, there is no bar.
+  const settings = useLoaded(api.settings, signed.onSignedOut, SETTINGS);
+  const paused = settings.data?.settings.paused === true;
 
   const onSignOut = () => signOut.run(async () => {
     await api.signOut().catch((e) => { if (!notSignedIn(e)) throw e; });
@@ -240,14 +246,16 @@ function Frame({ homeOverview, brand, title, crumbs, heading = true, views, acti
         </div>
       </header>
 
+      {paused && <PausedOutline />}
       <div data-page-scroll className="flex min-h-0 min-w-0 flex-1 flex-col max-md:overflow-y-auto max-md:pr-[env(safe-area-inset-right)] max-md:pl-[env(safe-area-inset-left)]">
+        {paused && <PausedBar signed={signed} onResumed={settings.reload} />}
         {signed.meta.dev && (
           <p role="note" className="border-b border-border bg-background px-4 py-1.5 text-xs text-muted-foreground">
             This factory is in development mode: a fake agent does the work, and repositories are kept on this server.
           </p>
         )}
         {/* The bar over the page. */}
-        <div className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b border-border bg-card px-4 sm:h-10">
+        <div style={paused ? { top: PAUSED_BAR } : undefined} className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b border-border bg-card px-4 sm:h-10">
           <MenuButton counts={counts} newer={newer} onOpen={() => setMenu(true)} />
           {brand && <span className="flex shrink-0 md:hidden"><Mark /></span>}
           <Path crumbs={path_} heading={heading} views={views} />
