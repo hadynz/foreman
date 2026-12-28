@@ -10,7 +10,7 @@ A change takes effect at once, unless the setting says otherwise. Every change i
 
 | Setting | What it does | Default | What it takes | Where you change it |
 | --- | --- | --- | --- | --- |
-| `paused` | Pauses the queue. While on, no new work starts. Sessions already going carry on. | off | True or false | Setup, General |
+| `paused` | Pauses the queue. While on, no new work starts. Sessions already going carry on. Every Console page shows an amber bar with a Resume button. | off | True or false | Setup, General |
 | `slots` | How many agent sessions may be working at the same time. A session that is waiting on you, on its checks or on a connected machine holds no slot. | `1` | A whole number from 1 to 20 | Setup, General |
 | `turn_minutes` | How long one turn may run before it is stopped. | `120` | A whole number of minutes from 5 to 1440 | Setup, Limits |
 | `model_routing` | Choose saved order or most allowance left, models and reasoning for each difficulty. | First checked provider for ordinary work | Provider order, mappings and an optional mode of `order` (default) or `allowance` per difficulty | Setup → Agents → Model routing |
