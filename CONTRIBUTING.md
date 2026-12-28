@@ -28,7 +28,8 @@ build images locally on GitHub's runners. They never publish them.
 
 Install uv, Node 24, pnpm and Git. You also need
 `ssh-keygen` (Debian's `openssh-client`) for the tests of connected machines. An agent's session
-gets `ssh-keygen` from the repository's setup script, `.factory/setup.sh`.
+gets `ssh-keygen` from the repository's setup script, `.factory/setup.sh`. The script also installs the
+system libraries and fonts that Playwright's Chromium needs for `pnpm test` in `console/`.
 
 ## The checks
 
