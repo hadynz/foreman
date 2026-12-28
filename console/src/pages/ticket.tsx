@@ -7,7 +7,7 @@ import {
   MessageSquarePlusIcon, MessageSquareReplyIcon, PencilIcon, PlayIcon, ActivityIcon, XIcon,
 } from "lucide-react";
 import {
-  api, ApiError, type Adjustments, type Change, type Choice, type Comment, type Evidence, type Ticket,
+  api, ApiError, type Adjustments, type Change, type Choice, type Comment, type Evidence, type Picture, type Ticket,
 } from "../lib/api";
 import { installed, ticketEnabled, type TicketPrototypes } from "../lib/modules";
 import { TicketUsage } from "../bench/preview";
@@ -22,6 +22,7 @@ import { TicketActivityPanel } from "../components/ticket-activity";
 import { Confetti } from "../components/confetti";
 import { BuildWaitLine, TrialBuildPanel } from "../components/image";
 import { Markdown } from "../components/markdown";
+import { PictureGallery, PictureStrip, usePasteImages } from "../components/pictures";
 import { RoutingExplanation } from "../components/routing-explanation";
 import { TicketPicker } from "../components/pick";
 import { PlanTickets, Relations } from "../components/plan";
@@ -130,8 +131,8 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
   const resumed = wait && ticket.phases[ticket.phases.indexOf(wait) + 1];
   const answer = !question && word && wait && word.at <= wait.at && resumed?.state === "working"
     ? comments.find((c) => c.who === "owner" && c.created_at >= wait.at && c.created_at <= resumed.at) : undefined;
-  const say = async (body: string, adjustments?: Adjustments) => {
-    await asOwner(signed, () => change(() => api.comment(id, body, adjustments, adjusting.previewId)));
+  const say = async (body: string, adjustments?: Adjustments, pictures?: number[]) => {
+    await asOwner(signed, () => change(() => api.comment(id, body, adjustments, adjusting.previewId, pictures)));
     if (question) writeIn(undefined);
     else discuss(true);
   };
@@ -554,7 +555,7 @@ function TicketDetails({ ticket, children }: { ticket: Ticket; children: React.R
       </summary>
       <div className="grid items-start gap-3 py-2 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <Panel>
-          <Words title="What is wanted">{ticket.wanted}</Words>
+          <Words title="What is wanted" pictures={ticket.pictures}>{ticket.wanted}</Words>
           {ticket.done_when && <Words title="What done looks like">{ticket.done_when}</Words>}
         </Panel>
         {children}
@@ -564,11 +565,12 @@ function TicketDetails({ ticket, children }: { ticket: Ticket; children: React.R
 }
 
 /** A part of the ticket's own text, with its markdown shown and its line breaks kept as the owner typed them. */
-export function Words({ title, children }: { title: string; children: string }) {
+export function Words({ title, children, pictures }: { title: string; children: string; pictures?: Picture[] }) {
   return (
     <PanelSection>
       <h2 className="text-sm font-medium text-muted-foreground">{title}</h2>
       <Markdown lines className="mt-1">{children}</Markdown>
+      <PictureGallery pictures={pictures} className="mt-2" />
     </PanelSection>
   );
 }
@@ -577,23 +579,28 @@ export function Words({ title, children }: { title: string; children: string }) 
     staged in a prototype on the page is listed beside it and goes out with the words; then the words may be empty. */
 export function Say({ label, hint, button, busyButton, primary, adjusting, onSay }: {
   label: string; hint?: string; button: string; busyButton: string; primary?: boolean; adjusting?: Adjusting;
-  onSay: (body: string, adjustments?: Adjustments) => Promise<void>;
+  onSay: (body: string, adjustments?: Adjustments, pictures?: number[]) => Promise<void>;
 }) {
   const [body, setBody] = React.useState("");
+  const [pictures, setPictures] = React.useState<Picture[]>([]);
   const send = useRequest();
+  const paste = usePasteImages(pictures, setPictures, send.busy);
   const staged = adjusting?.sending;
   return (
     <form className="mt-3 space-y-3"
           onSubmit={(e) => {
             e.preventDefault();
             send.run(async () => {
-              await onSay(body, staged);
+              await onSay(body, staged, pictures.map((p) => p.id));
               setBody("");
+              setPictures([]);
               adjusting?.sent();
             });
           }}>
       <TextField label={label} hint={hint} value={body} onChange={(e) => setBody(e.target.value)} required={!staged}
-                 rows={3} />
+                 rows={3} onPaste={paste.onPaste} />
+      <PictureStrip pictures={pictures} uploading={paste.uploading} error={paste.error} onDismiss={paste.dismiss}
+                    disabled={send.busy} onRemove={(gone) => setPictures((now) => now.filter((p) => p.id !== gone.id))} />
       <StagedAdjustments adjusting={adjusting} />
       {send.error && <Alert variant="destructive">{send.error}</Alert>}
       <Button type="submit" variant={primary ? "default" : "outline"} size="lg" className="w-full sm:w-auto" busy={send.busy}>
@@ -618,6 +625,7 @@ export function Said({ comment, owner, revision }: { comment: Comment; owner: st
         <time dateTime={comment.created_at} className="text-muted-foreground"> · {when(comment.created_at)}</time>
       </p>
       <Markdown lines className="mt-1">{comment.body}</Markdown>
+      <PictureGallery pictures={comment.pictures} className="mt-2" />
       {unsaid && <AdjustmentList adjustments={unsaid} className="mt-2" />}
     </li>
   );

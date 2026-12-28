@@ -36,6 +36,10 @@
 }
 
 .bench .bc-input:focus-within { border-color: var(--tone); }
+/* Pictures pasted into the words: small, above the box. On a phone they have a row of their own, above the hint. */
+.bench .bc-pictures { padding: 0 14px 10px; }
+/* The cross stays small on a picture, whatever the entry says of its buttons: its touch area is wider than it looks. */
+.bench .bc-entry .bc-pictures button[aria-label^="Remove"] { min-width: 24px; min-height: 24px; }
 .bench .bc-modes {
   position: relative;
   isolation: isolate;
@@ -297,7 +301,7 @@
     min-height: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
     align-items: center;
     gap: 0 6px;
   }
@@ -315,16 +319,17 @@
     font-size: 17px;
     line-height: 1.5;
   }
+  .bench .bc-entry[data-focused] .bc-pictures { grid-area: 4 / 1 / 5 / 4; padding: 0 16px 10px; }
   .bench .bc-entry[data-focused] .bc-hint-line {
     display: block;
-    grid-area: 4 / 1 / 5 / 4;
+    grid-area: 5 / 1 / 6 / 4;
     padding: 8px 16px 0;
     border-top: 1px solid var(--bn-border);
     background: var(--bn-sheet-bar);
     color: var(--bn-muted);
     font-size: 13px;
   }
-  .bench .bc-entry[data-focused] :is(.bc-modes, .bc-clear, .bc-go) { grid-row: 5; margin: 8px 0 10px; }
+  .bench .bc-entry[data-focused] :is(.bc-modes, .bc-clear, .bc-go) { grid-row: 6; margin: 8px 0 10px; }
   .bench .bc-entry[data-focused] .bc-modes {
     grid-column: 1;
     justify-self: start;
@@ -346,7 +351,7 @@
   /* The dock: the hint's band carries on behind the buttons. */
   .bench .bc-entry[data-focused] .bc-field::after {
     content: "";
-    grid-area: 5 / 1 / 6 / 4;
+    grid-area: 6 / 1 / 7 / 4;
     align-self: stretch;
     z-index: -1;
     background: var(--bn-sheet-bar);

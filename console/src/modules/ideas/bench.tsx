@@ -7,6 +7,7 @@ import { PHONE, ReplySheet, useViewportFit } from "../../bench/sheet";
 import { ticketStateSays } from "../../components/ticket-state";
 import { adjustmentSays, useAdjustments } from "../../components/adjustments";
 import { Markdown } from "../../components/markdown";
+import { ids, ReplyPictures, usePasteImages } from "../../components/pictures";
 import { api, ApiError, ticketPath, type Adjustments, type Round } from "../../lib/api";
 import { Link } from "../../lib/router";
 import { useMedia } from "../../lib/use-media";
@@ -25,6 +26,7 @@ export function BenchSketch(props: BenchSketchProps) {
   const state = ticketStateSays(ticket.state, ticket.kind);
   const reply = useBenchReply(signed, ticket.id, choice ? "choice-" + choice.id : "idea", onChanged);
   const disabled = stale || reply.busy;
+  const paste = usePasteImages(reply.pictures, reply.setPictures, disabled);
   const hint = React.useId();
   if (!signed.meta.modules.ideas || ticket.kind !== "idea") return null;
   const question = session?.state === "needs_owner" ? session.question : null;
@@ -73,7 +75,7 @@ export function BenchSketch(props: BenchSketchProps) {
           onSubmit={(e) => {
             e.preventDefault();
             if (disabled || !reply.body.trim()) return;
-            void reply.submit(() => api.comment(ticket.id, reply.body), "Reply sent.");
+            void reply.submit(() => api.comment(ticket.id, reply.body, undefined, undefined, ids(reply.pictures)), "Reply sent.");
           }}
         >
           <ReplySheet
@@ -93,11 +95,13 @@ export function BenchSketch(props: BenchSketchProps) {
                 readOnly={reply.busy}
                 onChange={(e) => reply.edit(e.target.value)}
                 onKeyDown={submitShortcut}
+                onPaste={paste.onPaste}
               />
               <button type="submit" aria-keyshortcuts="Meta+Enter Control+Enter" aria-label="Reply" disabled={disabled || !reply.body.trim()}>
                 <ArrowUpIcon size={20} />
               </button>
             </div>
+            <ReplyPictures reply={reply} paste={paste} />
           </ReplySheet>
           <small id={hint}>A reply can resume the agent’s work.</small>
         </form>
@@ -130,12 +134,13 @@ function RoundCard({
   useViewportFit(screen, useMedia(PHONE));
   const sent = reply.sent || (round?.answer ? "This round has already been answered." : "");
   const disabled = stale || reply.busy || !!sent;
+  const paste = usePasteImages(reply.pictures, reply.setPictures, disabled);
   const canSend = !disabled && !!(reply.option || reply.body.trim() || reply.settings);
   const submit = async () => {
     try {
       return decision
-        ? await api.answerRound(decision.id, reply.option, reply.body, reply.settings, previewId)
-        : await api.comment(ticket.id, reply.body, reply.settings, previewId);
+        ? await api.answerRound(decision.id, reply.option, reply.body, reply.settings, previewId, ids(reply.pictures))
+        : await api.comment(ticket.id, reply.body, reply.settings, previewId, ids(reply.pictures));
     } catch (error) {
       if (error instanceof ApiError && error.code === "stale_round") onChanged();
       throw error;
@@ -229,7 +234,8 @@ function RoundCard({
             <textarea aria-label={decision ? "Your answer" : "Reply to the agent"} rows={2}
                       placeholder={reply.option ? "Add a note (optional)" : decision ? "Or answer in your own words" : "Reply to the agent"}
                       value={reply.body} readOnly={reply.busy} onKeyDown={submitShortcut}
-                      onChange={(e) => reply.edit(e.target.value)} />
+                      onChange={(e) => reply.edit(e.target.value)} onPaste={paste.onPaste} />
+            <ReplyPictures reply={reply} paste={paste} />
             {stale && <p role="status">Waiting for current details before sending.</p>}
             {reply.error && <p role="alert">{reply.error}</p>}
           </>}

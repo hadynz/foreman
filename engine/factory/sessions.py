@@ -40,6 +40,7 @@ from factory import (
     modules,
     notify,
     outbox,
+    owner_pictures,
     settings,
     work,
 )
@@ -579,13 +580,26 @@ def ticket(store: Store, session: sqlite3.Row) -> dict:
     out = {name: view[name] for name in keep}
     out["comments"] = [
         {k: c[k] for k in ("who", "author", "body", "created_at", "preview_id", "preview_rev")}
+        | {"pictures": [_picture(p) for p in c["pictures"]]}
         for c in view["comments"]
     ]
+    out["pictures"] = [_picture(p) for p in view["pictures"]]
     out["branch"] = session["branch"]
     out["open_tickets"] = beside
     if view["kind"] == "idea":
         out |= settled(view)
     return out
+
+
+def _picture(picture: dict) -> dict:
+    return {k: picture[k] for k in ("id", "name", "media_type", "size")}
+
+
+def picture(store: Store, session: sqlite3.Row, picture_id: int) -> dict:
+    """One picture the owner pasted on the session's own ticket: its name and its bytes, base64."""
+    with store.read() as conn:
+        found = owner_pictures.file(conn, picture_id, session["ticket_id"])
+    return {"name": found["name"], "data": base64.b64encode(Path(found["path"]).read_bytes()).decode()}
 
 
 def settled(view: dict) -> dict:

@@ -13,6 +13,8 @@ covers:
   - console/src/lib/creation.ts
   - engine/factory/modules/github/__init__.py
   - engine/factory/work.py
+  - engine/factory/owner_pictures.py
+  - console/src/components/pictures.tsx
   - engine/factory/check_activity.py
   - engine/factory/drafts.py
   - engine/factory/intake.py
@@ -123,6 +125,24 @@ So each fact has one writer:
 A ticket written in the Console, for a repository whose issues are taken, is made an issue there.
 It keeps its own key, such as `T-12`, and the Console shows the issue's number beside it. A
 ticket that started as an issue has the issue's number as its key, such as `#12`.
+
+### Pictures in your words
+
+Paste a picture into the Bench box that describes new work, into a comment box on a ticket, or into
+a reply or answer on a Bench card. PNG, JPEG, GIF and WebP work, up to 5 MB each and 6 for one text.
+Each shows as a small preview under the box. Choose its cross to remove it, or the picture itself
+to see it large: a click, the cross or Escape closes it again.
+
+The pictures are kept with the ticket, or with the comment they were sent with, and show under that
+text on the ticket's page. The agent reads them too: `factory ticket show` lists each with a number,
+and `factory ticket picture <number> --to <file>` saves one in its working copy.
+
+On a repository whose issues are taken, the pictures also go to the issue: each is uploaded to
+GitHub and put under your words, in the issue's text for a new ticket and in the comment for a
+comment. GitHub takes an upload only from a person's token, so this needs an
+[upload token](../guides/set-an-upload-token.md). Without one the issue gets your words and a line
+saying the pictures are on the ticket in the Console. A picture pasted and never sent is removed
+after a day.
 
 ### Starting from Bench
 

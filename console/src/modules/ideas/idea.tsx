@@ -66,8 +66,8 @@ export function IdeaPage({ id, signed }: { id: number; signed: Signed }) {
   const plan = ticket.children.find((c) => c.kind === "plan");
   const made = ticket.children.find((c) => c.kind === "ship"); // the one ticket made from it
   const open = ticket.state !== "done" && ticket.state !== "closed";
-  const say = (body: string, adjustments?: Adjustments) =>
-    asOwner(signed, () => change(() => api.comment(id, body, adjustments, adjusting.previewId)));
+  const say = (body: string, adjustments?: Adjustments, pictures?: number[]) =>
+    asOwner(signed, () => change(() => api.comment(id, body, adjustments, adjusting.previewId, pictures)));
 
   // Where the idea stands and what can be done to it, at the top right of the bar, as on a ticket's page, so that both
   // are in reach however far down the page the owner has read.
@@ -153,7 +153,7 @@ export function IdeaPage({ id, signed }: { id: number; signed: Signed }) {
             </summary>
             <div className="grid items-start gap-3 py-2 lg:grid-cols-[minmax(0,1fr)_20rem]">
               <div className="min-w-0 space-y-3">
-                <Panel><Words title="In your words">{ticket.wanted}</Words></Panel>
+                <Panel><Words title="In your words" pictures={ticket.pictures}>{ticket.wanted}</Words></Panel>
                 {ticket.brief.trim() && (
                   <section id="idea-stands" className="scroll-mt-14">
                     <SectionHeader title="Where it stands" />

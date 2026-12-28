@@ -1,7 +1,7 @@
 import * as React from "react";
 import { automatic } from "../components/pick";
 import { asOwner, type Signed } from "../components/shell";
-import { api, ApiError, type NewTicket, type Ticket, type TicketChoice } from "../lib/api";
+import { api, ApiError, type NewTicket, type Picture, type Ticket, type TicketChoice } from "../lib/api";
 import { validWords } from "../lib/creation";
 import { useRequest } from "../lib/use-request";
 
@@ -13,6 +13,7 @@ type ModeDraft = { title: string | null; choice: TicketChoice; place?: { project
 type Edit = { field: "title" | "wanted" | "doneWhen"; value: string };
 export type Draft = {
   mode: Mode | null; wanted: string; selection: Range;
+  pictures: Picture[]; // pasted into the words, already kept by the Engine
   ship: ModeDraft; idea: ModeDraft; doneWhen: string;
   projectId: number | null; repoId: number | null;
   priority: boolean; approval: boolean; prototypeFirst: boolean;
@@ -25,7 +26,7 @@ export type Draft = {
 
 function emptyDraft(): Draft {
   return {
-    mode: null, wanted: "", selection: [0, 0, "none"],
+    mode: null, wanted: "", selection: [0, 0, "none"], pictures: [],
     ship: { title: null, choice: automatic }, idea: { title: null, choice: automatic }, doneWhen: "",
     projectId: null, repoId: null, priority: false, approval: false, prototypeFirst: false,
     step: "words", candidate: null, edit: null, asked: false,
@@ -39,7 +40,7 @@ function useDraftValue() {
   const [uncertain, setUncertain] = React.useState<NewTicket | null>(null);
   const [refused, setRefused] = React.useState<string | null>(null);
   const request = useRequest();
-  const dirty = Boolean(draft.wanted || draft.ship.title || draft.idea.title || draft.doneWhen || draft.edit?.value);
+  const dirty = Boolean(draft.wanted || draft.pictures.length || draft.ship.title || draft.idea.title || draft.doneWhen || draft.edit?.value);
   React.useEffect(() => {
     if (!dirty) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true; };
@@ -58,7 +59,9 @@ function useDraftValue() {
     setDraft(emptyDraft());
   }
 
-  function send(signed: Signed, body: NewTicket) {
+  function send(signed: Signed, sent: NewTicket) {
+    // The pictures pasted into the words go with whatever the review made of them.
+    const body = draft.pictures.length ? { ...sent, pictures: draft.pictures.map((p) => p.id) } : sent;
     if (uncertain || !validWords(body) || (body.kind === "idea" && !signed.meta.modules.ideas)) return;
     return request.run(() => asOwner(signed, async () => {
       setRefused(null);

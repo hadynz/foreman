@@ -81,6 +81,7 @@ TOPICS: dict[str, tuple[str, ...]] = {
     "ticket_comments": ("ticket",),
     "choices": ("ticket", "overview"),
     "evidence": ("ticket",),
+    "owner_pictures": ("ticket",),
     "rounds": ("ticket",),
     "previews": ("ticket",),
     "changes": ("ticket", "tickets"),

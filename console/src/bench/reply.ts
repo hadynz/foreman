@@ -1,11 +1,14 @@
 import * as React from "react";
 import { asOwner, type Signed } from "../components/shell";
-import type { Adjustments, Ticket, Owner } from "../lib/api";
+import type { Adjustments, Picture, Ticket, Owner } from "../lib/api";
 
 // Both the words and the in-flight lock belong to a signed-in owner and a work item.
 // A page change can unmount and remount the editor before the POST completes.
 function replyStore() {
-  const empty = { body: "", option: null as string | null, settings: undefined as Adjustments | undefined };
+  const empty = {
+    body: "", option: null as string | null, settings: undefined as Adjustments | undefined,
+    pictures: [] as Picture[],
+  };
   let state = { ...empty, busy: false, sent: "", error: null as string | null };
   const listeners = new Set<() => void>();
   return {
@@ -49,6 +52,10 @@ export function useBenchReply(signed: Signed, ticketId: number, key: string, onC
   function pick(option: string | null) {
     if (!draft.read().busy) draft.update({ option, error: null });
   }
+  // Pictures pasted into the box: kept with the words, so that they outlive the page like the words do.
+  const setPictures = React.useCallback((change: (now: Picture[]) => Picture[]) => {
+    draft.update({ pictures: change(draft.read().pictures) });
+  }, [draft]);
   const stage = React.useCallback((settings?: Adjustments) => {
     if (!draft.read().busy) draft.update({ settings });
   }, [draft]);
@@ -68,5 +75,5 @@ export function useBenchReply(signed: Signed, ticketId: number, key: string, onC
       draft.update({ busy: false });
     }
   }
-  return { ...state, edit, pick, stage, submit };
+  return { ...state, edit, pick, stage, submit, setPictures };
 }
