@@ -696,6 +696,22 @@ main:has(> .home-views > .bench) > :not(.home-views) {
   margin-top: 10px;
   color: var(--bn-mint);
 }
+.bench-prototype {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-top: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--bn-border);
+  border-radius: 13px;
+  background: var(--bn-sunk);
+  color: var(--bn-fg);
+  line-height: 1.4;
+}
+.bench-prototype small { display: block; margin-top: 3px; }
+.bench-prototype:hover { border-color: var(--bn-mint); }
+.bench-prototype svg { flex: none; color: var(--bn-mint); }
+.bench-prototype svg:last-child { margin-left: auto; }
 .bench-evidence img {
   width: 64px;
   height: 48px;

@@ -1,5 +1,5 @@
 import { afterMergeSays } from "../components/after-merge";
-import { Pin, PinOff } from "lucide-react";
+import { ArrowUpRight, Layers, Pin, PinOff } from "lucide-react";
 import { api, ticketPath, type Evidence, type Ticket, type TicketRow, type NeedsYou } from "../lib/api";
 import { Link } from "../lib/router";
 import { BenchCard, type CardControls } from "./card";
@@ -107,6 +107,7 @@ export function Preview({
   const choice = need?.kind === "choice" ? need.choice : null;
   const awaiting = current?.state === "needs_owner" && data?.state === "needs_owner";
   const question = awaiting && (!need || need.kind === "question") ? current.question : null;
+  const asked = data?.previews.find((p) => p.id === current?.question_preview_id);
   const approval = need?.kind === "approval" && data?.state === "approval";
   const key = choice
     ? "choice-" + choice.id
@@ -286,7 +287,14 @@ export function Preview({
               </ReplySheet>
             </form>
           )}
-          {question && current?.question_preview_id && <p>Open the ticket to review the prototype and reply.</p>}
+          {question && asked && (
+            <Link to={ticketPath(row.kind, row.id) + "?prototype=" + asked.id} state={{ fromCard: row.id }} className="bench-prototype">
+              <Layers aria-hidden size={19} />
+              <span><strong>Try prototype · Rev {asked.rev}</strong><small>{asked.title}</small></span>
+              <ArrowUpRight aria-hidden size={18} />
+            </Link>
+          )}
+          {question && current?.question_preview_id && !asked && <p>Open the ticket to review the prototype and reply.</p>}
           {answer.error && <p role="alert">{answer.error}</p>}
           {data && <EvidenceStrip items={data.evidence} to={ticketPath(row.kind, row.id)} />}
         </>

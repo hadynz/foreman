@@ -66,3 +66,42 @@ test("a reply sends only the settings of its revision and keeps the other revisi
     { body: "", preview_id: 42, adjustments: { columns: 2 } },
   ]);
 });
+
+test("a prototype on a Bench card opens the ticket with that revision full screen", async (t) => {
+  const engine = await startEngine({ FACTORY_DEV: "1" });
+  t.after(() => engine.stop());
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  page.setDefaultTimeout(5000);
+  const post = async (path, data) => {
+    const response = await page.request.post(engine.base + path, { data, headers: { "X-Factory-Request": "1" } });
+    assert.ok(response.ok(), await response.text());
+    return response.json();
+  };
+  await post("/api/setup/claim", {
+    name: "Sam", password: "a long enough password", code: await engine.until("setup code", engine.setupCode),
+  });
+  const { projects: [project] } = await post("/api/projects", { repos: ["books"] });
+  const { ticket } = await post("/api/tickets", {
+    project_id: project.id, title: "Find", wanted: "I have a question about finding books.", start: true,
+  });
+  const endpoint = "/api/tickets/" + ticket.id;
+  await engine.until("agent question", async () =>
+    (await (await page.request.get(engine.base + endpoint)).json()).ticket.state === "needs_owner");
+  const { ticket: asked } = await (await page.request.get(engine.base + endpoint)).json();
+  asked.previews = [1, 2].map((rev) => ({
+    id: rev + 40, rev, title: "Search " + rev, created_at: asked.created_at, path: "/previews/example-" + rev + "/",
+  }));
+  asked.sessions.at(-1).question_preview_id = 41; // an earlier revision than the newest, so the card must name it
+  await page.route("**" + endpoint, (route) => route.fulfill({ json: { ticket: asked } }));
+  await page.route("**/previews/example-*/", (route) => route.fulfill({ contentType: "text/html", body: "Preview" }));
+  await page.goto(engine.base + "/");
+  const scene = page.getByRole("region", { name: "Bench", exact: true });
+  await scene.getByRole("region", { name: /^Needs you/ }).getByText("Find").click();
+  await scene.getByRole("link", { name: /Try prototype · Rev 1/ }).click();
+  assert.equal(new URL(page.url()).pathname, "/tickets/" + ticket.id);
+  assert.equal(new URL(page.url()).searchParams.get("prototype"), "41");
+  await page.getByTestId("prototype-banner").getByText(/Search 1/).waitFor();
+  assert.equal(await page.locator("iframe").count(), 1);
+});
