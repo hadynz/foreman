@@ -7,7 +7,12 @@ no slot) and its ticket waits on the change's checks. The Engine looks at them e
 - none after three minutes -> the repository has no checks; treat as passed
 - any failed               -> wake the session with what failed, up to three times, then ask the owner.
                               It is told the failing tests by name and their error output, read from
-                              the failed check's log (`factory.check_failures`)
+                              the failed check's log (`factory.check_failures`). Only a new commit's
+                              failure is sent back: the same failed run is never sent twice
+- none started             -> every failed check was never given a runner (`factory.check_starts`): the
+                              change is not at fault, so the agent is not sent back and no round is
+                              counted. The ticket waits on the owner with the code host's reason, and
+                              the repository's tickets that are up next wait until its checks run again
 - all passed               -> merge, unless the ticket was marked for approval or the change touches
                               the safety floor; then the ticket waits for the owner's approval.
                               A change that touches its repository's setup script first has that
@@ -43,7 +48,7 @@ from typing import TYPE_CHECKING
 
 import httpx
 
-from factory import after_merge, builds, check_failures, floor, gate, hooks, images, notify, outbox, work
+from factory import after_merge, builds, check_failures, check_starts, floor, gate, hooks, images, notify, outbox, work
 from factory.auth import Refused
 from factory.connectors.base import Change, ChangeStatus, CodeHostError, Repo
 from factory.store import now
@@ -214,10 +219,15 @@ async def _look(engine: Engine, change: sqlite3.Row) -> None:
             return
     trying = bool(tried) and tried["state"] in ("waiting", "building")
 
-    async def concluded(state: str, reason: str = "", failed: list[dict] | None = None) -> None:
-        ran = await _checks_ran(host, repo, change["head_commit"]) if runs else []
+    async def concluded(
+        state: str, reason: str = "", failed: list[dict] | None = None, ran: list[dict] | None = None
+    ) -> None:
+        if ran is None:
+            ran = await _checks_ran(host, repo, change["head_commit"]) if runs else []
         with engine.store.write() as conn:
             builds.concluded(conn, change["id"], state, reason, failed, ran)
+            if runs and state in ("done", "failed") and not reason:
+                check_starts.ran_again(conn, repo.id)  # its checks ran: the repository's queue goes on
 
     if not runs:
         if age < NO_CHECKS_AFTER or trying:
@@ -231,8 +241,17 @@ async def _look(engine: Engine, change: sqlite3.Row) -> None:
     else:
         failed = [run for run in runs if run["conclusion"] in FAILED]
         if failed:
+            ran = await _checks_ran(host, repo, change["head_commit"])
+            said = check_starts.never_started(failed, ran)
+            if said is not None:
+                _could_not_run(engine, change, host.kind, failed, ran, said)
+                return
+            if change["sent_back_commit"] == change["head_commit"]:
+                await concluded("failed", failed=failed, ran=ran)
+                _same_run_again(engine, change, failed)
+                return
             failed = [run | await _what_failed(host, repo, change["head_commit"], run) for run in failed]
-            await concluded("failed", failed=failed)
+            await concluded("failed", failed=failed, ran=ran)
             _checks_failed(engine, change, failed)
             return
         if trying:
@@ -412,7 +431,10 @@ def _checks_failed(engine: Engine, change: sqlite3.Row, failed: list[dict]) -> N
         return
     message = _failure_message(failed)
     with engine.store.write() as conn:
-        conn.execute("UPDATE changes SET check_rounds = ? WHERE id = ?", (rounds, change["id"]))
+        conn.execute(
+            "UPDATE changes SET check_rounds = ?, sent_back_commit = ? WHERE id = ?",
+            (rounds, change["head_commit"], change["id"]),
+        )
         session = _parked(conn, change["ticket_id"])
         if session:
             conn.execute(
@@ -421,6 +443,51 @@ def _checks_failed(engine: Engine, change: sqlite3.Row, failed: list[dict]) -> N
             )
             work.set_state(conn, change["ticket_id"], "working")
     engine.poke()
+
+
+def _same_run_again(engine: Engine, change: sqlite3.Row, failed: list[dict]) -> None:
+    """The agent reported done again with no new commit, so the failed run it was sent back with still
+    stands. It is not sent that run again, and no round is counted: the owner is asked instead."""
+    listed = "\n".join(_named(run) for run in failed)
+    _stop(
+        engine,
+        change,
+        f"The checks failed on commit {change['head_commit'][:12]}, and the agent reported its work done again "
+        f"without a new commit, so the same failed checks still stand:\n{listed}\n"
+        "The factory does not send the same failed run back to the agent twice.",
+    )
+
+
+def _could_not_run(
+    engine: Engine, change: sqlite3.Row, host_kind: str, failed: list[dict], ran: list[dict], reason: str
+) -> None:
+    """None of the failed checks was ever given a runner (`factory.check_starts`): they tested nothing.
+    The agent is not sent back and no round is counted. The ticket waits on the owner, told once, and
+    the repository's tickets that are up next wait until its checks run again."""
+    ticket_id = change["ticket_id"]
+    who = "GitHub" if host_kind == "github" else "The code host"
+    said = f'{who} gave this reason: "{reason}"' if reason else f"{who} gave no reason"
+    words = (
+        f"The checks on this change did not start. {said}. Nothing in the change is at fault. "
+        "Press Start once the checks can run again."
+    )
+    names = ", ".join(dict.fromkeys(run["name"] for run in failed))
+    with engine.store.write() as conn:
+        if not _current(conn, change):
+            return
+        builds.concluded(
+            conn, change["id"], "cancelled", f"The checks could not run ({names}). {said}.", failed, ran, reason
+        )
+        check_starts.stuck(conn, change["repo_id"], ticket_id, reason)
+        session = _parked(conn, ticket_id)
+        if session:
+            conn.execute(
+                "UPDATE sessions SET state = 'failed', end_reason = ?, ended_at = ? WHERE id = ?",
+                (words, now(), session["id"]),
+            )
+        work.set_state(conn, ticket_id, "needs_owner")
+        work.comment(conn, ticket_id, "factory", "Factory", words)
+        notify.about(conn, "stopped", ticket_id, words)
 
 
 async def _merge(engine: Engine, change: sqlite3.Row, by: str) -> bool:

@@ -142,19 +142,22 @@ def concluded(
     reason: str = "",
     failed: list[dict] | None = None,
     ran: list[dict] | None = None,
+    not_started: str | None = None,
 ) -> None:
     """The checks being watched for a change are over: passed (`done`), `failed`, or `cancelled`.
     `ran` is each check the host reported, with its times and what it ran on (`CodeHost.checks_ran`).
-    Each failed check keeps the failing tests its log named (`factory.check_failures`), when it was read."""
+    Each failed check keeps the failing tests its log named (`factory.check_failures`), when it was read.
+    `not_started` is given for a run whose checks never started (`factory.check_starts`): the code host's
+    reason, or an empty string when it gave none."""
     names = [
         {"name": f["name"], "conclusion": f.get("conclusion"), "url": f.get("url") or ""}
         | ({"tests": f["tests"], "more": f.get("more") or 0} if "tests" in f else {})
         for f in failed or []
     ]
     conn.execute(
-        "UPDATE builds SET state = ?, reason = ?, failed = ?, ran = ?, ended_at = ? "
+        "UPDATE builds SET state = ?, reason = ?, failed = ?, ran = ?, not_started = ?, ended_at = ? "
         "WHERE kind = 'checks' AND change_id = ? AND ended_at IS NULL",
-        (state, reason, json.dumps(names), json.dumps(ran or []), now(), change_id),
+        (state, reason, json.dumps(names), json.dumps(ran or []), not_started, now(), change_id),
     )
 
 

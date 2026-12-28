@@ -271,6 +271,7 @@ def report(conn: sqlite3.Connection, review_id: int | None = None) -> str:
         "unreported": 0,
         "updates": 0,
         "conflicts": 0,
+        "not_started": 0,
     }
     totals |= {"cost": 0.0, "priced": 0, "unpriced": 0, "unpriced_input": 0}
     body: list[str] = []
@@ -290,6 +291,8 @@ def report(conn: sqlite3.Connection, review_id: int | None = None) -> str:
         f"- Turns that ended without asking a question or reporting the work done: {totals['unreported']} "
         "(the first in a session is followed by a reminder in the same session)",
         f"- Changes the code host would not merge as they were: {_moved(totals['updates'], totals['conflicts'])}",
+        f"- Runs of checks that could not run (never given a runner; not failures of the change): "
+        f"{totals['not_started']}",
         "",
         "## Tickets",
         *body,
@@ -388,6 +391,11 @@ def _failing(run: sqlite3.Row) -> str:
     return f". Failing tests: {'; '.join(each)}" if each else ""
 
 
+def _reason(run: sqlite3.Row) -> str:
+    """The code host's reason a run's checks could not run (`factory.check_starts`), in one sentence."""
+    return f'Reason given: "{run["not_started"]}"' if run["not_started"] else "No reason given"
+
+
 COMMIT_SHOWN = 10  # characters of a commit the report gives
 # What started a pipeline, as the code host says it (GitHub Actions' `event`), in the owner's words.
 _TRIGGERS = {
@@ -405,7 +413,10 @@ def _check_runs(checks: list[sqlite3.Row]) -> list[str]:
     lines = []
     for n, run in enumerate(checks, 1):
         took = _span(seconds(run["started_at"], run["ended_at"])) if run["ended_at"] else "still running"
-        head = f"  - Run {n}, from {run['started_at']}: {run['state']}, {took}"
+        if run["not_started"] is not None:
+            head = f"  - Run {n}, from {run['started_at']}: checks could not run, {took}. {_reason(run)}"
+        else:
+            head = f"  - Run {n}, from {run['started_at']}: {run['state']}, {took}"
         if run["state"] == "failed":
             head += _failing(run)
         ran = json.loads(run["ran"] or "[]")
@@ -492,7 +503,8 @@ def _ticket(conn: sqlite3.Connection, ticket: sqlite3.Row, totals: dict) -> list
         (ticket_id,),
     ).fetchall()
     runs = conn.execute(
-        "SELECT kind, state, reason, failed, ran, queued_at, started_at, ended_at FROM builds WHERE ticket_id = ? "
+        "SELECT kind, state, reason, failed, ran, not_started, queued_at, started_at, ended_at FROM builds "
+        "WHERE ticket_id = ? "
         "ORDER BY id",
         (ticket_id,),
     ).fetchall()
@@ -569,6 +581,11 @@ def _ticket(conn: sqlite3.Connection, ticket: sqlite3.Row, totals: dict) -> list
             f"{sum(change['check_rounds'] for change in changes)} rounds failed and sent back to the agent. "
             f"What failed: {named}"
         )
+        stuck = [r for r in checks if r["not_started"] is not None]
+        if stuck:  # apart from what failed: these tested nothing, and none was sent back to the agent
+            reasons = "; ".join(dict.fromkeys(_reason(r) for r in stuck))
+            lines.append(f"- Checks could not run: {len(stuck)} runs, none sent back to the agent. {reasons}")
+            totals["not_started"] += len(stuck)
         lines += _check_runs(checks)
     else:
         lines.append("- Checks: none ran")

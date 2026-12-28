@@ -136,7 +136,15 @@ drift apart.
      characters, so it can tell a failure of its own from one that has nothing to do with its
      change. Only what the check printed is shown, as the code host shows it. Where the code host
      does not give the log, the agent is told only which check failed. This happens three times
-     at most. Then the ticket waits for you, with the failing tests named.
+     at most. Then the ticket waits for you, with the failing tests named. Only a new commit's
+     failure counts: if the agent reports done again without a new commit, the same failed checks
+     are not sent back to it a second time, and the ticket waits for you.
+   - The checks never started: every failed check ended within seconds and was given no runner, or
+     the code host said it was not started, such as for a spending limit. The change is not at
+     fault, so the agent is not sent back and no round is counted. The ticket waits for you, with
+     the code host's reason, and you press Start once the checks can run again. Meanwhile the
+     repository's tickets that are up next wait too, each saying why. They start once a check of
+     that repository is given a runner again, or once you press Start on the ticket that waits.
    - All passed: go to the next step.
 8. **The Engine merges the change**, unless the ticket is marked for approval or the change
    touches the safety floor. Then the ticket waits for you. You approve one exact commit, the one

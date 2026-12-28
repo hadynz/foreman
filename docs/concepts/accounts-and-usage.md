@@ -216,6 +216,8 @@ turns without usage reports. Pending and unavailable mean the count is unknown.
      host says so. Two pipelines for one commit show as the same commit with two starters
    - for a draft ticket, which session of which ticket filed it
    - the failing tests named in each failed check log and how often each test failed
+   - runs whose checks could not run, because none was given a runner, with the code host's
+     reason, apart from the checks that failed. They count as no round sent back to the agent
    - how often the main branch moved under its change (brought up to date, or a conflict sent
      back to the agent)
    - waits for a connected machine, usage-limit holds and restarts, given as 0 where there were

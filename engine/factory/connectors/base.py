@@ -178,6 +178,9 @@ class CodeHost(Protocol):
         "trigger", "pipeline"}`, with an empty string for what the host does not say. `commit` is the
         commit the check ran for; `trigger` is what started its pipeline in the host's word (`push`,
         `pull_request`); `pipeline` names the pipeline, so that two for one commit can be told apart.
+        `runner` names what ran the check: an empty string when the host says it was given nothing to
+        run on, and None when the host cannot say. `said` is what the host said about a failed check
+        that was given nothing to run on, such as why it was not started (`factory.check_starts`).
         Optional: a host without it says nothing."""
 
     async def check_log(self, repo: Repo, commit: str, name: str) -> str:
