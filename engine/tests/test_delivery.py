@@ -331,6 +331,16 @@ def test_a_change_that_cannot_be_merged_asks_the_owner(live, host):
 
     stopped = live.view(ticket["id"])
     assert stopped["state"] == "needs_owner" and "could not be merged" in stopped["comments"][-1]["body"]
+    # The run report says so on the ticket, with the reason, and counts it in all, though no conflict was counted.
+    with live.store.read() as conn:
+        report = reviews.report(conn)
+    assert (
+        "- Waiting to merge: 0 times the main branch moved on and the factory brought it up to date; 0 times it "
+        "conflicted with the main branch and went back to the agent; 1 time it could not be merged and the factory "
+        "stopped and asked the owner\n"
+    ) in report
+    assert ": The change could not be merged: the code host refused it, though it is up to date" in report
+    assert "1 time it could not be merged and the factory stopped and asked the owner (stopped on 1 ticket)" in report
 
 
 def test_the_owners_comment_on_a_waiting_change_sends_the_agent_back_to_it(live, host):

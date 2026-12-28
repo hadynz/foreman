@@ -79,6 +79,8 @@ class GitHubIssues:
             labels,
             bool(item.get("comments", 1)),
             tuple(user["login"] for user in item.get("assignees") or []),
+            (item.get("closed_by") or {}).get("login") or "",  # a list of issues leaves it out: one issue says
+            (item.get("state_reason") or "") if item.get("state") == "closed" else "",
         )
 
     async def _call(self, method: str, path: str, body: dict | None = None, *, ignore: int | None = None):

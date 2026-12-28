@@ -31,6 +31,7 @@ from typing import TYPE_CHECKING
 from factory import after_merge, clock, modules, settings, work
 from factory.auth import Refused
 from factory.connectors.local import MAIN
+from factory.delivery import NOT_MERGED
 from factory.procs import Place
 from factory.record import working_seconds
 from factory.sessions import NOTHING_REPORTED, last_words
@@ -211,15 +212,17 @@ def _in_phases(phases: list[sqlite3.Row]) -> dict[str, int]:
     return spent
 
 
-def _moved(updates: int, conflicts: int) -> str:
-    """How often the main branch moved under a waiting change (`factory.delivery`), in words."""
+def _moved(updates: int, conflicts: int, stops: int) -> str:
+    """How often the main branch moved under a waiting change, and how often the factory could not
+    merge it and stopped to ask the owner (`factory.delivery`), in words."""
 
     def times(n: int) -> str:
         return f"{n} time{'' if n == 1 else 's'}"
 
     return (
         f"{times(updates)} the main branch moved on and the factory brought it up to date; "
-        f"{times(conflicts)} it conflicted with the main branch and went back to the agent"
+        f"{times(conflicts)} it conflicted with the main branch and went back to the agent; "
+        f"{times(stops)} it could not be merged and the factory stopped and asked the owner"
     )
 
 
@@ -271,6 +274,8 @@ def report(conn: sqlite3.Connection, review_id: int | None = None) -> str:
         "unreported": 0,
         "updates": 0,
         "conflicts": 0,
+        "stops": 0,
+        "stopped_tickets": 0,
     }
     totals |= {"cost": 0.0, "priced": 0, "unpriced": 0, "unpriced_input": 0}
     body: list[str] = []
@@ -289,7 +294,9 @@ def report(conn: sqlite3.Connection, review_id: int | None = None) -> str:
         f"- Sessions that stopped without finishing: {totals['failed']}",
         f"- Turns that ended without asking a question or reporting the work done: {totals['unreported']} "
         "(the first in a session is followed by a reminder in the same session)",
-        f"- Changes the code host would not merge as they were: {_moved(totals['updates'], totals['conflicts'])}",
+        "- Changes the code host would not merge as they were: "
+        f"{_moved(totals['updates'], totals['conflicts'], totals['stops'])}"
+        f" (stopped on {totals['stopped_tickets']} ticket{'' if totals['stopped_tickets'] == 1 else 's'})",
         "",
         "## Tickets",
         *body,
@@ -330,8 +337,15 @@ def _timeline(phases: list[sqlite3.Row]) -> list[str]:
             stay = f", {_span(seconds(move['at'], phases[n + 1]['at']))}"
         elif move["state"] not in ("done", "closed"):
             stay = f", {_span(seconds(move['at']))} so far"
-        lines.append(f"  - {move['at']} {PHASE_WORDS.get(move['state'], move['state'])}{stay} (moved by {move['by']})")
+        words = PHASE_WORDS.get(move["state"], move["state"])
+        lines.append(f"  - {move['at']} {words}{stay} (moved by {move['by']}{_why(move)})")
     return lines
+
+
+def _why(move: sqlite3.Row) -> str:
+    """What the factory kept of why a move happened, beyond who made it (`work.set_state`): such as who
+    closed a ticket's issue on the code host, and how."""
+    return f", because {move['why']}" if move["why"] else ""
 
 
 def _owner_waits(phases: list[sqlite3.Row], comments: list[sqlite3.Row]) -> list[str]:
@@ -359,7 +373,7 @@ def _owner_waits(phases: list[sqlite3.Row], comments: list[sqlite3.Row]) -> list
         if after is None:
             ended += f"; still waiting, {_span(seconds(began))} so far"
         elif after["state"] == "closed":
-            ended += f"; closed by {after['by']} after {_span(seconds(began, until))}"
+            ended += f"; closed by {after['by']}{_why(after)} after {_span(seconds(began, until))}"
         else:
             words = PHASE_WORDS.get(after["state"], after["state"])
             ended += f"; then {words} after {_span(seconds(began, until))} (moved by {after['by']})"
@@ -419,8 +433,12 @@ def _check_runs(checks: list[sqlite3.Row]) -> list[str]:
             except (KeyError, ValueError):
                 spent = "?"
             on = check.get("ran_on") or "not reported"
-            commit = (check.get("commit") or "")[:COMMIT_SHOWN] or "not recorded"
+            # The checks were asked for the commit the run watched: a check recorded before its own commit
+            # was kept ran for that one.
+            commit = (check.get("commit") or run["head_commit"] or "")[:COMMIT_SHOWN] or "not recorded"
             started = _TRIGGERS.get(check.get("trigger") or "", check.get("trigger") or "") or "not recorded"
+            if (check.get("attempt") or 0) > 1:
+                started += f", run again (attempt {check['attempt']})"
             each.append(
                 f"{check['name']} ({check.get('conclusion') or 'no conclusion'}) {spent} on {on}, "
                 f"commit {commit}, started by {started}"
@@ -474,7 +492,7 @@ def _cost(turns: list[sqlite3.Row]) -> str:
 def _ticket(conn: sqlite3.Connection, ticket: sqlite3.Row, totals: dict) -> list[str]:
     ticket_id = ticket["id"]
     phases = conn.execute(
-        "SELECT at, state, by FROM ticket_phases WHERE ticket_id = ? ORDER BY id", (ticket_id,)
+        "SELECT at, state, by, why FROM ticket_phases WHERE ticket_id = ? ORDER BY id", (ticket_id,)
     ).fetchall()
     spent = _in_phases(phases)
     sessions = conn.execute(
@@ -492,7 +510,8 @@ def _ticket(conn: sqlite3.Connection, ticket: sqlite3.Row, totals: dict) -> list
         (ticket_id,),
     ).fetchall()
     runs = conn.execute(
-        "SELECT kind, state, reason, failed, ran, queued_at, started_at, ended_at FROM builds WHERE ticket_id = ? "
+        "SELECT kind, state, reason, failed, ran, head_commit, queued_at, started_at, ended_at FROM builds "
+        "WHERE ticket_id = ? "
         "ORDER BY id",
         (ticket_id,),
     ).fetchall()
@@ -574,10 +593,15 @@ def _ticket(conn: sqlite3.Connection, ticket: sqlite3.Row, totals: dict) -> list
         lines.append("- Checks: none ran")
     updates = sum(change["main_updates"] for change in changes)
     conflicts = sum(change["main_conflicts"] for change in changes)
+    # Each time the factory stopped a change it could not merge and asked the owner, as its thread says.
+    stops = [c for c in comments if c["who"] == "factory" and c["body"].startswith(NOT_MERGED)]
     totals["updates"] += updates
     totals["conflicts"] += conflicts
-    if updates or conflicts:
-        lines.append(f"- Waiting to merge: {_moved(updates, conflicts)}")
+    totals["stops"] += len(stops)
+    totals["stopped_tickets"] += bool(stops)
+    if updates or conflicts or stops:
+        lines.append(f"- Waiting to merge: {_moved(updates, conflicts, len(stops))}")
+        lines += [f"  - {c['created_at']}: {_short(c['body'])}" for c in stops]
     jobs = [r for r in runs if r["kind"] == "job"]
     machine_wait = sum(t["waited_seconds"] for t in turns)
     ended = ", ".join(f"{sum(1 for j in jobs if j['state'] == s)} {s}" for s in ("done", "failed", "cancelled"))

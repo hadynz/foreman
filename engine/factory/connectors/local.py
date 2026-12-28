@@ -86,6 +86,7 @@ class LocalCodeHost:
                 "commit": run["commit"],
                 "trigger": "",
                 "pipeline": "",
+                "attempt": 0,
             }
             for run in self._runs(repo.host_ref)
             if run["commit"] == commit
