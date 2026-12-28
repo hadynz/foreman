@@ -151,7 +151,8 @@ drift apart.
    - The change conflicts with the main branch: its own session is woken with the files in
      conflict, settles them and reports done again.
    - Neither: the code host's own rules held it, and the ticket waits for you.
-   - After three of these for one change, the ticket waits for you. The run report counts them.
+   - After three of these for one change, the ticket waits for you. The run report counts them,
+     and lists each time the factory could not merge a change and asked you, with its reason.
 9. **The ticket is done.** GitHub can close the linked issue on merge. If it is still open,
    Foreman closes it. If someone else merged the change while Foreman waited for checks or
    approval, the ticket records who merged it and warns you about any approval they bypassed.

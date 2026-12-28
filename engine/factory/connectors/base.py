@@ -175,9 +175,10 @@ class CodeHost(Protocol):
     async def checks_ran(self, repo: Repo, commit: str) -> list[dict]:
         """What each check for one commit took and ran on, asked once its checks are over, for the
         run report: each as `{"name", "conclusion", "started_at", "completed_at", "ran_on", "commit",
-        "trigger", "pipeline"}`, with an empty string for what the host does not say. `commit` is the
+        "trigger", "pipeline", "attempt"}`, with an empty string for what the host does not say. `commit` is the
         commit the check ran for; `trigger` is what started its pipeline in the host's word (`push`,
-        `pull_request`); `pipeline` names the pipeline, so that two for one commit can be told apart.
+        `pull_request`); `pipeline` names the pipeline, so that two for one commit can be told apart;
+        `attempt` is which run of that pipeline it was, above 1 for one run again, 0 where the host does not say.
         Optional: a host without it says nothing."""
 
     async def check_log(self, repo: Repo, commit: str, name: str) -> str:
@@ -215,6 +216,10 @@ class Issue:
     labels: list[str]
     has_comments: bool
     assignees: tuple[str, ...] = ()
+    # Once it is closed: who closed it, where the source says, and how, in the source's word (on
+    # GitHub its `state_reason`, such as `completed` or `not_planned`). Empty where it does not say.
+    closed_by: str = ""
+    closed_reason: str = ""
 
     def assigned_to(self, login: str) -> bool:
         return bool(login) and len(self.assignees) == 1 and self.assignees[0].casefold() == login.casefold()

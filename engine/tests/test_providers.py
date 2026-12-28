@@ -96,7 +96,7 @@ def test_github_says_when_each_check_ran_and_what_it_ran_on(store, tmp_path, mon
     actions = {"id": 41, "name": "tests", "conclusion": "success", "app": {"slug": "github-actions"}} | times
     other = {"id": 42, "name": "scan", "conclusion": "neutral", "app": {"slug": "scanner", "name": "Scanner"}} | times
     gone = {"id": 43, "name": "lint", "conclusion": "success", "app": {"slug": "github-actions"}} | times
-    job = {"labels": ["ubuntu-latest"], "runner_name": "GitHub Actions 7", "run_id": 900}
+    job = {"labels": ["ubuntu-latest"], "runner_name": "GitHub Actions 7", "run_id": 900, "run_attempt": 2}
     answers = [
         httpx.Response(200, json={"check_runs": [actions | {"head_sha": "abc123"}, other, gone]}),
         httpx.Response(200, json=job),
@@ -121,6 +121,7 @@ def test_github_says_when_each_check_ran_and_what_it_ran_on(store, tmp_path, mon
         ("head", "", ""),
         ("head", "", ""),
     ]
+    assert [r["attempt"] for r in ran] == [2, 0, 0]  # the first was its pipeline run again
 
 
 def test_github_gives_a_failed_checks_log_from_the_address_it_answers_with_and_sends_no_token_there(

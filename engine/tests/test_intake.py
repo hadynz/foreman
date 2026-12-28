@@ -549,6 +549,26 @@ def test_an_edited_issue_is_read_until_work_starts_and_a_closed_one_closes_its_t
     assert queued and factory.github.sent("PATCH") == []  # the factory closes no issue for a closed ticket
 
 
+def test_a_ticket_closed_from_its_issue_keeps_who_closed_the_issue_and_how(factory):
+    project_id = factory.project()
+    factory.github.issue("sam/demo", 12, labels=())
+    factory.github.issue("sam/demo", 13, labels=())
+    factory.ticket(project_id, 12, state="ready")
+    factory.ticket(project_id, 13, state="ready")
+    factory.poll()
+    closer = {"closed_by": {"login": "sam", "type": "User"}, "state_reason": "not_planned"}
+    factory.github.issue("sam/demo", 12, labels=(), state="closed", at="2026-12-20T10:05:00Z", **closer)
+    factory.github.issue("sam/demo", 13, labels=(), state="closed", at="2026-12-20T10:05:00Z")
+    factory.poll()
+
+    assert [t["state"] for t in factory.tickets()] == ["closed", "closed"]
+    moves = factory.rows("SELECT by, why FROM ticket_phases WHERE state = 'closed' ORDER BY ticket_id")
+    assert [(m["by"], m["why"]) for m in moves] == [
+        ("GitHub", "its issue #12 was closed there by sam, as not planned"),
+        ("GitHub", "its issue #13 was closed there by someone the issue does not name"),
+    ]
+
+
 # --- writing ------------------------------------------------------------------------------------
 
 
