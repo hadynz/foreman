@@ -12,7 +12,6 @@ import { Button } from "./components/ui/button";
 import { SetupDialog } from "./components/setup";
 import { INTEGRATIONS, SETUP_FIRST, SETUP_PROVIDERS, SETUP_ABOUT, SETUP_ROUTING, TOKENS } from "./components/setup-pages";
 import { Agents } from "./pages/agents";
-import { Notifications } from "./pages/notifications";
 import { ModelRouting } from "./pages/model-routing";
 import { Providers } from "./pages/accounts";
 import { Activity } from "./pages/activity";
@@ -63,7 +62,7 @@ const ENTRY = ["/claim", "/sign-in"]; // pages for someone who is not signed in
 
 /* Addresses that now lead somewhere else, for a link kept from before. What follows the "?" goes along, so an
    address that says how something went still says it. The Settings page became four (General, Limits, Notifications
-   and History), and its address leads to the first. Updates became About. Setup by itself leads to its first screen.
+   and History), and its address leads to the first. Updates became About. The list of notifications was dropped, and its address leads Home. Setup by itself leads to its first screen.
    What the factory works on was called an app before it was a project, and what ran after a merge was listed under
    Deployments. */
 const MOVED: Record<string, string | undefined> = {
@@ -77,6 +76,7 @@ const MOVED: Record<string, string | undefined> = {
   "/setup": SETUP_FIRST,
   "/setup/settings": "/setup/general",
   "/setup/updates": SETUP_ABOUT,
+  "/notifications": "/", // the list of notifications was dropped
 };
 
 /* What a link kept from before may name after its "?", and what that is called now. */
@@ -135,7 +135,6 @@ function page(path: string, signed: Signed) {
   if (path === "/after-merge") return <AfterMergePage signed={signed} />;
   if (path === "/activity") return <Activity signed={signed} />;
   if (path === "/routing") return <RoutingReport signed={signed} />;
-  if (path === "/notifications") return <Notifications signed={signed} />;
   if (path === "/tickets") return <Tickets signed={signed} />;
   if (path === "/tickets/new") return <NewTicket signed={signed} />;
   const ticket = match("/tickets/:id", path);

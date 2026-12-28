@@ -129,8 +129,7 @@ or visit the idea in the same tab. Reloading the tab clears these drafts.
    Making a plan or a ticket ends the idea as done.
 
    The idea's page shows where it stands at the top right, in the bar, with a three-dots sheet beside
-   it: Shelve, copy the link, open the issue on GitHub, Close, jumps to the page's sections, and the
-   notifications. It is the same sheet a ticket's page has.
+   it: Shelve, copy the link, open the issue on GitHub, Close, and jumps to the page's sections. It is the same sheet a ticket's page has.
 6. **A planning agent writes the plan.** It works in that repository. It is handed what the idea
    settled, so it asks you only what is still open. After Plan now nothing is settled: it is told
    the idea was not explored, and interviews you on whatever is open. It writes a spec as a change that needs your
