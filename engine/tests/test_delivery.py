@@ -462,6 +462,17 @@ def test_while_a_repositorys_checks_cannot_run_its_next_ticket_waits_until_the_o
 
 def test_a_check_given_a_runner_again_lets_the_repositorys_next_ticket_start(live, host):
     stand_in, stuck = live.engine.local_host, set()
+    # Each ticket's change is its own commit. The built-in script adds the same line to every branch,
+    # and two such commits made in the same second are one commit: the other change would be stuck too.
+    body = "printf 'Adds a line.\\n\\n## Evidence\\n\\nNot applicable: a test.' > .git/factory-change.md"
+    live.fake.script = steps(
+        "date +%s%N >> FACTORY-DEMO.md",
+        "git add -A && git commit -q -m 'Add a line'",
+        "git push -q origin HEAD",
+        body,
+        "factory change open --title 'Add a line' --body-file .git/factory-change.md",
+        "factory report --done 'Opened the change.'",
+    )
 
     async def checks(repo, commit):
         return NEVER_STARTED if commit in stuck else host.checks
@@ -475,6 +486,7 @@ def test_a_check_given_a_runner_again_lets_the_repositorys_next_ticket_start(liv
     host.checks = RUNNING
     first = waiting_on_checks(live)
     other = live.wait(live.ticket(first["project_id"], title="Another")["id"], "checks")
+    assert other["change"]["head_commit"] != first["change"]["head_commit"]
     stuck.add(first["change"]["head_commit"])
     look(live)
     live.wait(first["id"], "needs_owner")
