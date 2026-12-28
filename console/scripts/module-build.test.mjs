@@ -67,7 +67,7 @@ test("the Console builds with no optional UI directories", async (t) => {
   const bench = page.getByRole("region", {name:"Bench",exact:true});
   await bench.getByRole("textbox", {name:"Describe your work"}).waitFor();
   assert.equal(await page.getByRole("link", { name: /Ideas|Run review|Builds/ }).count(), 0);
-  assert.equal(await bench.getByRole("button",{name:/^Ideas?$/}).count(),0);
+  assert.equal(await bench.getByRole("button",{name:/^(Ideas?|Ideation)$/}).count(),0);
   assert.equal(await bench.getByText(/prototype first/i).count(),0);
   await page.getByRole("link", { name: "By stage", exact: true }).click();
   await page.getByRole("heading", { name: "Needs you" }).waitFor();

@@ -139,7 +139,7 @@ Describe*. Each part has a label over it, a hint sits above the keyboard, and th
 (**Next**, **Apply**, **Send**) sits beside it. A step stays open until you tap one of its own
 buttons. The steps:
 
-- **Describe.** **Idea** and **Project** sit beside **Next**. Longer text scrolls inside the
+- **Describe.** **Ideation** and **Project** sit beside **Next**. Longer text scrolls inside the
   field. The arrow at the top, or Escape, closes the entry and keeps your words. The label
   asks the question, the field shows an example of a good answer (and names the open project),
   and the hint says what happens next: an idea is explored first and nothing is built until you
@@ -150,8 +150,8 @@ buttons. The steps:
   with **Apply** above the keyboard and the cursor at the end of your words. **Save as draft**
   and **Start** stay at the bottom.
 
-**Idea** and **Project** switch in place: tapping one while the entry is closed changes what
-you are writing and does not open the full-screen entry. Tap the field to start writing.
+The **Ideation** and **Project** switch sits centered above the Bench text field. On a phone,
+tapping either option keeps the entry closed. Tap the field to start writing.
 
 Answering a question or replying to an idea's agent on the Bench works the same way. The
 question stays pinned above your answer, and **Send** sits above the keyboard. On a wider

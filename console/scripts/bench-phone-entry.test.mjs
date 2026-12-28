@@ -51,17 +51,15 @@ test("on a phone, typing a bench idea takes the whole screen", async (t) => {
   assert.ok(await field.evaluate((el) => el.scrollHeight > el.clientHeight));
   assert.equal(await page.evaluate(() => document.scrollingElement.scrollHeight), 520);
 
-  // Idea, Project and Continue are at the bottom of the field and do not end the typing.
+  // Ideation, Project and Continue are at the bottom of the field and do not end the typing.
   const modes = page.getByRole("group", { name: "Work context" });
   const go = page.getByRole("button", { name: "Continue" });
   const goBox = await go.boundingBox();
   assert.ok(goBox.y > after.y + after.height - 4, "Continue is under the text");
-  assert.ok((await modes.boundingBox()).y > after.y + after.height - 4, "Idea and Project are under the text");
-  const idea = page.getByRole("button", { name: "Idea", exact: true });
-  if (await idea.count()) {
-    await idea.tap();
-    assert.notEqual(await entry.getAttribute("data-focused"), null);
-  }
+  assert.ok((await modes.boundingBox()).y > after.y + after.height - 4, "Ideation and Project are under the text");
+  const idea = page.getByRole("button", { name: "Ideation", exact: true });
+  await idea.tap();
+  assert.notEqual(await entry.getAttribute("data-focused"), null);
 
   // Close puts the page's bar back and keeps the words.
   await page.getByRole("button", { name: "Close text entry" }).tap();
@@ -125,7 +123,7 @@ test("on an iPhone, Next and Apply land: each step stays open until its own butt
   assert.equal(await box.count(), 0);
 });
 
-test("on a phone, Idea and Project switch in place and do not open the sheet", async (t) => {
+test("on a phone, Ideation and Project switch in place and do not open the sheet", async (t) => {
   const page = await signedIn(t, { width: 390, height: 700 }, true);
   await page.request.post(new URL("/api/projects", page.url()).href, {
     headers: { "X-Factory-Request": "1" }, data: { repos: ["kitchen"] },
@@ -134,7 +132,7 @@ test("on a phone, Idea and Project switch in place and do not open the sheet", a
   const field = page.locator("#bench-field");
   const entry = page.locator(".bc-entry");
   await field.waitFor();
-  const idea = page.getByRole("button", { name: "Idea", exact: true });
+  const idea = page.getByRole("button", { name: "Ideation", exact: true });
   const project = page.getByRole("button", { name: "Project", exact: true });
   await idea.tap();
   assert.equal(await idea.getAttribute("aria-pressed"), "true");

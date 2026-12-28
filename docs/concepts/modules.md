@@ -42,8 +42,8 @@ work. An agent trying a disabled command gets a sentence explaining why.
 | [Run review](accounts-and-usage.md) | No daily or manual review starts. The review page and its suggestions on Home are hidden. Draft tickets already filed stay in the ticket list. |
 
 On **Home → Bench**, you can browse projects and create tickets with all four switches off.
-Turn on **Ideas and prototypes** to see **Idea** beside **Project** in the entry field.
-Choose **Idea** to draft a thought. It keeps the project you have open, or you can pick
+Turn on **Ideas and prototypes** to see **Ideation** beside **Project** above the entry field.
+Choose **Ideation** to draft a thought. It keeps the project you have open, or you can pick
 another, or none. Select a sketch to see the
 latest update, reply to the agent or answer a question on its card. Scroll inside the card
 to read a long update. On a phone, swipe sideways to move between sketches.

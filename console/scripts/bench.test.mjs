@@ -293,7 +293,7 @@ test("same sentence changes mode without spending or leaking project options", a
   await text.fill(words);
   await text.evaluate((el) => el.setSelectionRange(4, 13));
   await button("Project").click();
-  await button("Idea").click();
+  await button("Ideation").click();
   assert.deepEqual(await text.evaluate((el) => [el.value, el.selectionStart, el.selectionEnd]), [words, 4, 13]);
   const bodies = [];
   page.on("request", (r) => {
@@ -318,7 +318,7 @@ test("same sentence changes mode without spending or leaking project options", a
   for (const key of ["project_id", "repo_id", "priority", "prototype_first"]) assert.ok(!(key in bodies[0]));
 });
 
-test("choosing Idea in an open project keeps the project in view and writes the idea there", async (t) => {
+test("choosing Ideation in an open project keeps the project in view and writes the idea there", async (t) => {
   const { open, page, button, scene, post } = await owner(t, 390);
   const [kitchen] = await projectsWithDrafts(page, post, ["kitchen", "grove"]);
   await open();
@@ -326,7 +326,7 @@ test("choosing Idea in an open project keeps the project in view and writes the 
   await button("Back to all projects").waitFor();
   const text = scene.getByRole("textbox", { name: "Describe your work" });
   await text.fill("Suggest a meal from what is left in the fridge");
-  await button("Idea").click();
+  await button("Ideation").click();
   // On a phone the field is in its sheet, where the placeholder gives an example and still names the project.
   assert.match(await text.getAttribute("placeholder"), /^Something you are curious about in kitchen, or not sure of yet\. For example: /);
   assert.equal(await button("Back to all projects").count(), 1, "the project stays open behind the idea");
@@ -354,7 +354,7 @@ test("independent sketch opens its real page and does not expire", async (t) => 
   const { ticket } = await post("/api/tickets", { kind: "idea", title: "Ferry", wanted: "Ferry times", start: false });
   await page.clock.install();
   await open();
-  await button("Idea").click();
+  await button("Ideation").click();
   await button("Inspect idea Ferry").click();
   await scene.getByRole("heading", { name: "Ferry" }).waitFor();
   await page.clock.fastForward(35000);
@@ -390,7 +390,7 @@ test("a Bench decision keeps a draft through the full idea and sends the round's
     return r.fulfill({ json: { ticket } });
   });
   await open();
-  await button("Idea").click();
+  await button("Ideation").click();
   await button("Inspect idea Trail alerts").click();
   const card = scene.getByRole("group", { name: "Idea preview" });
   const send = button("Send answer");
@@ -438,7 +438,7 @@ test("a finding with an older prototype keeps replies on the Bench and separate 
     return r.fulfill({ json: { ticket } });
   });
   await open();
-  await button("Idea").click();
+  await button("Ideation").click();
   await button("Inspect idea Ferry schedule").click();
   await scene.getByText("Sunset sailing 2").waitFor();
   assert.equal(await scene.getByText("Sunset sailing 1").count(), 0);
@@ -520,7 +520,7 @@ test("plan handoff sends a target once and opens a distinct record", async (t) =
   });
   await page.route("**/api/tickets/" + seed.id, (r) => r.fulfill({ json: { ticket: plan } }));
   await open();
-  await button("Idea").click();
+  await button("Ideation").click();
   await button("Inspect idea Ferry").click();
   await button("Make a plan").click();
   await page.getByRole("button", { name: "Confirm", exact: true }).click();
@@ -539,7 +539,7 @@ test("module change keeps the words and core ships independently", async (t) => 
   await post("/api/projects", { repos: ["kitchen"] });
   await open();
   const field = scene.getByRole("textbox", { name: "Describe your work" });
-  await button("Idea").click();
+  await button("Ideation").click();
   await field.fill("Keep the trail available offline");
   const writes = [];
   page.on("request", (r) => {
@@ -823,7 +823,7 @@ test("paging away during a slow idea reply never offers the same send twice", as
     await route.fulfill({ json: { ticket: ideas[0] } });
   });
   await open();
-  await button("Idea").click();
+  await button("Ideation").click();
   await button("Inspect idea Ferry").click();
   const field = scene.getByRole("textbox", { name: "Reply to the agent" });
   await field.fill("Add night trips");
@@ -931,7 +931,7 @@ test("the shell and favicon share the folded mark without a duplicate Bench word
   assert.ok(await mark.evaluate((img) => img.complete && img.naturalWidth > 0));
 });
 
-test("Project and Idea change the scene while the entry and words stay in place", async (t) => {
+test("Project and Ideation change the scene while the entry and words stay in place", async (t) => {
   const { page, open, post, scene, button } = await owner(t, 1440, 2);
   await projectsWithDrafts(page, post, ["atlas", "grove", "relay", "harbour"]);
   for (const title of ["Birdsong", "Dry windows", "Shared pantry"])
@@ -948,11 +948,19 @@ test("Project and Idea change the scene while the entry and words stay in place"
   for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: width < 768 ? 844 : 900 });
     await button("Open atlas").waitFor();
+    const modes = await scene.getByRole("group", { name: "Work context" }).boundingBox();
+    const input = await scene.locator(".bc-input").boundingBox();
+    assert.ok(modes.y + modes.height < input.y, "the switch is above the field at " + width);
+    assert.equal(modes.x + modes.width / 2, input.x + input.width / 2, "the switch is centered at " + width);
+    assert.ok((await field.boundingBox()).x < input.x + 24, "the text starts near the left edge at " + width);
+    if (width < 768) {
+      for (const name of ["Ideation", "Project"]) assert.ok((await button(name).boundingBox()).height >= 44);
+    }
     await field.fill("Check the ferry timetable");
     if (width < 768) await button("Close text entry").click();
     const y = await bottom();
     assert.ok(y > 0 && y <= page.viewportSize().height, "entry stays in view at " + width);
-    await button("Idea").click();
+    await button("Ideation").click();
     await button("Inspect idea Birdsong").waitFor();
     assert.equal(await button("Open atlas").count(), 0);
     assert.equal(await bottom(), y);
@@ -1338,7 +1346,7 @@ test("each Bench title and status selects its own work across both rows", async 
   const missed = [];
   for (const [width, height] of [[1440, 900], [390, 685]]) {
     await page.setViewportSize({ width, height });
-    for (const [action, type] of [["Idea", "sketch"], ["Open grove", "ticket"]]) {
+    for (const [action, type] of [["Ideation", "sketch"], ["Open grove", "ticket"]]) {
       await button(action).click();
       if (type === "ticket") await button("Up next · 6 tickets").click();
       const tiles = scene.locator(".bench-piece." + type);
