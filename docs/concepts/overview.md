@@ -200,6 +200,10 @@ While the queue is paused, every page shows a slim amber bar at the top, saying 
 starts, and an amber outline round the window. Press **Resume** in the bar to turn the queue back
 on. The bar and the outline go away by themselves. The Bench shows them too.
 
+When an action works, the page says so in a green box with a tick, such as **Comment sent.** or
+**Ticket closed.** The box stays until you dismiss it, do something else or leave the page. A
+refusal is shown as a red error instead. A setting that saves itself says **Saved** in its row.
+
 The Console follows the device's light or dark appearance on every page, the Bench included.
 Changing the appearance keeps what you were writing and where you were.
 

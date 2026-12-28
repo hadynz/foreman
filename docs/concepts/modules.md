@@ -65,6 +65,10 @@ A missing module cannot start work, even if its last saved switch was on. Its ti
 pending deliveries wait for a build that includes it again. The Console shows a feature
 only when both the Console and the Engine include it and its switch is on.
 
+Actions that belong to a module, such as the Ideas pages' Reply or Shelve, confirm themselves in
+the same green box as the core pages do. A module only passes its words to the Console's shared
+request helper.
+
 The Engine looks up an agent, code host, ticket source or notification channel by name.
 One GitHub App connection provides two roles. The code host handles branches, pull requests
 and checks, and gives the log of a failed check so that its agent can see which tests failed. It
