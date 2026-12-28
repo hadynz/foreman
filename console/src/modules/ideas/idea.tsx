@@ -92,7 +92,7 @@ export function IdeaPage({ id, signed }: { id: number; signed: Signed }) {
         items: [
           ...(open && ticket.state !== "shelved" && ticket.state !== "draft" ? [{
             label: "Shelve", icon: MoonIcon,
-            onSelect: () => menu.run(() => asOwner(signed, () => change(() => api.shelve(id)))),
+            onSelect: () => menu.run(() => asOwner(signed, () => change(() => api.shelve(id))), SHELVED),
           }] : []),
           {
             label: copied ? "Link copied" : "Copy link to this idea", icon: LinkIcon, keepOpen: true,
@@ -123,13 +123,14 @@ export function IdeaPage({ id, signed }: { id: number; signed: Signed }) {
   };
   const reply = open && (
     <Say label="Reply to the agent" hint="If the agent is waiting for you, it carries on with your reply."
-         button="Reply" busyButton="Sending…" adjusting={adjusting} onSay={say} />
+         button="Reply" busyButton="Sending…" said="Reply sent." adjusting={adjusting} onSay={say} />
   );
   return (
     <Shell title={ticket.title} signed={signed} heading={false} actions={actions}
            crumbs={[{ label: "Ideas", to: "/ideas" }, { label: ticket.key }]}>
       <Confirm open={closing} onOpenChange={setClosing} title="Close this idea?" yes="Yes, close it" yesBusy="Closing…"
-               no="Keep it" request={close} description="Nothing more is explored. Its rounds and brief stay here to read."
+               no="Keep it" request={close} done="Idea closed."
+               description="Nothing more is explored. Its rounds and brief stay here to read."
                onConfirm={() => asOwner(signed, () => change(() => api.closeTicket(id)))} />
       <div className="max-w-6xl space-y-3">
         {error && <Alert variant="destructive">{error}</Alert>}
@@ -265,6 +266,8 @@ export function IdeaPage({ id, signed }: { id: number; signed: Signed }) {
   );
 }
 
+const SHELVED = "Idea shelved. Resume it when you want it explored again.";
+
 /** What the owner can do with the idea. A saved idea: Explore, or Plan now for an idea of a project. Once explored:
     Make a plan, Make one ticket (an idea of a project), Close, and Shelve or Resume. */
 function Actions({ ticket, signed, change, adjusting }: {
@@ -289,7 +292,7 @@ function Actions({ ticket, signed, change, adjusting }: {
       <div className="flex flex-wrap gap-2">
         {saved && (
           <Button size="lg" busy={act.busy} disabled={act.busy}
-                  onClick={() => act.run(() => asOwner(signed, () => change(() => api.startTicket(ticket.id))))}>
+                  onClick={() => act.run(() => asOwner(signed, () => change(() => api.startTicket(ticket.id))), "Exploring. The agent has the idea.")}>
             Explore
           </Button>
         )}
@@ -314,12 +317,12 @@ function Actions({ ticket, signed, change, adjusting }: {
         )}
         {!shelved && !saved && (
           <Button variant="outline" size="lg" busy={park.busy}
-                  onClick={() => park.run(() => asOwner(signed, () => change(() => api.shelve(ticket.id))))}>
+                  onClick={() => park.run(() => asOwner(signed, () => change(() => api.shelve(ticket.id))), SHELVED)}>
             {park.busy ? "Shelving…" : "Shelve"}
           </Button>
         )}
         <Confirm trigger={<Button variant="outline" size="lg" disabled={act.busy}>Close</Button>}
-                 title="Close this idea?" yes="Yes, close it" yesBusy="Closing…" no="Keep it" request={closing}
+                 title="Close this idea?" yes="Yes, close it" yesBusy="Closing…" no="Keep it" request={closing} done="Idea closed."
                  description="Nothing more is explored. Its rounds and brief stay here to read."
                  onConfirm={() => asOwner(signed, () => change(() => api.closeTicket(ticket.id)))} />
       </div>
@@ -340,7 +343,7 @@ function Actions({ ticket, signed, change, adjusting }: {
                   await change(() => api.resume(ticket.id, words, staged, adjusting.previewId));
                   setWords("");
                   adjusting.sent();
-                }));
+                }), "Idea resumed. The agent takes it up again.");
               }}>
           <TextField label="Anything to add?" note="optional" hint="What the agent should know as it takes the idea up again."
                      value={words} onChange={(e) => setWords(e.target.value)} rows={2} />

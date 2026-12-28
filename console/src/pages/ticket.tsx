@@ -31,6 +31,7 @@ import { IssueLink, ticketStateLabel, ticketStateSays, TicketStateBadge } from "
 import { Alert } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
 import { Confirm } from "../components/confirm";
+import { ConfirmationSlot } from "../components/confirmation";
 import { EvidenceViewer, isViewable } from "../components/evidence-viewer";
 import { CheckField, Field, TextField } from "../components/fields";
 import { Fact, Facts, Fold, Panel, PanelSection, PanelTitle, SectionHeader, Tag } from "../components/ui/list";
@@ -63,6 +64,8 @@ function useMerged(ticket: Ticket | null) {
   const done = React.useCallback(() => setOver((n) => n + 1), []);
   return parties > over ? <Confetti key={parties} onDone={done} /> : null;
 }
+
+const STARTED = "Ticket started. It is in the queue for an agent.";
 
 export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
   const { ticket, activity, error, missing, moduleOff, refresh, change } = useTicket(id, signed.onSignedOut);
@@ -182,7 +185,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
         items: [
           ...(startable && !blocked ? [{
             label: "Start", icon: PlayIcon,
-            onSelect: () => menu.run(() => asOwner(signed, () => change(() => api.startTicket(id)))),
+            onSelect: () => menu.run(() => asOwner(signed, () => change(() => api.startTicket(id))), STARTED),
           }] : []),
           ...(ticket.state === "approval" && shown ? [{
             label: "Approve and merge", icon: GitMergeIcon, onSelect: () => setApproving(true),
@@ -199,7 +202,8 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
         items: [
           ...(live ? [{
             label: "Priority", icon: FlagIcon, on: ticket.priority, keepOpen: true,
-            onSelect: () => menu.run(() => asOwner(signed, () => change(() => api.ticketSettings(id, { priority: !ticket.priority })))),
+            onSelect: () => menu.run(() => asOwner(signed, () => change(() => api.ticketSettings(id, { priority: !ticket.priority }))),
+              ticket.priority ? "Priority taken off." : "Marked as priority."),
           }] : []),
           ...(ticket.state === "draft" || ticket.state === "ready" ? [{
             label: "Edit ticket", icon: PencilIcon, onSelect: () => setEditing(true),
@@ -305,6 +309,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
                 <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground group-open/current:rotate-180" />
               </summary>
               <div className="flex min-w-0 flex-col gap-3 px-3.5 pb-3.5 sm:px-3 sm:pb-3">
+                <ConfirmationSlot />
                 {(question || word) && (
                   <Markdown lines className="text-sm text-muted-foreground [&>p:first-child]:text-lg [&>p:first-child]:leading-snug [&>p:first-child]:font-semibold [&>p:first-child]:text-foreground">
                     {question || word!.body}
@@ -342,7 +347,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
                     </p>
                     {start.error && <Alert variant="destructive">{start.error}</Alert>}
                     <Button size="lg" className="w-full sm:w-auto" busy={start.busy} disabled={blocked}
-                            onClick={() => start.run(() => asOwner(signed, () => change(() => api.startTicket(id))))}>
+                            onClick={() => start.run(() => asOwner(signed, () => change(() => api.startTicket(id))), STARTED)}>
                       {start.busy ? "Starting…" : "Start"}
                     </Button>
                   </div>
@@ -388,7 +393,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
                 {question && (
                   <div id="ticket-question" hidden={writing !== "ticket-question"} className="scroll-mt-14">
                     <Say label="Your answer" hint="Your answer goes to the agent, which carries on with it." button="Send answer"
-                         busyButton="Answering…" primary adjusting={modules.ideas ? adjusting : undefined} onSay={say} />
+                         busyButton="Answering…" said="Answer sent. The agent carries on with it." primary adjusting={modules.ideas ? adjusting : undefined} onSay={say} />
                   </div>
                 )}
                 {done && (
@@ -410,7 +415,8 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
                     <Say label={changeOpen ? "Ask for a change" : "Add a comment"}
                          hint={changeOpen ? "Your comment sends the agent back to change it."
                            : "Kept on the ticket's thread, which the agent can read."}
-                         button="Comment" busyButton="Sending…" adjusting={modules.ideas ? adjusting : undefined}
+                         button="Comment" busyButton="Sending…" said={changeOpen ? "Change requested. The agent goes back to it." : "Comment sent."}
+                         adjusting={modules.ideas ? adjusting : undefined}
                          onSay={say} />
                   </div>
                 )}
@@ -500,7 +506,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
            crumbs={[{ label: "Tickets", to: "/tickets" }, { label: <span className="font-mono">{ticket.key}</span> }]}>
       {confetti}
       <Confirm open={closing} onOpenChange={setClosing} title="Close this ticket for good?" yes="Yes, close it"
-               yesBusy="Closing…" no="Keep it" request={close}
+               yesBusy="Closing…" no="Keep it" request={close} done="Ticket closed."
                onConfirm={() => asOwner(signed, () => change(() => api.closeTicket(id)))} />
       {ticket.state === "approval" && shown && (
         <Confirm open={approving} onOpenChange={setApproving} title="Approve and merge this change?" calm
@@ -508,6 +514,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
                    ? " It touches the safety floor: " + ticket.floor.join("; ") + "." : "")
                    + (trial ? " It changes the repository's setup script: see the trial build on this page first." : "")}
                  yes="Approve and merge" yesBusy="Merging…" no="Not yet" request={menu}
+                 done="Approved. The change merges next."
                  onConfirm={() => approveCommit(shown.head_commit)} />
       )}
       {Previews ? <Previews adjusting={adjusting}>{content}</Previews> : content()}
@@ -575,8 +582,8 @@ export function Words({ title, children }: { title: string; children: string }) 
 
 /** A box for the owner's words: an answer to the agent's question, or a comment. With `adjusting`, what the owner
     staged in a prototype on the page is listed beside it and goes out with the words; then the words may be empty. */
-export function Say({ label, hint, button, busyButton, primary, adjusting, onSay }: {
-  label: string; hint?: string; button: string; busyButton: string; primary?: boolean; adjusting?: Adjusting;
+export function Say({ label, hint, button, busyButton, said, primary, adjusting, onSay }: {
+  label: string; hint?: string; button: string; busyButton: string; said: string; primary?: boolean; adjusting?: Adjusting;
   onSay: (body: string, adjustments?: Adjustments) => Promise<void>;
 }) {
   const [body, setBody] = React.useState("");
@@ -590,7 +597,7 @@ export function Say({ label, hint, button, busyButton, primary, adjusting, onSay
               await onSay(body, staged);
               setBody("");
               adjusting?.sent();
-            });
+            }, said);
           }}>
       <TextField label={label} hint={hint} value={body} onChange={(e) => setBody(e.target.value)} required={!staged}
                  rows={3} />
@@ -751,8 +758,8 @@ function Controls({ ticket, signed, change, editing, onEditing: setEditing }: {
   }, [editing]);
   const save = useRequest();
   const close = useRequest();
-  const set = (settings: Parameters<typeof api.ticketSettings>[1]) =>
-    save.run(() => asOwner(signed, () => change(() => api.ticketSettings(ticket.id, settings))));
+  const set = (settings: Parameters<typeof api.ticketSettings>[1], said: string) =>
+    save.run(() => asOwner(signed, () => change(() => api.ticketSettings(ticket.id, settings))), said);
   const editable = ticket.state === "draft" || ticket.state === "ready";
   const open = ticket.state !== "done" && ticket.state !== "closed";
   if (!editable && !open && ticket.state === "closed") return null;
@@ -760,12 +767,12 @@ function Controls({ ticket, signed, change, editing, onEditing: setEditing }: {
     <Fold title="Ticket options" icon={Settings2Icon} detailsRef={box}>
       <div className="space-y-3">
         <CheckField label="Priority" hint={PRIORITY} checked={ticket.priority} disabled={save.busy}
-                    onChange={(on) => set({ priority: on })} />
+                    onChange={(on) => set({ priority: on }, on ? "Marked as priority." : "Priority taken off.")} />
         <CheckField label="I approve this change myself" hint={MERGES_BY_ITSELF} checked={ticket.approval}
-                    disabled={save.busy} onChange={(on) => set({ approval: on })} />
+                    disabled={save.busy} onChange={(on) => set({ approval: on }, on ? "You will approve this change yourself." : "The change merges by itself once its checks pass.")} />
         {ticket.kind === "ship" && installed.map(({ name, PrototypeFirst }) => PrototypeFirst && signed.meta.modules[name] && (
           <PrototypeFirst key={name} checked={ticket.prototype_first} disabled={save.busy}
-                          onChange={(on) => set({ prototype_first: on })} />
+                          onChange={(on) => set({ prototype_first: on }, on ? "A prototype comes first." : "No prototype first.")} />
         ))}
         {save.error && <Alert variant="destructive">{save.error}</Alert>}
         {(ticket.issue || ticket.issue_pending) && (
@@ -780,7 +787,7 @@ function Controls({ ticket, signed, change, editing, onEditing: setEditing }: {
           <div className="space-y-2">
             {close.error && <Alert variant="destructive">{close.error}</Alert>}
             <Confirm trigger="Close ticket" title="Close this ticket for good?" yes="Yes, close it" yesBusy="Closing…"
-                     no="Keep it" request={close}
+                     no="Keep it" request={close} done="Ticket closed."
                      onConfirm={() => asOwner(signed, () => change(() => api.closeTicket(ticket.id)))} />
           </div>
         )}
@@ -801,7 +808,7 @@ function EditForm({ ticket, signed, change, onDone }: { ticket: Ticket; signed: 
             save.run(() => asOwner(signed, async () => {
               await change(() => api.editTicket(ticket.id, { title, wanted, done_when: doneWhen }));
               onDone();
-            }));
+            }), "Ticket saved.");
           }}>
       <Field label="Title" hint={TICKET_SAYS.title} value={title} onChange={(e) => setTitle(e.target.value)} required
              maxLength={200} />
@@ -834,7 +841,8 @@ function FollowUp({ id, signed, change, merged, onGitHub }: {
         </p>
       )}
       <Say label="Say what to change" hint="Only the change: the ticket already holds what was wanted." button="Follow up"
-           busyButton="Sending…" onSay={(body) => asOwner(signed, () => change(() => api.followUp(id, body)))} />
+           busyButton="Sending…" said="Follow-up sent. The ticket is open again."
+           onSay={(body) => asOwner(signed, () => change(() => api.followUp(id, body)))} />
     </section>
   );
 }
@@ -843,7 +851,8 @@ function FollowUp({ id, signed, change, merged, onGitHub }: {
 function ChoiceBox({ choice, signed, change }: { choice: Choice; signed: Signed; change: Change_ }) {
   const send = useRequest();
   const answer = (value: string | null) =>
-    send.run(() => asOwner(signed, () => change(() => api.answerChoice(choice.id, value))));
+    send.run(() => asOwner(signed, () => change(() => api.answerChoice(choice.id, value))),
+      value === null ? "Choice dismissed." : `Choice sent: ${value}.`);
   return (
     <div className={waits}>
       <h2 className="text-sm font-semibold text-warn">The agent left a choice</h2>

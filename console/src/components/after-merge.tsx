@@ -172,7 +172,7 @@ export function AfterMergePanel({ ticket, signed, change }: { ticket: Ticket; si
       {record.state !== "watching" && (
         <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <Button variant="outline" busy={look.busy}
-                  onClick={() => look.run(() => asOwner(signed, () => change(() => api.lookAfterMerge(ticket.id))))}>
+                  onClick={() => look.run(() => asOwner(signed, () => change(() => api.lookAfterMerge(ticket.id))), "Looked again. What ran is up to date.")}>
             {look.busy ? "Looking…" : "Look again"}
           </Button>
           <p className="min-w-0 text-sm text-muted-foreground">
@@ -211,7 +211,7 @@ function StandInRun({ ticket, signed, change }: { ticket: Ticket; signed: Signed
                   disabled={say.busy || name.trim() === ""}
                   onClick={() => {
                     setSaying(state);
-                    say.run(() => asOwner(signed, () => change(() => api.standInRun(ticket.id, name.trim(), state))));
+                    say.run(() => asOwner(signed, () => change(() => api.standInRun(ticket.id, name.trim(), state))), "Run noted.");
                   }}>
             {label}
           </Button>
