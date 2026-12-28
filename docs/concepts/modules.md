@@ -67,7 +67,9 @@ only when both the Console and the Engine include it and its switch is on.
 
 The Engine looks up an agent, code host, ticket source or notification channel by name.
 One GitHub App connection provides two roles. The code host handles branches, pull requests
-and checks, and gives the log of a failed check so that its agent can see which tests failed. The ticket source reads and updates issues, assignees, comments and labels. You can switch
+and checks, and gives the log of a failed check so that its agent can see which tests failed. It
+also says whether each check was given a runner, and what GitHub said about one that was not
+started. The ticket source reads and updates issues, assignees, comments and labels. You can switch
 off issue sync for a repository and still ship changes there from Console tickets.
 
 The GitHub module lists the repositories the App can reach, uploads evidence and verifies

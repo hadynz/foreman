@@ -233,6 +233,11 @@ When a check fails, the factory reads that check's log from GitHub, with the App
 to Actions, and tells the agent the failing tests and what they printed. A check that is not a
 GitHub Actions job gives what it reported for the run instead.
 
+The factory also reads whether each Actions job was given a runner. A failed job given none, such
+as when the account's spending limit was reached, is not sent to the agent: the ticket waits for
+you with what GitHub said about the job, read from its check run. [Tickets and their
+states](../concepts/tickets.md) says what happens then.
+
 To have an agent's pictures shown in the pull request itself, give the connection an upload
 token: [Set an upload token](set-an-upload-token.md). It is optional.
 
