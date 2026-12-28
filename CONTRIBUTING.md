@@ -1,6 +1,32 @@
-# Working on the factory
+# Contributing to Foreman
 
-How to run the checks, and which tests to run when. uv, Node 24 and pnpm are needed, and
+## Report a problem or suggest a change
+
+For a security problem, [report it privately](SECURITY.md). For other bugs, open
+an issue with your Foreman version, how you installed it, the steps to reproduce
+the problem, what you expected and what happened. Use sample data and remove
+credentials, setup codes, private addresses and personal details from logs and screenshots.
+
+For a feature request, describe the task you're trying to complete and where you
+get stuck. For a large change, discussing the approach in an issue first can save
+you work. Opening an issue doesn't automatically start an agent.
+
+## Send a pull request
+
+1. Fork the repository and create a branch from the latest `hadynz/foreman` `main`.
+2. Keep the change focused. For a bug fix, add a test that reproduces the problem.
+   If the change affects how someone uses Foreman, update the [documentation](docs/README.md).
+3. Run the [checks for the area you changed](#which-tests-to-run-when).
+4. Open a pull request against `hadynz/foreman` on `main`. Link the issue if there
+   is one. Explain what changed, how you tested it and which checks you couldn't run.
+   For a visible change, include a screenshot or recording using sample data.
+
+A maintainer may need to approve a workflow run from a fork. Pull request checks
+build images locally on GitHub's runners. They never publish them.
+
+## Development tools
+
+Install uv, Node 24, pnpm and Git. You also need
 `ssh-keygen` (Debian's `openssh-client`) for the tests of connected machines. An agent's session
 gets `ssh-keygen` from the repository's setup script, `.factory/setup.sh`.
 
@@ -128,9 +154,9 @@ agent's session. Those take seconds each, and most of the time. Every test that 
   process never wait for the disk (`_store_writes_stay_in_memory`): with several processes at once,
   that wait made the tests queue for the disk and run slower than one at a time.
 
-The pipeline (`.github/workflows/checks.yml`) runs every check on every pull request and every
-push to `main`, the tests in several processes at once, and names the 15 slowest in its log. Three
-tests need a Docker daemon and the factory's images; without them they are skipped.
+When the pipeline runs the Engine tests, it uses several processes and lists the
+15 slowest tests in its log. Three tests need a Docker daemon and the factory's
+images. They are skipped when those are unavailable.
 
 ### Which checks run in Actions
 
