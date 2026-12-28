@@ -124,7 +124,7 @@ function Decision({ round, signed, change, refresh, adjusting }: DecisionProps) 
       if (e instanceof ApiError && e.code === "stale_round") refresh();
       throw e;
     }
-  });
+  }, "Answer sent.");
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>

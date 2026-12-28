@@ -89,7 +89,9 @@ explanation.
 - **Try prototype** opens the revision for this round. Close it to return to the card.
   Changed settings appear there. Remove any you want to leave out before sending.
 
-**Open idea** takes you to the full page with the brief, comments and prototypes.
+**Open idea** takes you to the full page with the brief, comments and prototypes. Explore, Reply,
+Shelve, Resume, Close and answering a round each say on that page, in a green box, that they
+worked, such as **Reply sent.**
 **Earlier rounds** opens the previous round there. Use **Back to card** to return.
 Your unsent choice, note and settings stay with the round while you move between cards
 or visit the idea in the same tab. Reloading the tab clears these drafts.

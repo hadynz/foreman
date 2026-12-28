@@ -9,13 +9,14 @@ import {
 /** Something that cannot be taken back, asked twice: the button opens a dialog (a sheet on a phone), and only its
     "yes" does it. `request` is the caller's, so it can show the Engine's refusal where it fits; the dialog closes
     either way. */
-export function Confirm({ trigger, destructiveTrigger, title, description, yes, yesBusy, no, calm, request, onConfirm, disabled, size, open: shown, onOpenChange }: {
+export function Confirm({ trigger, destructiveTrigger, title, description, yes, yesBusy, no, calm, done, request, onConfirm, disabled, size, open: shown, onOpenChange }: {
   destructiveTrigger?: boolean;
   trigger?: string | React.ReactElement;   // left out where the caller opens it with `open`
   size?: "default" | "sm";   // the button's size: small in a row of a list
   title: string;             // the question
   description?: string;
   yes: string; yesBusy: string; no: string;
+  done?: string;             // what the page says once it is done ("Change merged.")
   calm?: boolean;            // "yes" removes nothing, so it is the main button and not a red one
   request: ReturnType<typeof useRequest>;
   onConfirm: () => Promise<void>;
@@ -48,7 +49,7 @@ export function Confirm({ trigger, destructiveTrigger, title, description, yes, 
                     } finally {
                       setOpen(false);
                     }
-                  })}>
+                  }, done)}>
             {request.busy ? yesBusy : yes}
           </Button>
         </ResponsiveDialogFooter>

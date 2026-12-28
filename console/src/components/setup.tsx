@@ -18,6 +18,7 @@ import { useMedia } from "../lib/use-media";
 import { useRequest } from "../lib/use-request";
 import { cn } from "../lib/utils";
 import { readVersion, useVersion } from "../lib/version";
+import { ConfirmationSlot } from "./confirmation";
 import { coded } from "./code";
 import { Confirm } from "./confirm";
 import { setupGroups, setupPages, type SetupPage, setupPageAt, type SetupCount, type SetupName } from "./setup-pages";
@@ -157,6 +158,7 @@ export function SetupDialog({ path, signed, children }: { path: string; signed: 
           {/* A new screen starts at its top. */}
           <div key={path}
                className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] md:px-6 md:pt-5 md:pb-6">
+            <ConfirmationSlot className="mb-3" />
             <ChildForm value={child}>{children}</ChildForm>
           </div>
         </div>

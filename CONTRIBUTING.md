@@ -74,6 +74,16 @@ Keep primary actions, form buttons and operations that need explanation labelled
 Keep warnings, failures and actions visible. Secondary times can appear on hover
 and keyboard focus if the row keeps its layout and shows them on touch screens.
 
+### Saying that an action worked
+
+An action that changes something says so, on the page, in words: "Comment sent.", "Ticket closed." Do not leave
+the person to infer it from the state changing. Pass the words as the second argument of `run` from
+`useRequest` (`send.run(work, "Comment sent.")`), or as `done` of a `Confirm` dialog. They show in the one green
+box, `ConfirmationSlot` in `console/src/components/confirmation.tsx`, until the person dismisses it, does
+something else, or leaves the page. The page frame and Setup have a slot at the top. A page puts a
+`<ConfirmationSlot />` of its own beside its main actions, and the frame's then stands down. A setting that saves
+itself keeps its "Saved" mark in the row. A refusal is not a confirmation: it stays an error `Alert`.
+
 ### Showing usage for another agent
 
 The provider account list and Agents page share `ProviderAccountRow`. An agent adapter

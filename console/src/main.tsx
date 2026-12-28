@@ -2,6 +2,7 @@ import * as React from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import { DraftProvider } from "./bench/drafts";
+import { ConfirmationProvider } from "./components/confirmation";
 import { api, notSignedIn, type Meta, type Owner } from "./lib/api";
 import * as live from "./lib/live";
 import { available, installed, pageEnabled } from "./lib/modules";
@@ -227,8 +228,10 @@ function Console() {
       const signed: Signed = { owner: visitor.owner, meta, onSignedOut: signedOut, onModuleChanged };
       return (
         <DraftProvider key={signed.owner.name}>
-          <At place={under}>{page(under ? MOVED[under.path] ?? under.path : address, signed)}</At>
-          {under && <SetupDialog path={address} signed={signed}>{screen(address, signed)}</SetupDialog>}
+          <ConfirmationProvider>
+            <At place={under}>{page(under ? MOVED[under.path] ?? under.path : address, signed)}</At>
+            {under && <SetupDialog path={address} signed={signed}>{screen(address, signed)}</SetupDialog>}
+          </ConfirmationProvider>
         </DraftProvider>
       );
     }
