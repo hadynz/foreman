@@ -180,13 +180,12 @@ in the sidebar, or on a phone in the menu, when an update is available. Select i
 ### Finding your way around the Console
 
 On a wide screen the sidebar lists every page, with Setup at its foot and your name, Sign out,
-the version and the notifications below. **Search or jump to** finds any page by name.
+the version below. **Search or jump to** finds any page by name.
 
 On a phone, the menu button at the top left of every page opens the same pages, with how many
 need you beside **Home**, then Setup, your name, **Sign out** and the version. A dot on the menu
 button says that something needs you, or that an update is available. Nothing is fixed to the
-bottom of the screen. The notifications stay at the top right, and a ticket's or an idea's page
-keeps its status and its actions there.
+bottom of the screen. A ticket's or an idea's page keeps its status and its actions at the top right.
 
 The Console follows the device's light or dark appearance on every page, the Bench included.
 Changing the appearance keeps what you were writing and where you were.
