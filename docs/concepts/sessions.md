@@ -242,6 +242,10 @@ asked for when the program omitted a value or reported a different one. Changing
 turn leaves this history intact.
 
 Activity highlights failed tools and sessions and shows any error the agent reported.
+For the run review, Foreman pairs a local test command's start and finish in the same turn.
+It recognizes common runners such as pytest, pnpm test and node --test. The report lists
+the runner and elapsed seconds, including failed tests. Custom scripts may go unrecognized.
+A missing finish leaves the duration unknown.
 Messages and successful steps appear without a tick. A spinner means a tool is still
 running in the current turn. If the turn ends without a matching result, a question mark
 shows that the outcome is unknown. Activity follows new events until you scroll up.

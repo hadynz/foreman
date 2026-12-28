@@ -52,7 +52,7 @@ from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta, tzinfo
 from pathlib import Path
 
-from factory.agents import allowance, catalogue
+from factory.agents import allowance, catalogue, test_commands
 from factory.agents.base import (
     Account,
     AccountCheck,
@@ -193,7 +193,10 @@ def _usage(used: object) -> Usage | None:
     if not isinstance(used, dict):
         return None
     return Usage(
-        count(used.get("input_tokens")), count(used.get("output_tokens")), count(used.get("cached_input_tokens"))
+        count(used.get("input_tokens")),
+        count(used.get("output_tokens")),
+        count(used.get("cached_input_tokens")),
+        cache_write_tokens=count(used["cache_write_input_tokens"]) if "cache_write_input_tokens" in used else None,
     )
 
 
@@ -252,7 +255,8 @@ class Reader:
         if kind in TOOLS:
             key = reported(item.get("id"))
             status = _outcome(item) if completed else "started" if key else "unknown"
-            return [ToolUsed(_tool(item), key, status)]
+            command = str(item.get("command") or "") if kind == "command_execution" and not completed else ""
+            return [ToolUsed(_tool(item), key, status, test_commands.runner(command) if command else None)]
         return []  # reasoning, the to-do list, and warnings (items of type `error`)
 
 

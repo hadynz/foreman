@@ -127,6 +127,7 @@ class Repository:
     name: str
     main_branch: str
     private: bool = False
+    host_id: str | None = None
 
 
 class UploadBatch(Protocol):

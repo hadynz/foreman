@@ -83,6 +83,7 @@ class ToolUsed:
     name: str
     tool_id: str | None = None
     status: str = "unknown"  # started, completed, failed, cancelled or unknown
+    test_command: str | None = None
     type: str = field(default="tool", init=False)
 
 
@@ -114,13 +115,14 @@ class Usage:
     """What a turn used, as the agent program itself reported it at the end of the turn.
 
     `input_tokens` is everything sent to the model, and `cached_tokens` the part of it that was
-    read from a cache; each adapter turns its program's own numbers into these. `cost_usd` is set
-    only when the program reported a cost in money. The Engine never works one out from prices."""
+    read from a cache. `cache_write_tokens` is also part of input when reported. `cost_usd` is set
+    only when the program reported a cost in money. List-price estimates are kept separately."""
 
     input_tokens: int = 0
     output_tokens: int = 0
     cached_tokens: int = 0
     cost_usd: float | None = None
+    cache_write_tokens: int | None = None
 
 
 def count(value: object) -> int:
@@ -154,6 +156,8 @@ AgentEvent = Started | Reported | ToolUsed | Message | AllowanceRead | LimitReac
 def event_data(event: AgentEvent) -> dict:
     data = asdict(event)
     data.pop("type")
+    if isinstance(event, ToolUsed) and not event.test_command:
+        data.pop("test_command")
     return data
 
 

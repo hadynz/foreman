@@ -479,3 +479,37 @@ def test_app_callback_refresh_and_removal_preserve_connection_contract(desk, mon
     assert key not in runtime(desk.engine).apps and key not in desk.engine._hosts
     with desk.store.read() as conn:
         assert not conn.execute("SELECT 1 FROM secrets WHERE name LIKE ?", (f"github:{key}:%",)).fetchone()
+
+
+def test_github_uses_one_observation_for_outcomes_and_details(store, tmp_path, monkeypatch):
+    host = Engine(store, tmp_path).code_host(_connection(store, "github"))
+    run = {
+        "name": "Build", "status": "completed", "conclusion": "success",
+        "started_at": "2026-12-28T04:30:19Z", "completed_at": "2026-12-28T04:31:19Z",
+        "id": 42, "app": {"slug": "github-actions"},
+    }
+    answers = [
+        httpx.Response(200, json={"check_runs": [run]}),
+        httpx.Response(200, json={"runner_name": "worker", "run_id": 80}),
+        httpx.Response(200, json={"event": "push"}),
+    ]
+    request = AsyncMock(side_effect=answers)
+    monkeypatch.setattr(host, "_call", request)
+    [outcome], [detail] = asyncio.run(host.check_snapshot(Repo(1, "demo", "main"), "abc"))
+    assert outcome["name"] == detail["name"] == "Build" and outcome["conclusion"] == detail["conclusion"]
+    assert detail["started_at"] == run["started_at"] and detail["completed_at"] == run["completed_at"]
+    assert detail["runner"] == "worker" and detail["commit"] == "abc" and detail["trigger"] == "push"
+    assert sum("check-runs" in call.args[1] for call in request.await_args_list) == 1
+
+
+def test_a_large_github_log_keeps_the_first_error_outside_the_rolling_tail(monkeypatch):
+    from factory import check_failures
+    from factory.modules.github import api as github
+
+    text = "RuntimeError: Event loop is closed\n" + "progress\n" * 100 + "749 passed\ncleanup"
+    monkeypatch.setattr(github, "LOG_KEPT", 250)
+    monkeypatch.setattr(github, "TRANSPORT", httpx.MockTransport(lambda req: httpx.Response(200, text=text)))
+    streamed = asyncio.run(github._log("https://logs.example.org/job/41"))
+    for log in (streamed, github._bounded_log(text)):
+        excerpt = check_failures.read(log)["output"]
+        assert excerpt.startswith("RuntimeError: Event loop is closed") and excerpt.endswith("749 passed\ncleanup")

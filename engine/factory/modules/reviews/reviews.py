@@ -29,9 +29,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from factory import after_merge, clock, modules, settings, work
+from factory.agents import prices
 from factory.auth import Refused
 from factory.connectors.local import MAIN
 from factory.delivery import NOT_MERGED
+from factory.modules.reviews import test_time
 from factory.procs import Place
 from factory.record import working_seconds
 from factory.sessions import NOTHING_REPORTED, last_words
@@ -226,6 +228,31 @@ def _moved(updates: int, conflicts: int, stops: int) -> str:
     )
 
 
+def _projects(conn: sqlite3.Connection) -> list[str]:
+    projects = []
+    for project in conn.execute("SELECT id, name, earlier_names FROM active_projects ORDER BY name"):
+        name = project["name"]
+        earlier = [p["name"] for p in json.loads(project["earlier_names"]) if p["name"] != name]
+        repos = []
+        for repo in conn.execute(
+            "SELECT host_ref, observed_ref, earlier_names FROM repos WHERE project_id = ? ORDER BY id", (project["id"],)
+        ):
+            ref = repo["observed_ref"] or repo["host_ref"]
+            history = []
+            for old in json.loads(repo["earlier_names"]):
+                if old["repo"] != ref:
+                    history.append(f"formerly {old['repo']}")
+                if old["project"] != name and old["project"] not in earlier:
+                    names = [p["name"] for p in old["names"]] + [old["project"]]
+                    history.append(f"previously in {', '.join(dict.fromkeys(names))}")
+            if ref != repo["host_ref"]:
+                history.append(f"use {repo['host_ref']} for --repo")
+            repos.append(ref + (f" [{', '.join(dict.fromkeys(history))}]" if history else ""))
+        listed = name + (f" ({', '.join(repos)})" if repos else "")
+        projects.append(listed + (f", formerly {', '.join(dict.fromkeys(earlier))}" if earlier else ""))
+    return projects
+
+
 def report(conn: sqlite3.Connection, review_id: int | None = None) -> str:
     """The last days' work as a file of facts, from the store alone: nothing here is a judgement."""
     since = _since()
@@ -238,11 +265,7 @@ def report(conn: sqlite3.Connection, review_id: int | None = None) -> str:
         "JOIN sessions s ON s.id = u.session_id WHERE s.ticket_id = t.id AND u.started_at >= ?)) ORDER BY t.id",
         (since, since),
     ).fetchall()
-    listed = conn.execute(
-        "SELECT a.name, (SELECT group_concat(r.host_ref, ', ') FROM repos r WHERE r.project_id = a.id) AS repos "
-        "FROM active_projects a ORDER BY a.name"
-    ).fetchall()
-    projects = [f"{row['name']} ({row['repos']})" if row["repos"] else row["name"] for row in listed]
+    projects = _projects(conn)
     held = conn.execute(
         "SELECT label, held_until, held_reason FROM accounts WHERE held_until > ? ORDER BY id", (now(),)
     ).fetchall()
@@ -251,7 +274,9 @@ def report(conn: sqlite3.Connection, review_id: int | None = None) -> str:
         "",
         f"Written {now()} (UTC) from the factory's own record. It covers every ticket that moved or was worked on "
         f"since {since}, {len(tickets)} in all. Phase times are over each ticket's whole life, and every time is UTC. "
-        "Every number is a fact as recorded; nothing here is a judgement. A 0 is a count that was kept and "
+        "Estimates use standard short-context API list prices and short cache writes, separate from reported cost. "
+        "Test time counts elapsed seconds of recognized local test commands, counting overlaps once. "
+        "A 0 is a count that was kept and "
         "came to nothing; what was not kept is said to be not recorded or not reported.",
         "",
         "## The factory",
@@ -435,8 +460,11 @@ def _check_runs(checks: list[sqlite3.Row]) -> list[str]:
             head += _failing(run)
         ran = json.loads(run["ran"] or "[]")
         if not ran:
-            lines.append(f"{head}. Each check's time, what it ran on, commit and trigger: not recorded")
-            continue
+            if run["head_commit"]:
+                why = run["reason"] or "No check details received from the host."
+                lines.append(f"{head}. Commit {run['head_commit'][:COMMIT_SHOWN]}. {why}")
+            else:
+                lines.append(f"{head}. Each check's time, what it ran on, commit and trigger: not recorded")
         each = []
         for check in ran:
             try:
@@ -454,7 +482,12 @@ def _check_runs(checks: list[sqlite3.Row]) -> list[str]:
                 f"{check['name']} ({check.get('conclusion') or 'no conclusion'}) {spent} on {on}, "
                 f"commit {commit}, started by {started}"
             )
-        lines.append(f"{head}. " + "; ".join(each))
+        if each:
+            lines.append(f"{head}. " + "; ".join(each))
+        for failure in json.loads(run["failed"] or "[]"):
+            if excerpt := failure.get("output"):
+                lines.append(f"    {failure['name']} log (no failing test named):")
+                lines.extend(f"      {line}" for line in excerpt.splitlines())
     return lines
 
 
@@ -480,6 +513,36 @@ def _tokens(turns: list[sqlite3.Row]) -> str:
         f"{sum(t['input_tokens'] for t in used)} in ({cached} of them from cache), "
         f"{sum(t['output_tokens'] or 0 for t in used)} out"
     )
+
+
+def _cache(turns: list[sqlite3.Row]) -> str:
+    parts = []
+    for column, label in (("cached_tokens", "reads"), ("cache_write_tokens", "writes")):
+        counts = [t[column] for t in turns if t[column] is not None]
+        value = str(sum(counts)) if counts else "not reported"
+        if 0 < len(counts) < len(turns):
+            value += f" ({len(counts)} of {len(turns)} turns)"
+        parts.append(f"cache {label}: {value}")
+    return ", ".join(parts)
+
+
+def _estimated(turns: list[sqlite3.Row], model: str | None) -> str:
+    missing = [t for t in turns if t["cost_usd"] is None]
+    if not missing:
+        return ""
+    amounts = []
+    for turn in missing:
+        value = turn["estimated_usd"]
+        if value is None:  # turns saved before estimates were kept
+            value = prices.estimate(turn, model if turn["agent"] is None else None)
+        if value is not None:
+            amounts.append(value)
+    if not amounts:
+        return "; estimate unavailable (model price or token counts missing)"
+    value = sum(amounts)
+    money = f"${value:.2f}" if value >= .01 else f"${value:.6f}"
+    coverage = "" if len(amounts) == len(turns) else f" for {len(amounts)} of {len(turns)} turns"
+    return f"; estimated cost{coverage}: {money} at API list price"
 
 
 def _cost(turns: list[sqlite3.Row]) -> str:
@@ -562,7 +625,14 @@ def _ticket(conn: sqlite3.Connection, ticket: sqlite3.Row, totals: dict) -> list
     lines.append("- Timeline, each move in order (UTC):" if phases else "- Timeline: none recorded")
     lines += _timeline(phases)
     lines.append(f"- Waited on the owner: {_span(owner)}")
-    lines += _owner_waits(phases, comments)
+    waits = _owner_waits(phases, comments)
+    lines += waits
+    for comment in comments:
+        body = comment["body"]
+        if comment["who"] == "factory" and body.startswith("Your change was closed on ") and not any(
+            body in wait for wait in waits
+        ):
+            lines.append(f"- {body}")
     merged = [change for change in changes if change["merged_at"]]
     if not merged:
         lines.append("- Size of the change: none merged")
@@ -637,11 +707,15 @@ def _ticket(conn: sqlite3.Connection, ticket: sqlite3.Row, totals: dict) -> list
     lines.append(f"- Turns: {len(turns)}, working for {_span(work_time)}")
     if used:
         lines.append(f"- Tokens: {_tokens(turns)}; {_ticket_cost(sessions, by_session)}")
+    timings = {s["id"]: test_time.measured(conn, s["id"]) for s in sessions}
+    lines.append(f"- Time running tests in sessions: {sum(t[0] for t in timings.values())}s")
     lines.append("- Sessions:" if sessions else "- Sessions: none")
     for session in sessions:
         own = by_session[session["id"]]
         pick = "/".join(part for part in (session["agent"], session["model"], session["level"]) if part)
         why = " ".join((session["end_reason"] or "").split())[:300].rstrip(".")
+        if why.startswith("Your change was closed on "):
+            why = "change closed without merging"
         ending = {"done": "finished", "failed": f"stopped: {why}"}
         span = f"{session['started_at']} to {session['ended_at'] or 'now, still going'}"
         lines.append(
@@ -650,6 +724,14 @@ def _ticket(conn: sqlite3.Connection, ticket: sqlite3.Row, totals: dict) -> list
             f"Turns: {len(own)}, working for {_span(sum(working_seconds(t) for t in own))}; "
             f"tokens {_tokens(own)}; {_cost(own) if own else 'no turns'}"
         )
+        if own:
+            lines[-1] += _estimated(own, session["model"])
+            lines.append(f"    Session {_cache(own)}")
+            for turn in own:
+                lines.append(f"    Turn {turn['n']} {_cache([turn])}")
+        elapsed, commands = timings[session["id"]]
+        detail = f" ({', '.join(commands)})" if commands else ""
+        lines.append(f"    Local tests: {elapsed}s{detail}")
         if own and not any(t["cost_usd"] is not None for t in own):
             totals["unpriced"] += 1
             totals["unpriced_input"] += sum(t["input_tokens"] or 0 for t in own)

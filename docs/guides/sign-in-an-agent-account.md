@@ -17,6 +17,10 @@ are used.
 If you change the agent or kind of account in the form, paste the credential again. The form clears
 it to avoid sending it to another provider.
 
+The [run review](../concepts/accounts-and-usage.md#the-run-review) can estimate usage at API
+list prices when the program reports tokens without a cost. This works with subscription
+accounts and requires no additional API key.
+
 ## Before you start
 
 - You are signed in to the Console as an owner.

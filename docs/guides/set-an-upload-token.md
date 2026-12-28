@@ -16,7 +16,8 @@ ticket in the Console. This is optional. [Evidence](../concepts/evidence.md) exp
 
 The token is needed because GitHub takes an upload from a person's token and refuses one from a
 GitHub App, which is what the factory signs in as. Importing issues, assigning work and posting comments
-use the App and work without an upload token.
+use the App and work without an upload token. The App also reads failed check logs and
+looks up who closed a pull request without merging it.
 
 This is a GitHub credential. A [Console API token](../concepts/integrations.md) cannot upload
 pictures to GitHub.

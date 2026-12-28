@@ -925,7 +925,7 @@ async def _read_issue(
         actor = await client.label_actor(number, "approval", removed=True)
         if not actor.owner:
             approval_kept = APPROVAL_KEPT.format(who=actor.name or "someone the issue's record does not name")
-    if ticket is not None and not is_open and ticket["state"] in ("checks", "approval"):
+    if ticket is not None and not is_open and ticket["state"] not in work.FINISHED:
         if not await delivery.before_issue_close(engine, ticket["id"]):
             return None
     closing = ticket is not None and not is_open and ticket["state"] not in work.FINISHED

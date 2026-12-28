@@ -22,6 +22,7 @@ from urllib.parse import parse_qs, quote
 import httpx
 import jwt
 
+from factory import check_failures
 from factory.auth import Refused
 from factory.connectors.base import (
     Change,
@@ -166,16 +167,33 @@ async def _send(method: str, url: str, token: str | None, body: dict | None = No
 
 async def _log(url: str) -> str:
     """A job's log, from the short-lived address GitHub gave for it. The address carries its own
-    signature, so no token is sent there. Only the end of a long log is kept: a test runner prints its
-    failures last."""
+    signature, so no token is sent there. Keep the first error even if it precedes the rolling tail."""
     kept = b""
+    first = pending = b""
     async with httpx.AsyncClient(timeout=60, transport=TRANSPORT) as client:
         async with client.stream("GET", url) as response:
             if response.status_code >= 400:
                 raise GitHubError(response.status_code, "the job's log could not be fetched")
             async for chunk in response.aiter_bytes():
                 kept = (kept + chunk)[-LOG_KEPT:]
+                if not first:
+                    *lines, pending = (pending + chunk).split(b"\n")
+                    pending = pending[:check_failures.MOST_OUTPUT]
+                    for line in lines:
+                        if check_failures.is_error(line.decode("utf-8", "replace")):
+                            first = line[:check_failures.MOST_OUTPUT]
+                            break
+    if first and first not in kept:
+        kept = first + b"\n" + kept.partition(b"\n")[2]
     return kept.decode("utf-8", "replace")
+
+
+def _bounded_log(text: str) -> str:
+    if len(text) <= LOG_KEPT:
+        return text
+    first = next((line for line in text.splitlines() if check_failures.is_error(line)), "")
+    tail = text[-LOG_KEPT:].partition("\n")[2]
+    return first[:check_failures.MOST_OUTPUT] + "\n" + tail if first and first not in tail else tail
 
 
 async def whose(token: str, api: str = API) -> str:
@@ -339,7 +357,11 @@ class GitHubCodeHost:
             entries = await self.app.repos(self.installation_id)
         except GitHubError as problem:
             raise Refused("github_error", str(problem), 502) from problem
-        return [Repository(r["full_name"], r.get("default_branch", "main"), bool(r.get("private"))) for r in entries]
+        return [
+            Repository(r["full_name"], r.get("default_branch", "main"), bool(r.get("private")),
+                       str(r["id"]) if r.get("id") else None)
+            for r in entries
+        ]
 
     async def git_access(self, repo: Repo) -> GitAccess:
         token = await self.app.token(self.installation_id)
@@ -414,10 +436,27 @@ class GitHubCodeHost:
 
     async def checks(self, repo: Repo, commit: str) -> list[dict]:
         runs = (await self._call("GET", f"/repos/{repo.host_ref}/commits/{commit}/check-runs?per_page=100")).json()
+        return self._outcomes(runs["check_runs"])
+
+    @staticmethod
+    def _outcomes(runs: list[dict]) -> list[dict]:
         return [
             {"name": r["name"], "status": r["status"], "conclusion": r.get("conclusion"), "url": r.get("html_url")}
-            for r in runs.get("check_runs", [])
+            for r in runs
         ]
+
+    async def check_snapshot(
+        self, repo: Repo, commit: str, previous: list[dict] | None = None
+    ) -> tuple[list[dict], list[dict]]:
+        """Use the very same check runs for the decision and the record, even during a rerun."""
+        runs = (await self._call("GET", f"/repos/{repo.host_ref}/commits/{commit}/check-runs?per_page=100")).json()
+        checks = runs["check_runs"]
+        outcomes = self._outcomes(checks)
+        # Capture the runner and trigger even if a push or closure interrupts the watch.
+        # An unchanged in-progress poll leaves the saved snapshot alone.
+        if outcomes == previous and any(r["status"] != "completed" for r in outcomes):
+            return outcomes, []
+        return outcomes, await self._details(repo, commit, checks)
 
     async def checks_ran(self, repo: Repo, commit: str) -> list[dict]:
         """When each check run started and ended, and what it ran on: for a GitHub Actions job (whose
@@ -431,9 +470,12 @@ class GitHubCodeHost:
         is what GitHub said about it, such as "The job was not started because ... your spending limit
         needs to be increased", for `factory.check_starts`."""
         runs = (await self._call("GET", f"/repos/{repo.host_ref}/commits/{commit}/check-runs?per_page=100")).json()
+        return await self._details(repo, commit, runs["check_runs"])
+
+    async def _details(self, repo: Repo, commit: str, checks: list[dict]) -> list[dict]:
         out = []
         pipelines: dict[int, dict] = {}  # a workflow run is asked once, for all its jobs
-        for r in runs.get("check_runs", []):
+        for r in checks:
             app = r.get("app") or {}
             ran_on = app.get("name") or ""
             trigger, pipeline, attempt, runner, said = "", "", 0, None, ""
@@ -505,9 +547,9 @@ class GitHubCodeHost:
             answer = await self._call("GET", f"/repos/{repo.host_ref}/actions/jobs/{int(run['id'])}/logs")
             if answer.is_redirect and answer.headers.get("location"):
                 return await _log(answer.headers["location"])
-            return answer.text[-LOG_KEPT:]
+            return _bounded_log(answer.text)
         said = run.get("output") or {}
-        return "\n\n".join(str(said[k]) for k in ("title", "summary", "text") if said.get(k))[-LOG_KEPT:]
+        return _bounded_log("\n\n".join(str(said[k]) for k in ("title", "summary", "text") if said.get(k)))
 
     async def change_status(self, repo: Repo, change: Change) -> ChangeStatus:
         pull = (await self._call("GET", f"/repos/{repo.host_ref}/pulls/{change.number}")).json()
@@ -526,9 +568,10 @@ class GitHubCodeHost:
             # Only the issue endpoint names the person who closed a pull request without merging it.
             try:
                 issue = (await self._call("GET", f"/repos/{repo.host_ref}/issues/{change.number}")).json()
-            except (GitHubError, httpx.HTTPError):
+            except (GitHubError, httpx.HTTPError, ValueError):
                 issue = {}  # the closure itself is already confirmed
-            return ChangeStatus("closed", head, base, (issue.get("closed_by") or {}).get("login") or "")
+            actor = issue.get("closed_by") or pull.get("closed_by") or {}
+            return ChangeStatus("closed", head, base, actor.get("login") or actor.get("slug") or "")
         if pull["state"] != "open":
             raise ValueError("GitHub did not return a known pull request state.")
         return ChangeStatus("open", head, base)

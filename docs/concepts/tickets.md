@@ -247,6 +247,8 @@ More of what you do on the issue is followed:
   because the linked change merged, Foreman records the merge and marks the ticket done.
   The ticket's record keeps who closed the issue and how (completed, not planned or a
   duplicate), where GitHub says, and the run report gives it.
+  If someone also closed the pull request without merging, a separate comment names
+  who closed the change. The branch is kept. Reopen the pull request before resuming work.
 - Edit the title or the text while the ticket is a draft or up next, and the new words are read.
   Once an agent has started, comment instead.
 - Comment, and your words reach the agent. A comment from you is an answer. It needs no label.

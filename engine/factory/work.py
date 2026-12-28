@@ -240,6 +240,8 @@ def add_repos(
         if previous is None:
             project_id = add_project(conn, name)
             repo_id = add_repo(conn, project_id, connection_id, repo["name"], repo["main_branch"], take)
+            if repo.get("host_id"):
+                conn.execute("UPDATE repos SET host_id = ? WHERE id = ?", (repo["host_id"], repo_id))
             if not repo.get("private") and has_issues(conn, connection_id):
                 conn.execute("UPDATE repos SET owner_issues = 1 WHERE id = ?", (repo_id,))
         else:
