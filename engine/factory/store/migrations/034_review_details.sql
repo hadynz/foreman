@@ -24,9 +24,11 @@ CREATE TRIGGER repo_name_history AFTER UPDATE OF host_ref, project_id, observed_
 WHEN OLD.host_ref != NEW.host_ref OR OLD.project_id != NEW.project_id
   OR coalesce(OLD.observed_ref, OLD.host_ref) != coalesce(NEW.observed_ref, NEW.host_ref)
 BEGIN
-  UPDATE repos SET earlier_names = json_insert(OLD.earlier_names, '$[#]',
-    (SELECT json_object('repo', coalesce(OLD.observed_ref, OLD.host_ref), 'project', name, 'names', json(earlier_names),
-                        'at', strftime('%Y-%m-%dT%H:%M:%SZ','now'))
-     FROM projects WHERE id = OLD.project_id))
+  -- Pass the object directly to json_insert. A subquery can turn it into quoted text.
+  UPDATE repos SET earlier_names = (
+    SELECT json_insert(OLD.earlier_names, '$[#]',
+      json_object('repo', coalesce(OLD.observed_ref, OLD.host_ref), 'project', name, 'names', json(earlier_names),
+                  'at', strftime('%Y-%m-%dT%H:%M:%SZ','now')))
+    FROM projects WHERE id = OLD.project_id)
   WHERE id = NEW.id;
 END;

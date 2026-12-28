@@ -810,6 +810,10 @@ def test_the_report_keeps_earlier_project_names_and_follows_repository_moves(des
     host.repositories.return_value = [Repository("group/orchard", "main", host_id="42")]
     asyncio.run(connections.repos(desk.engine, connection))
     with desk.store.read() as conn:
+        history = conn.execute("SELECT earlier_names FROM repos WHERE id = ?", (repo["id"],)).fetchone()[0]
+        moved, renamed = json.loads(history)
+        assert moved["project"] == "Second" and moved["names"][-1]["name"] == "First"
+        assert renamed["project"] == "Farm" and renamed["repo"] == repo["host_ref"]
         report = reviews.report(conn)
     assert "Farm (" in report and "Garden" in report
     assert "First, Second" in report and f"group/orchard [formerly {repo['host_ref']}" in report
