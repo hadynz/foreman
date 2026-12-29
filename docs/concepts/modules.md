@@ -52,6 +52,10 @@ Choose **Try prototype** to review the current revision
 and send settings with your answer. **Open idea** shows the full history.
 An idea's page shows its status and a three-dots sheet of actions at the top right, as a ticket's page does.
 
+On **Ideas**, [filter by status and project](tickets.md#filtering-and-selecting-work) and choose
+**Select** to shelve or resume several ideas together. Shelving pauses exploration and
+reminders. Resuming can start agents again. Open one idea to add instructions as you resume it.
+
 Open a prototype from its idea round or ticket question. Both pages also open revisions
 from a comment or **All prototypes**. These views and **Open in a new tab** use the same
 protocol, host and port as the Console in your browser. If you run Foreman behind a
