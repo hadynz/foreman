@@ -310,6 +310,9 @@ The archive `factory-data.tgz` is written to the folder you ran the commands in.
 store, the credentials you gave the factory, its SSH key, and the working copies.
 It also keeps the evidence files and their capture details. Updates preserve the original IDs
 and links. Files attached before capture details were introduced stay unclassified.
+The store keeps [agreed designs](../concepts/ideas-and-prototypes.md#choose-the-agreed-design),
+their adjustments and the links to implementation pictures. An update leaves older
+prototype selections as preferences. Only an explicit confirmation records an agreement.
 
 **The archive holds credentials.** Keep it as carefully as you would keep them.
 
