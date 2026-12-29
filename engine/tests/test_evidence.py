@@ -12,7 +12,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from factory import auth, cli, connections, evidence, outbox, sessions, work
+from factory import auth, cli, connections, evidence, outbox, sessions, stream, work
 from factory.api import REQUEST_HEADER, create_app
 from factory.auth import Refused
 from factory.engine import Engine
@@ -617,6 +617,125 @@ def test_capture_records_are_optional_and_only_send_matching_facts(monkeypatch, 
     assert flow["captured_at"] and desk["captured_at"]
     assert all("sha256" not in body for body in sent)
     assert set(plain) == {"name", "caption", "data"}
+
+
+def test_freshness_tracks_the_round_and_keeps_reuse_private(factory, monkeypatch, capsys):
+    client = turn(factory)
+    path = f"/api/tickets/{factory.ticket_id}"
+
+    def view():
+        return factory.web.get(path).json()["ticket"]
+
+    def request(method, path, body=None):
+        return client.request(method, path, json=body).raise_for_status().json()
+
+    monkeypatch.setattr(cli, "_call", request)
+    with factory.store.write() as conn:
+        work.set_state(conn, factory.ticket_id, "working")
+        for module in ("ideas", "browser", "machines"):
+            conn.execute("INSERT OR REPLACE INTO module_switches VALUES (?, 0)", (module,))
+    old = attach(client, caption="After on B")
+    design = attach(client, role="prototype")
+    before = attach(client, role="before", state="clean", commit_id=MAIN)
+    movie = attach(client, role="after", name="refresh.webm", state="clean", commit_id=A)
+    dirty = attach(client, role="after", state="changed", base_commit=B)
+    unknown = attach(client, role="verification", name="order.txt")
+    items = view()["evidence"]
+    assert all("freshness" not in i for i in items[:3])
+    assert [i["id"] for i in items[:3]] == [old, design, before]
+    assert [i["freshness"]["status"] for i in items[3:]] == ["no_target"] * 3
+    assert items[3]["freshness"]["source"] == A and items[4]["review"]["base_commit"] == B
+    reason = "Only the test setup changed. Refresh still uses the same book order."
+    reuse = dict(evidence_id=movie, target_commit=B, reason=reason)
+    route = ROUTE + "/reuse"
+    assert client.post(route, json=reuse).status_code == 409
+    factory.open()
+    with factory.store.write() as conn:
+        conn.execute("UPDATE changes SET head_commit = ?", (B,))
+    output = attach(client, role="verification", name="order.txt", state="clean", commit_id=B)
+    assert [i["freshness"]["status"] for i in view()["evidence"][3:]] == [
+        "different", "changed", "unknown", "match",
+    ]
+    assert factory.web.post(route, json=reuse).status_code == 401
+    for invalid in (old, design, before, dirty, unknown, output, 999, 2**63):
+        assert client.post(route, json=dict(reuse, evidence_id=invalid)).status_code == 400
+    for invalid in (dict(reason=" "), dict(evidence_id=True), dict(agent="owner"), dict(ticket_round=2)):
+        assert client.post(route, json=reuse | invalid).status_code == 400
+    assert turn(factory, branch="other").post(route, json=reuse).status_code == 409
+    factory.send()
+    requests = list(factory.app.calls)
+    uploads = len(factory.uploads)
+    assert "factory evidence reuse" in client.get("/session-api/help").json()["text"]
+    hints = []
+    monkeypatch.setattr(factory.store, "on_write", lambda tables, ids: hints.extend(stream.hints_of(tables, ids)))
+    cli.main(["evidence", "reuse", str(movie), "--target", B, "--reason", reason])
+    assert hints == [("ticket", factory.ticket_id)]
+    cli.main(["evidence", "list", "--review"])
+    shown = capsys.readouterr().out
+    assert reason in shown and A in shown and B in shown and '"status": "reused"' in shown
+    assert client.post(route, json=reuse).status_code == 200
+    assert client.post(route, json=dict(reuse, reason="Changed")).status_code == 409
+    factory.send()
+    assert factory.app.calls == requests and len(factory.uploads) == uploads
+    confirmed = view()["evidence"][3]
+    assert confirmed["freshness"] == dict(status="reused", reason=reason, source=A, target=B)
+    [record] = confirmed["reuse"]
+    assert record["created_at"] and record["target_commit"] == B and record["agent"] == "fake"
+    assert record["evidence_id"] == movie and record["reason"] == reason
+    assert client.get(ROUTE + "?review=true").json()["evidence"][3]["reuse"] == [record]
+    token = factory.web.post("/api/tokens", json={"name": "reader", "scope": "read"}).json()["token"]
+    script = TestClient(factory.web.app, headers={"Authorization": f"Bearer {token}"})
+    assert not any("freshness" in i or "reuse" in i for i in script.get(path).json()["ticket"]["evidence"])
+    assert script.post(route, json=reuse).status_code == 401
+    factory.attach("notes.txt", "An unrelated caption")
+    factory.send()
+    assert all(reason not in text for text in factory.app.texts())
+    assert view()["evidence"][3] == confirmed
+    with factory.store.write() as conn:
+        conn.execute("UPDATE changes SET merged_at = ?", (now(),))
+        conn.execute("UPDATE sessions SET state = 'done', key_hash = NULL")
+        work.set_state(conn, factory.ticket_id, "done")
+    assert view()["evidence"][3] == confirmed
+    with factory.store.write() as conn:
+        project = conn.execute("SELECT project_id FROM tickets WHERE id = ?", (factory.ticket_id,)).fetchone()[0]
+        linked = work.add_ticket(conn, project, "New list", "Keep the order", "", "Tester", True,
+                                 follow_up_from=factory.ticket_id)
+        work.follow_up(conn, factory.ticket_id, "Tester", "Make it larger")
+    assert factory.web.get(f"/api/tickets/{linked}").json()["ticket"]["evidence"] == []
+    assert view()["change"]["head_commit"] == B
+    earlier = view()["evidence"][3]
+    assert earlier["freshness"]["status"] == "earlier_round" and earlier["freshness"]["target"] is None
+    assert earlier["reuse"] == [record]
+    for ticket_id, branch in ((factory.ticket_id, "second"), (linked, "linked")):
+        new = turn(factory, ticket_id, branch)
+        attach(new, role="after", state="clean", commit_id=B)
+        assert new.get(ROUTE + "?review=true").json()["evidence"][-1]["freshness"]["status"] == "no_target"
+        with factory.store.write() as conn:
+            work.set_state(conn, ticket_id, "working")
+        asyncio.run(factory.engine._open_change(dict(ticket_id=ticket_id, repo_id=factory.repo_id, branch=branch,
+                                                     title="Larger", body=BODY, commit=B)))
+        assert new.post(route, json=reuse).status_code == 400
+        assert new.get(ROUTE + "?review=true").json()["evidence"][-1]["freshness"]["status"] == "match"
+    assert view()["evidence"][3]["freshness"]["status"] == "earlier_round"
+
+
+def test_reuse_refuses_a_delayed_request_after_a_push_or_turn_end(factory):
+    client = turn(factory)
+    movie = attach(client, role="verification", state="clean", commit_id=A)
+    factory.open()
+    with factory.store.write() as conn:
+        work.set_state(conn, factory.ticket_id, "working")
+        conn.execute("UPDATE changes SET head_commit = ?", (B,))
+    session = sessions.for_key(factory.store, client.headers["authorization"].split()[1])
+    for update, params in (("UPDATE changes SET head_commit = ?", ("c" * 40,)),
+                           ("UPDATE sessions SET key_hash = NULL", ())):
+        with factory.store.write() as conn:
+            conn.execute("UPDATE changes SET head_commit = ?", (B,))
+            conn.execute(update, params)
+        with pytest.raises(Refused, match="current change"), factory.store.write() as conn:
+            evidence.reuse(conn, session, movie, B, "Same order")
+    with factory.store.read() as conn:
+        assert not conn.execute("SELECT * FROM evidence_reuse").fetchall()
 
 
 CRITERIA = "/session-api/criteria"

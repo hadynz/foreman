@@ -722,13 +722,16 @@ def submit_criterion(store: Store, session: sqlite3.Row, body: criteria.Proposal
         return criteria.submit(conn, session, body)
 
 
-def list_evidence(store: Store, session: sqlite3.Row) -> dict:
+def list_evidence(store: Store, session: sqlite3.Row, *, review: bool = False) -> dict:
+    fields = ("id", "name", "caption", "media_type", "review")
+    if review:
+        fields += ("freshness", "reuse")
     with store.read() as conn:
         items = evidence.listing(conn, session["ticket_id"])
     return {
         "ticket_round": session["ticket_round"],
         "evidence": [
-            {key: item[key] for key in ("id", "name", "caption", "media_type", "review") if key in item}
+            {key: item[key] for key in fields if key in item}
             for item in items
         ],
     }

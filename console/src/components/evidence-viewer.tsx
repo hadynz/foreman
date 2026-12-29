@@ -3,6 +3,7 @@
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
+import { EvidenceVersion } from "./evidence-version";
 import type { Evidence } from "../lib/api";
 
 /** What the viewer can show: pictures and recordings. Other files stay links. */
@@ -11,7 +12,7 @@ export const isViewable = (item: Evidence) => item.media_type.startsWith("image/
 const round = "flex size-11 items-center justify-center rounded-full bg-[rgb(255_255_255/0.15)] text-[#fff] outline-none hover:bg-[rgb(255_255_255/0.25)] focus-visible:ring-[3px] focus-visible:ring-[rgb(255_255_255/0.6)]";
 
 /** `items`: what can be viewed, in the order shown. `start`: the index it opens on. `onClose`: it is shown while this is called for. */
-export function EvidenceViewer({ items, start, onClose }: { items: Evidence[]; start: number; onClose: () => void }) {
+export function EvidenceViewer({ items, start, revision, onClose }: { items: Evidence[]; start: number; revision?: string; onClose: () => void }) {
   const track = React.useRef<HTMLDivElement>(null);
   const [at, setAt] = React.useState(start);
   const [labels, setLabels] = React.useState(false); // the caption starts out of the way: a tap on the picture brings it
@@ -40,6 +41,9 @@ export function EvidenceViewer({ items, start, onClose }: { items: Evidence[]; s
           <DialogPrimitive.Title className="sr-only">Evidence viewer</DialogPrimitive.Title>
           <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 bg-gradient-to-b from-[rgb(0_0_0/0.8)] to-transparent p-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
             <span className="pl-2 text-sm" aria-live="polite">{at + 1} of {items.length}</span>
+            {revision && <span role="status" className="rounded-md bg-[rgb(0_0_0/0.75)] px-2 py-1 text-sm">
+              New revision <code>{revision.slice(0, 8)}</code>
+            </span>}
             <DialogPrimitive.Close className={round} aria-label="Close the viewer"><XIcon /></DialogPrimitive.Close>
           </div>
           {items.length > 1 && (
@@ -65,15 +69,18 @@ export function EvidenceViewer({ items, start, onClose }: { items: Evidence[]; s
               </div>
             ))}
           </div>
-          {items.length > 1 && (
-            <div className={"pointer-events-none absolute inset-x-0 z-10 flex justify-center gap-1.5 " + (labels ? "bottom-24" : "bottom-3")} aria-hidden>
-              {items.map((one, i) => <i key={one.id} className={"size-1.5 rounded-full " + (i === at ? "bg-[#fff]" : "bg-[rgb(255_255_255/0.35)]")} />)}
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex max-h-1/2 flex-col gap-3 pb-3">
+            {items.length > 1 && (
+              <div className="flex justify-center gap-1.5" aria-hidden>
+                {items.map((one, i) => <i key={one.id} className={"size-1.5 rounded-full " + (i === at ? "bg-[#fff]" : "bg-[rgb(255_255_255/0.35)]")} />)}
+              </div>
+            )}
+            <div data-testid="evidence-label" hidden={!labels}
+                 className="pointer-events-auto min-h-0 overflow-auto bg-[rgb(0_0_0/0.85)] px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-[15px] break-words">
+              {item.caption || item.name}
+              <EvidenceVersion item={item} className="mt-1 block text-[#fff] [&_strong]:text-[#fff]" />
+              <span className="mt-0.5 block text-sm text-[rgb(255_255_255/0.70)]">{item.name}</span>
             </div>
-          )}
-          <div data-testid="evidence-label" hidden={!labels}
-               className="absolute inset-x-0 bottom-0 z-10 bg-gradient-to-t from-[rgb(0_0_0/0.85)] to-transparent px-4 pt-8 pb-[max(1rem,env(safe-area-inset-bottom))] text-[15px] break-words">
-            {item.caption || item.name}
-            <span className="mt-0.5 block text-sm text-[rgb(255_255_255/0.70)]">{item.name}</span>
           </div>
           {!labels && <p className="pointer-events-none absolute inset-x-0 bottom-8 text-center text-xs text-[rgb(255_255_255/0.60)]">Tap the picture for its caption</p>}
         </DialogPrimitive.Content>
