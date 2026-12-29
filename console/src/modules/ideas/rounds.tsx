@@ -171,6 +171,15 @@ export function RoundRow({ active, latest, comments, toggle, show, reply, discus
   const pending = decision && latest && !answer && !!reply;
   const title = decision && (active || pending) ? round.question : round.summary;
   const count = comments.length;
+  const replyBox = React.useRef<HTMLDivElement>(null);
+  // "Reply" opens the box for the owner's words, so the box takes the focus. "N comments" opens the thread to read, and
+  // leaves the focus where the press put it.
+  const openReply = () => {
+    onDiscuss();
+    if (!discussing && count === 0) {
+      requestAnimationFrame(() => replyBox.current?.querySelector("textarea")?.focus({ preventScroll: true }));
+    }
+  };
   return (
     <section id={`idea-round-${round.id}`} className="scroll-mt-14">
       <h2>
@@ -223,7 +232,7 @@ export function RoundRow({ active, latest, comments, toggle, show, reply, discus
           <div className="flex flex-wrap items-center gap-2">
             {pending && <Decision {...props} />}
             {(count > 0 || reply) && (
-              <Button variant="ghost" aria-expanded={discussing} onClick={onDiscuss}
+              <Button variant="ghost" aria-expanded={discussing} onClick={openReply}
                       className={cn("min-w-0 px-2", pending && "flex-1 sm:flex-none")}>
                 <MessageSquareIcon />{count ? `${count} comment${count === 1 ? "" : "s"}` : "Reply"}
                 {!pending && <ChevronDownIcon className={cn(discussing && "rotate-180")} />}
@@ -231,7 +240,7 @@ export function RoundRow({ active, latest, comments, toggle, show, reply, discus
             )}
           </div>
         )}
-        <div hidden={!discussing} id={latest ? "idea-comments" : undefined} className="scroll-mt-14">
+        <div ref={replyBox} hidden={!discussing} id={latest ? "idea-comments" : undefined} className="scroll-mt-14">
           {active && discussing && <Discussion comments={comments} owner={signed.owner.name} previews={previews} show={show} />}
           {reply}
         </div>
