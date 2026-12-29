@@ -37,7 +37,7 @@ from factory.auth import Owner, Refused
 from factory.engine import Engine
 
 NO_CODE_HOST = (
-    "Connect a code host first, under Setup → Modules, then pick one of its repositories. "
+    "Connect a code host first, under Settings → Modules, then pick one of its repositories. "
     "To try the factory with no code host, start it in development mode (FACTORY_DEV=1), which keeps "
     "repositories on this server."
 )

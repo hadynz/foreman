@@ -777,7 +777,7 @@ test("an accepted draft with a lost response is recovered without resubmitting",
   assert.equal(writes, 1);
 });
 
-test("Setup suspends inspection, and keyboard focus holds it on return", async (t) => {
+test("Settings suspends inspection, and keyboard focus holds it on return", async (t) => {
   const { open, page, post, button, scene } = await owner(t);
   const {
     projects: [p],
@@ -788,8 +788,8 @@ test("Setup suspends inspection, and keyboard focus holds it on return", async (
   await open();
   await button("Open kitchen").click();
   await button("Inspect Hold").click();
-  await page.getByRole("link", { name: "Setup", exact: true }).click();
-  await page.getByRole("navigation", { name: "Setup" }).waitFor();
+  await page.getByRole("link", { name: "Settings", exact: true }).click();
+  await page.getByRole("navigation", { name: "Settings" }).waitFor();
   await page.clock.fastForward(35000);
   await page.goBack();
   const link = scene.getByRole("link", { name: "Open ticket", exact: true });

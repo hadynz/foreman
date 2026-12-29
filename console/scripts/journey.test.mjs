@@ -95,12 +95,13 @@ test("a fresh install: claim it, see Home, sign out, sign in", async () => {
   await page.reload();
   await seeHome();
 
-  // On a phone, the menu holds the owner and Setup. With no code host, the add form explains how to connect one.
+  // On a phone, Settings holds the owner and Projects. With no code host, the add form explains how to connect one.
   await openMenu();
-  await menu.getByText(NAME, { exact: true }).waitFor();
-  await menu.getByRole("link", { name: "Setup" }).click();
+  await menu.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("navigation", { name: "Settings" }).getByText(NAME, { exact: true }).waitFor();
+  await page.getByRole("link", { name: /^Projects/ }).click();
   await page.waitForURL(`${base}/setup/projects`);
-  const setup = page.getByRole("dialog", { name: "Setup", exact: true });
+  const setup = page.getByRole("dialog", { name: "Settings", exact: true });
   await setup.getByText("No projects yet.").waitFor();
   await setup.getByRole("link", { name: "Connect GitHub" }).waitFor();
   await shot(page, "projects-no-code-host-390");
@@ -109,14 +110,15 @@ test("a fresh install: claim it, see Home, sign out, sign in", async () => {
   await form.getByRole("link", { name: "Connect GitHub" }).waitFor();
   assert.equal(await form.getByLabel("New repositories").count(), 0);
   await form.getByRole("button", { name: "Close", exact: true }).click();
-  await setup.getByRole("button", { name: "Close Setup" }).click();
+  await setup.getByRole("button", { name: "Close Settings" }).click();
   await seeHome();
 
   // A ticket is work in a project, so without one New ticket points to Projects.
   await go("Tickets");
   await page.getByText("No tickets yet.").waitFor();
   await openMenu();
-  await menu.getByRole("link", { name: "New ticket" }).click();
+  await menu.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByRole("menuitem", { name: "New ticket" }).click();
   await page.waitForURL(`${base}/tickets/new`);
   await page.getByText("There are no projects yet").waitFor();
   assert.equal(await page.getByLabel("Title").count(), 0);
@@ -125,7 +127,8 @@ test("a fresh install: claim it, see Home, sign out, sign in", async () => {
 
   // Sign out opens Sign in.
   await openMenu();
-  await menu.getByRole("button", { name: "Sign out" }).click();
+  await menu.getByRole("link", { name: "Settings" }).click();
+  await setup.getByRole("button", { name: "Sign out" }).click();
   await page.waitForURL(`${base}/sign-in`);
   await page.getByRole("heading", { name: "Sign in" }).waitFor();
   await shot(page, "sign-in-390");

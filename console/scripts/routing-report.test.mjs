@@ -31,9 +31,9 @@ test("Routing follows the first choice through filters, matching tickets and bac
   const period = main.getByRole("combobox", { name: "Period" });
   const noOverflow = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await page.goto(engine.base + "/activity");
-  const record = page.getByRole("group", { name: "Record" });
+  const record = page.getByRole("group", { name: "Activity & reports" });
   await record.getByRole("link", { name: "Activity" }).waitFor();
-  const routing = record.getByRole("link", { name: "Routing", exact: true });
+  const routing = record.getByRole("link", { name: "Routing report", exact: true });
   assert.equal(await routing.count(), 1);
   await engine.until("a recorded start", async () => {
     const response = await page.request.get(engine.base + "/api/routing-report");
@@ -154,7 +154,7 @@ test("Routing follows the first choice through filters, matching tickets and bac
 
   await page.setViewportSize({ width: 375, height: 812 });
   await page.getByRole("button", { name: /^Menu(,|$)/ }).click();
-  await page.getByRole("dialog").getByRole("link", { name: "Routing", exact: true }).click();
+  await page.getByRole("dialog").getByRole("link", { name: "Routing report", exact: true }).click();
   await link(/Simple.*50%/).waitFor();
   assert.equal(await main.getByText("Median work", { exact: true }).isVisible(), false);
   await noOverflow();

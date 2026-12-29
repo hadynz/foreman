@@ -115,7 +115,7 @@ listed and not uploaded either: GitHub takes no larger image.
 
 ## What you set up
 
-[Setup → Modules](modules.md) controls the **Evidence browser**. Even with it off, agents
+[Settings → Modules](modules.md) controls the **Evidence browser**. Even with it off, agents
 can attach files and you can still view evidence already on a ticket.
 
 - **Nothing, for pictures on the ticket.** `deploy/install.sh` builds the browser image with the
@@ -151,7 +151,7 @@ can attach files and you can still view evidence already on a ticket.
   the container may not make the namespaces it needs. What holds a page in is the container
   itself, which holds nothing of yours.
 - **The browser can reach whatever the session can reach.** That includes the internet.
-- **The browser image is missing.** Setup says so, with the command that builds it. An agent
+- **The browser image is missing.** Settings explains so, with the command that builds it. An agent
   that asks for a picture is told only that the owner must put it right. Nothing needs restarting
   once the image is built.
 - **Without Docker, there is no browser.** Development mode's fake agent then gets a plain grey

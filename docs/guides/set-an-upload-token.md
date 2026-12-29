@@ -45,7 +45,7 @@ pictures to GitHub.
      account may do in your repositories. GitHub's own command-line program takes both kinds of
      token for this upload.
 
-3. **Give the token to the GitHub connection.** In the Console, open Setup → Modules → GitHub. Under
+3. **Give the token to the GitHub connection.** In the Console, open Settings → Modules → GitHub. Under
    the GitHub connection, expand **Advanced** and find **Upload token**. Paste the token and press
    Enter or "Set". The field is there only while no token is set, and the token is never shown
    back.
@@ -69,7 +69,7 @@ the token being set.
 
 ## To remove it
 
-Under **Setup → Modules → GitHub**, expand **Advanced**, select the trash icon beside **Upload token** and confirm.
+Under **Settings → Modules → GitHub**, expand **Advanced**, select the trash icon beside **Upload token** and confirm.
 Pictures already uploaded stay on GitHub. Then delete the token on GitHub as well.
 
 ## What can go wrong

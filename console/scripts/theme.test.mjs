@@ -21,15 +21,17 @@ test("the owner chooses Light, Dark or Auto, it holds across visits, and Auto fo
   const paint = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   const DARK = "rgb(23, 23, 23)", LIGHT = "rgb(255, 255, 255)";
   const choose = async (name) => {
-    await page.getByRole("button", { name: "Menu for Sam" }).click();
-    await page.getByRole("menuitemradio", { name }).click();
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await page.getByRole("combobox", { name: "Appearance" }).selectOption({ label: name });
+    await page.getByRole("button", { name: "Close Settings" }).click();
+    await page.waitForURL("**/tickets");
   };
   const paints = async (colour, why) => {
     await engine.until(why, async () => (await paint()) === colour);
   };
 
   await page.goto(engine.base + "/tickets");
-  await page.getByRole("button", { name: "Menu for Sam" }).waitFor();
+  await page.getByRole("link", { name: "Settings", exact: true }).waitFor();
   assert.equal(await paint(), DARK, "Auto follows a dark device");
   await shot(page, "theme-0-auto-on-dark-device");
 
@@ -37,7 +39,7 @@ test("the owner chooses Light, Dark or Auto, it holds across visits, and Auto fo
   await paints(LIGHT, "the page to turn light");
   await shot(page, "theme-1-light-on-dark-device");
   await page.reload();
-  await page.getByRole("button", { name: "Menu for Sam" }).waitFor();
+  await page.getByRole("link", { name: "Settings", exact: true }).waitFor();
   assert.equal(await paint(), LIGHT, "the choice is kept for the next visit");
 
   await page.emulateMedia({ colorScheme: "light" });

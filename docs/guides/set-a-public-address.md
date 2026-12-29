@@ -27,7 +27,7 @@ Only one path of the factory becomes public: `/hooks/`. The Console stays privat
    unless you changed it. Pass on nothing else. Put no login page in front of that path: it needs
    no sign-in, because every notification's signature is checked.
 
-2. **Tell the factory the address.** In the Console, open Setup, Public address. Enter the base
+2. **Tell the factory the address.** In the Console, open Settings, Public address. Enter the base
    address, such as `https://factory.example.com`, and press Enter or leave the field: that saves
    it. It must start with `https://`, and hold no user name, password, query or fragment.
 
@@ -48,7 +48,7 @@ Only one path of the factory becomes public: `/hooks/`. The Console stays privat
 
 ## Check that it worked
 
-In **Setup → Public address**, select the pulse icon beside **Checks** to run the checks
+In **Settings → Public address**, select the pulse icon beside **Checks** to run the checks
 again. Look for all three results below.
 
 1. The address leads to this factory.

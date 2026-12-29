@@ -34,8 +34,8 @@ Decide two things first:
 
 ### 1. Give the machine the factory's key
 
-In **Setup → Machines**, select **Add a machine**. To grant a project access at the same time,
-open that project under **Setup → Projects** and select **Add a machine** there instead.
+In **Settings → Machines**, select **Add a machine**. To grant a project access at the same time,
+open that project under **Settings → Projects** and select **Add a machine** there instead.
 
 #### Windows quick setup
 
@@ -96,7 +96,7 @@ Disable request body logging and disk buffering for password requests.
 3. Select **The fingerprints match** and **Continue**. Only now can you enter the machine
    user’s password. Select **Add key and check**. Foreman installs its restricted public key
    and runs the normal check using that key alone. It does not save the password.
-4. For an existing machine that has not answered, open **Setup → Machines → Diagnostics**
+4. For an existing machine that has not answered, open **Settings → Machines → Diagnostics**
    and select **Use a password once**. You can also resume here after cancelling.
 
 On Windows, use a dedicated standard local account with a password. A Microsoft-linked
@@ -176,9 +176,9 @@ carries on, and the machine's row in the list shows the result.
 
 ### 4. Open it to a project
 
-Open **Setup → Projects**, select the project and turn on the machine under **Machines**.
+Open **Settings → Projects**, select the project and turn on the machine under **Machines**.
 A machine registered here is already linked to this project. A machine registered under
-**Setup → Machines** has no project access until you grant it. Turn the switch off to revoke
+**Settings → Machines** has no project access until you grant it. Turn the switch off to revoke
 access for this project. Other projects keep their own settings.
 
 Every repository in a project shares that project’s machines. An idea explored in one of
@@ -203,7 +203,7 @@ that repository's own instructions for agents.
 
 ### 6. Check the machine and read the five lines
 
-In **Setup → Machines**, select the pulse icon beside the machine. It usually takes under a minute.
+In **Settings → Machines**, select the pulse icon beside the machine. It usually takes under a minute.
 **Diagnostics** opens to show the results. When you return to this page, successful checks
 start folded. Failed or incomplete checks stay in view. Read the lines from the top. If a step
 fails, the factory skips any that depend on it.

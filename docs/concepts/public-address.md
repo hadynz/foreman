@@ -37,7 +37,7 @@ path is public, and it can do one thing: make the factory look. The Console stay
 1. **You bring the address.** You set up a tunnel or a reverse proxy yourself, and point it at
    the `/hooks/` path of the factory's port. The factory makes no tunnel.
 2. **You tell the factory the base address**, such as `https://factory.example.com`, in the
-   Console under Setup, Public address. It must be https.
+   Console under Settings, Public address. It must be https.
 3. **The factory sets the address on its GitHub App**, with a secret.
 4. **GitHub sends a notification** when an issue, a pull request, a check or a push changes.
 5. **The factory checks the notification's signature** against the secret, keeps when it arrived,

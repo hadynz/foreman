@@ -44,8 +44,8 @@ Only a hash of the API token is stored. The Engine must keep the signing key to 
 
 ## What you set up
 
-Use **Setup → Advanced → Integrations → Outgoing webhooks** to choose an address and preview the events.
-Use **Setup → Advanced → Integrations → API tokens** to give a script access. [Try a receiver and a script](../guides/receive-events.md).
+Use **Settings → Integrations → Outgoing webhooks** to choose an address and preview the events.
+Use **Settings → Integrations → API tokens** to give a script access. [Try a receiver and a script](../guides/receive-events.md).
 
 ## What can go wrong
 

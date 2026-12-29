@@ -20,27 +20,27 @@ async function visit(t) {
   return { page, engine, press };
 }
 
-test("Home, Agents, search and Setup separate provider accounts and model routing", async (t) => {
+test("Home, Agents, search and Settings separate provider accounts and model routing", async (t) => {
   const { page, engine, press } = await visit(t);
   await page.goto(engine.base);
-  await page.getByRole("list", { name: "Readiness" }).getByRole("link", { name: /Agents → Providers/ }).click();
+  await page.getByRole("list", { name: "Readiness" }).getByRole("link", { name: /Settings → Providers/ }).click();
   const providers = engine.base + "/setup/providers";
   await page.waitForURL(providers);
   await page.getByRole("heading", { name: "Provider accounts", exact: true }).waitFor();
-  await press("Close Setup");
+  await press("Close Settings");
   await page.getByRole("navigation", { name: "Pages" }).getByRole("link", { name: /^Agents/ }).click();
   await page.getByRole("heading", { name: /Provider accounts/ }).waitFor();
   await page.getByRole("link", { name: /Providers/ }).click();
   await page.waitForURL(providers);
-  await press("Close Setup");
+  await press("Close Settings");
   await press("Search or jump to");
   const jump = page.getByRole("combobox", { name: "Search or jump to" });
   for (const term of ["accounts", "providers"]) {
     await jump.fill(term);
-    await page.getByRole("option", { name: /Setup: Providers/ }).waitFor();
+    await page.getByRole("option", { name: /Settings: Providers/ }).waitFor();
   }
   await jump.fill("default model");
-  await page.getByRole("option", { name: /Setup: Model routing/ }).click();
+  await page.getByRole("option", { name: /Settings: Model routing/ }).click();
   await page.waitForURL(engine.base + "/setup/model-routing");
   await page.goto(engine.base + "/setup/general");
   await page.getByRole("heading", { name: "Queue", exact: true }).waitFor();

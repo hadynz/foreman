@@ -99,7 +99,7 @@ or visit the idea in the same tab. Reloading the tab clears these drafts.
 
 ### From an idea to tickets
 
-1. **Record the idea.** In the Console, under Ideas, write a new idea, with a project or without
+1. **Record the idea.** Choose **New → Ideation** in the menu to write an idea, with a project or without
    one. Or open an issue in the ideas repository: every open issue there is an idea with no
    project.
 2. **Start exploring it.** In the Console, Explore starts an agent on the idea, and Save for later
@@ -217,10 +217,10 @@ Under **Sharing**, choose what others can see.
 
 ## What you set up
 
-The **Ideas and prototypes** switch in [Setup → Modules](modules.md) controls explorations,
+The **Ideas and prototypes** switch in [Settings → Modules](modules.md) controls explorations,
 plans and prototype links. A ticket marked Prototype first waits while this module is off.
 
-- **Choose the ideas repository**, in the Console under Setup → Modules → Ideas and prototypes. It must be a repository the
+- **Choose the ideas repository**, in the Console under Settings → Modules → Ideas and prototypes. It must be a repository the
   factory can reach that is in no project. You can choose another at any time: ideas already
   explored stay where they are, and new ideas go to the new one.
 - **Decide whether ideas also come from its issues.** This is on when you choose a repository on

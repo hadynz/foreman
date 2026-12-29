@@ -86,7 +86,7 @@ def _items(facts: Facts) -> list[Item]:
             "A code host is connected and a repository is added",
             facts.projects_on_a_code_host > 0,
             True,
-            "Connect a code host under Setup → Modules, then add one of its repositories. It becomes a project.",
+            "Connect a code host under Settings → Modules, then add one of its repositories. It becomes a project.",
         ),
         Item(
             "ticket_source",
@@ -100,7 +100,7 @@ def _items(facts: Facts) -> list[Item]:
             "Outside systems can notify this factory",
             facts.reachable_from_outside,
             False,
-            "Bring a public https address for the factory's /hooks/ path, under Setup, Public address, and set it "
+            "Bring a public https address for the factory's /hooks/ path, under Settings, Public address, and set it "
             "on the code host. Until then the factory asks for changes on a timer, which loses nothing.",
         ),
     ]

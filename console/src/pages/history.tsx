@@ -91,7 +91,7 @@ function grouped(history: Change[]) {
 export function History({ signed }: { signed: Signed }) {
   const answer = useLoaded(api.settings, signed.onSignedOut, TOPICS);
   return (
-    <Setup page="History"
+    <Setup page="Settings history"
            lead="Every change made to a setting of the factory: what it was, what it became, and who changed it.">
       <Loaded from={answer}>
         {({ history, agents }) => (

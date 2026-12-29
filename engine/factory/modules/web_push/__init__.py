@@ -9,7 +9,7 @@ MODULE = Module(
     routes=("/api/push",),
     channel=WebPush(),
     provides=("channel",),
-    locked="Manage individual devices and kinds under Setup → Modules → Web push.",
+    locked="Manage individual devices and kinds under Settings → Notifications.",
     count=lambda conn: conn.execute("SELECT COUNT(*) FROM push_devices").fetchone()[0],
     counted="devices",
 )

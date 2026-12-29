@@ -217,7 +217,7 @@ export function PickButton({
             ) : offered.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 {agents.length === 0 ? "This factory has no agent to pick."
-                  : "No provider has an account yet. Add one under Setup → Providers."}
+                  : "No provider has an account yet. Add one under Settings → Providers."}
               </p>
             ) : (
               <div className="overflow-hidden rounded-md border border-border sm:grid sm:grid-cols-[auto_minmax(0,1fr)_11rem]">

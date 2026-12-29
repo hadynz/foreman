@@ -96,11 +96,11 @@ TOO_LARGE = "The setup script {path} is larger than 256 KB. A setup script insta
 NO_WORKBENCH = "The workbench image {image} is not on this server."
 NOT_OURS = "An image called {image} is on this server, and this factory did not make it."
 TOOK_TOO_LONG = (
-    "The build was stopped after {minutes} minutes. If the script needs longer, raise the limit in Setup, under "
+    "The build was stopped after {minutes} minutes. If the script needs longer, raise the limit in Settings, under "
     "Limits, then press Rebuild."
 )
 BUILD_FAILED = "A command in the script did not succeed."
-FAILED = "Its build failed. {reason} The last lines of its output are with the repository, under Setup, Projects."
+FAILED = "Its build failed. {reason} The last lines of its output are with the repository, under Settings, Projects."
 NOT_RUN = "The build could not be run ({why})."
 ON_EARLIER = (
     "This session runs on the image of {repo} that was built on {when}, from an earlier version of its setup "

@@ -22,7 +22,7 @@ the Console to read the build log.
 
 ## Before you start
 
-- [Add the repository](connect-a-repository.md) under **Setup → Projects**. If you removed
+- [Add the repository](connect-a-repository.md) under **Settings → Projects**. If you removed
   the project earlier, adding the repository again restores its setup script selection. Check
   the current path and build status before choosing another script.
 - For a public repository, check [who can create tickets from issues](connect-a-repository.md#choose-who-can-create-tickets-from-issues)
@@ -36,7 +36,7 @@ would rather write it yourself. Use the second to have an agent work out what is
 
 ### Choose a script that is in the repository
 
-1. In **Setup → Projects**, select the project row. Each repository has a **Setup script** setting.
+1. In **Settings → Projects**, select the project row. Each repository has a **Setup script** setting.
    Changes to the selected script always need your approval. To review the other protected paths,
    expand **Advanced** and look under **Safety floor**.
 
@@ -58,7 +58,7 @@ good script looks like" below before you choose one.
 
 ### Have an agent write one
 
-The project’s **Edit model routing** link opens **Setup → Agents → Model routing**.
+The project’s **Edit model routing** link opens **Model routing**.
 [Automatic](../concepts/sessions.md#automatic-difficulty) assesses preparation tickets like
 other implementation work. All projects share the choice of saved order or remaining
 allowance for each difficulty.
@@ -153,7 +153,7 @@ The image is removed by the next cleanup.
 - **The build fails.** The row shows the last lines of the output. Sessions keep running, on
   the last image that built, or on the workbench when there is none, and each ticket says
   which. Fix the script with a ticket, or press Rebuild if the cause has passed.
-- **The build is stopped after 20 minutes.** Raise `image_build_minutes` under Setup, Limits,
+- **The build is stopped after 20 minutes.** Raise `image_build_minutes` under Settings, Limits,
   then press Rebuild.
 - **An agent still cannot find a tool.** The script installed it outside the standard path.
   Link it into `/usr/local/bin`.

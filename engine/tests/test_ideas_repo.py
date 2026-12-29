@@ -136,7 +136,7 @@ def test_without_an_ideas_repository_an_idea_is_refused_and_told_where_to_choose
     refused = owner_client.post("/api/tickets", json={"kind": "idea", "title": "An idea", "wanted": "Something."})
 
     assert refused.status_code == 409 and refused.json()["error"]["code"] == "no_ideas_repository"
-    assert "under Setup" in refused.json()["error"]["message"]
+    assert "under Settings → Modules → Ideas and prototypes" in refused.json()["error"]["message"]
     assert owner_client.post("/api/tickets", json={"title": "Ship", "wanted": "x"}).json()["error"]["code"] == (
         "bad_request"
     )

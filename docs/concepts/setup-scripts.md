@@ -106,7 +106,7 @@ a folder of its own, which is removed when the script ends.
 - **With no earlier image, the session runs on the workbench,** and its ticket says plainly that
   the repository's tools are missing.
 - **You are told once:** a notification, and a line with the repository's script in the
-  Console, under Setup, Projects, with the last lines of the build's output.
+  Console, under Settings, Projects, with the last lines of the build's output.
 - **The same build is not tried again by itself.** The same script on the same workbench would
   fail the same way, and every session would wait for it. A changed script, a new workbench or
   Rebuild makes a new fingerprint, which is built.
@@ -161,9 +161,9 @@ which waits for you.
 You can [send an event](integrations.md) when a repository image fails to build. It identifies
 the project and repository and leaves out the build log.
 
-- **The script,** for each repository that needs one, in the Console under Setup, Projects.
+- **The script,** for each repository that needs one, in the Console under Settings, Projects.
   None is required.
-- **Minutes a build may take:** the setting `image_build_minutes`, under Setup, Limits.
+- **Minutes a build may take:** the setting `image_build_minutes`, under Settings, Limits.
   [Settings](../reference/settings.md) lists it.
 
 ## What can go wrong

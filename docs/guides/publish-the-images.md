@@ -91,7 +91,7 @@ looks for a newer version says that the published images cannot be read without 
 
 - `FACTORY_PUBLISHED=1 deploy/install.sh` pulls the three and builds nothing.
 - Every 15 minutes the Engine checks the registry for a newer image at `main`. The Console
-  shows what changed under **Setup → About**.
+  shows what changed under **Settings → About**.
 - `deploy/update.sh`, or the button in the Console, pulls the new Engine image and replaces the
   running one. [Update and back up](update-and-back-up.md) says how, and how it goes back.
 

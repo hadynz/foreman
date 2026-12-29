@@ -51,7 +51,7 @@ can look back over recent work for waste.
 
 ### Accounts
 
-1. **You add an account** in the Console, under Setup → Agents → Providers: the agent it is for, its kind,
+1. **You add an account** in the Console, under Settings → Providers: the agent it is for, its kind,
    and the key or token. A label of your own is optional. With none, the factory names the
    account: by the email in a Codex subscription's sign-in, or else by agent and kind, such as
    "Claude subscription". It asks nobody for a name.
@@ -59,7 +59,7 @@ can look back over recent work for waste.
    When the answer arrives, Foreman stops the agent's program and waits for it to end.
    A green dot means the check passed, a red dot means it failed and a hollow dot means
    the account has not been checked. Use the pulse icon to run another check. **Update models**
-on Setup → Providers checks every account of a provider this way, so a newly launched model
+on Settings → Providers checks every account of a provider this way, so a newly launched model
 reaches the picker, and says which models are new.
 3. **A session is given one account** when it starts: an account of its ticket's agent that
    passed its check and is not held. Foreman prefers an account whose saved model list includes the
@@ -83,7 +83,7 @@ There are two kinds of account:
 
 ### Remaining allowance
 
-Find subscription usage under each account in **Setup → Agents → Providers** and on **Agents**.
+Find subscription usage under each account in **Settings → Providers** and on **Agents**.
 The logo beside the account name matches the model picker. Hover over it for the provider name.
 Providers without a logo show their name beside a generic icon.
 
@@ -146,7 +146,7 @@ The Checks label describes work on the change. A running check alone does not me
 is spending tokens.
 
 The Engine adds usage up by ticket, project, kind of work, agent and day. A day is a calendar day in
-the factory's time zone, which you choose under **Setup → General → Time zone**. Until you choose
+the factory's time zone, which you choose under **Settings → General → Time zone**. Until you choose
 one, it is the server's time zone. The cost API counts each turn on the day it started.
 
 An assessment is separate from a session turn. Foreman keeps any usage the provider
@@ -154,7 +154,7 @@ reports for it with the routing decision. The turn totals cover the work itself.
 
 ### Routing report
 
-Open **Record → Routing** to see how implementation tickets fare after their first
+Open **Activity & reports → Routing report** to see how implementation tickets fare after their first
 routing decision. Choose a project or all projects and the last 7, 30 or 90 days,
 including today in the factory's time zone. The default is 30 days. The report reads
 saved history and works with all optional modules off. Opening it never calls a model.
@@ -205,7 +205,7 @@ turns without usage reports. Pending and unavailable mean the count is unknown.
 
 ### The run review
 
-1. **It is off unless you turn it on**, because it spends tokens. Under **Setup → Modules → Run review** you
+1. **It is off unless you turn it on**, because it spends tokens. Under **Settings → Modules → Run review** you
    choose whether it runs every day, at which hour on the factory's clock, and with which pick.
    The Run review page also lets you change the schedule and start a review immediately.
 2. **A review is a ticket of its own kind.** It belongs to no project. Its session waits for a slot
@@ -250,10 +250,10 @@ One review runs at a time. A day with no work to look at is passed over.
 ## What you set up
 
 The **Run review** module must be on to run a review. Turning it off under
-[Setup → Modules](modules.md) keeps the schedule and previous reviews.
+[Settings → Modules](modules.md) keeps the schedule and previous reviews.
 
 - At least one account. See [Sign in an agent account](../guides/sign-in-an-agent-account.md).
-- [Model routing](sessions.md#model-routing) under **Setup → Agents**. Each difficulty has its
+- [Model routing](sessions.md#model-routing) in the main menu. Each difficulty has its
   own routing mode, provider order and model choices. An optional exact Run Review pick overrides Hard.
 - The run review, if you want it.
 
@@ -272,7 +272,7 @@ The **Run review** module must be on to run a review. Turning it off under
 - **Codex's usage limit is read from its words**, because the program gives nothing else. A reset
   time is read when the words give one.
 - **A turn that is cut off reports no usage.** The programs say what they used only at the end.
-- **The run review's hour is on the factory's clock**: the time zone chosen under Setup → General,
+- **The run review's hour is on the factory's clock**: the time zone chosen under Settings → General,
   or the server's clock until one is chosen, which is UTC in the factory's image.
 - **A review that stopped and waits for you still counts as going.** The next one is passed over
   until you close it or start it again.

@@ -120,7 +120,7 @@ class GitHubIssues:
 
     async def assign(self, number: int) -> Issue:
         if not self.worker:
-            raise IssueError("Choose your GitHub login under Setup → Modules → GitHub.")
+            raise IssueError("Choose your GitHub login under Settings → Modules → GitHub.")
         # Add, never replace. A concurrent assignment must be visible in the result.
         response = await self._call("POST", f"/issues/{number}/assignees", {"assignees": [self.worker]})
         return self._issue(response.json())

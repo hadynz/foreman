@@ -27,10 +27,10 @@ export type BenchSketchProps = {
 export type ConsoleModule = {
   name: string;
   page?: Page & { group: "Work" | "Runs" | "Record"; Screen: Screen };
-  setup?: SetupPage & { group: "Projects" | "Modules"; Screen: Screen };
+  setup?: SetupPage & { group: "Projects" | "Modules" | "Preferences" | "Connections"; Screen: Screen };
   category?: "Execution and evidence" | "Discovery and improvement";
   Configure?: Screen;
-  create?: Place & { Screen: Screen };
+  create?: Place & { menuLabel: string; icon: Page["icon"]; Screen: Screen };
   Detail?: ComponentType<{ signed: Signed; id: number }>;
   Home?: ComponentType<{ signed: Signed; overview: Overview; onChanged: () => void }>;
   BenchIdea?: ComponentType<BenchIdeaProps>;

@@ -6,7 +6,7 @@ export default {
   name: "github",
   // Keep the full connections page available for saved links and the App installation callback.
   setup: {
-    group: "Modules", to: "/setup/connections", label: "Connections", icon: PlugIcon,
+    group: "Connections", to: "/setup/connections", label: "Connections", icon: PlugIcon,
     words: "github owners upload token", Screen: Connections,
   },
   Configure({ signed }) {

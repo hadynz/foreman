@@ -59,7 +59,7 @@ export function RoutingReport({ signed }: { signed: Signed }) {
   const change = (patch: Partial<Scope>) => navigate(address({ ...scope, ...patch }, filter), true);
 
   return (
-    <Shell title="Routing" signed={signed}>
+    <Shell title="Routing report" signed={signed}>
       {filter && (
         <Link to={address(scope)} className="mb-3 inline-flex items-center gap-1 text-sm text-primary hover:underline">
           <ArrowLeftIcon aria-hidden className="size-4" />Back to report

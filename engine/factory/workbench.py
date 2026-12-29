@@ -24,7 +24,7 @@ What a container gets, and nothing more:
   passes its address, or puts a client in the workbench.
 - **No privileges**: every capability dropped, no gaining of new ones, the Engine's own user id
   (never root), and a limit on processes. Memory and processors are limited when the owner sets
-  a limit in Setup, under Limits; they are not by default.
+  a limit in Settings, under Limits; they are not by default.
 
 A turn's environment travels in the environment of the Docker client and is passed on by name
 (`-e NAME`), so no value of it is ever on a command line.
@@ -151,7 +151,7 @@ NOT_OURS = (
 )
 KILLED = (
     "Since this session's container started, a process in it was killed for using too much memory{limit}. "
-    "If that is what stopped the turn, raise or clear the limit in Setup, under Limits, or have the work use less."
+    "If that is what stopped the turn, raise or clear the limit in Settings, under Limits, or have the work use less."
 )
 
 

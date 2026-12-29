@@ -35,7 +35,7 @@ def runtime(engine) -> State:
 
 def needs(engine, conn):
     if not conn.execute("SELECT 1 FROM machines").fetchone():
-        return ["Add a machine under Setup, Machines to run jobs there."]
+        return ["Add a machine under Settings, Machines to run jobs there."]
     return []
 
 
@@ -103,7 +103,7 @@ MODULE = Module(
     commands=("machines", "run", "job wait", "job show", "job get", "job cancel", "desktop screenshot"),
     settings={
         "job_minutes": Setting(
-            60, "minutes", "How long one job on a connected machine may run before it is stopped.", "Setup, Limits"
+            60, "minutes", "How long one job on a connected machine may run before it is stopped.", "Settings, Limits"
         ),
     },
     runtime=State,

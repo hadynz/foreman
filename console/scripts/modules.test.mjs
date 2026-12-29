@@ -29,7 +29,7 @@ test("module switches hide pages and stop their reads, including on direct visit
     project_id: project.id, title: "Draw a table", wanted: "Let me try it first", prototype_first: true,
   });
   const { ticket: idea } = await post("/api/tickets", { kind: "idea", title: "A new menu", wanted: "Try some ideas" });
-  const setup = page.getByRole("navigation", { name: "Setup" });
+  const setup = page.getByRole("navigation", { name: "Settings" });
   const pages = page.getByRole("navigation", { name: "Pages" });
   const link = (nav, name) => nav.getByRole("link", { name });
   await page.goto(engine.base + "/setup/projects");
@@ -144,11 +144,13 @@ test("module switches hide pages and stop their reads, including on direct visit
   await page.getByLabel("A turn", { exact: true }).waitFor();
   assert.equal(await page.getByText("Evidence browser", { exact: true }).count(), 0);
   assert.equal(await page.getByLabel("A job on a machine").count(), 0);
-  await page.getByRole("button", { name: "Close Setup" }).click();
+  await page.getByRole("button", { name: "Close Settings" }).click();
   await link(pages, "Home").waitFor();
+  await pages.getByRole("button", { name: "Activity & reports" }).click();
+  await link(pages, "Routing report").waitFor();
   for (const label of ["Ideas", "Run review", "Builds"]) assert.equal(await link(pages, label).count(), 0);
   await page.getByRole("button", { name: /Search or jump to/ }).click();
-  await page.getByRole("option", { name: /Setup: Modules/ }).waitFor();
+  await page.getByRole("option", { name: /Settings: Modules/ }).waitFor();
   assert.equal(await page.getByRole("option", { name: /idea|machine|run review|^Builds/i }).count(), 0);
   await page.keyboard.press("Escape");
   await page.goto(engine.base + "/setup/projects/" + project.id);
@@ -203,6 +205,6 @@ test("module switches hide pages and stop their reads, including on direct visit
   // A switch changed outside the page also removes an open module without a reload.
   machinesOff = true;
   await post("/api/modules/machines", { enabled: false });
-  await page.getByRole("dialog", { name: "Setup" }).getByRole("heading", { name: "This module is off." }).waitFor();
+  await page.getByRole("dialog", { name: "Settings" }).getByRole("heading", { name: "This module is off." }).waitFor();
   await link(setup, "Machines").waitFor({ state: "detached" });
 });

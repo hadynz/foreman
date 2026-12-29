@@ -6,29 +6,29 @@ The factory has two kinds of setting. You change the first kind in the Console, 
 
 ## Settings in the Console
 
-A change takes effect at once, unless the setting says otherwise. Every change is kept in a history: what the setting was, what it became, and who changed it. The history is under Setup, History.
+A change takes effect at once, unless the setting says otherwise. Every change is kept in a history: what the setting was, what it became, and who changed it. Open Settings → Settings history to see the changes.
 
 | Setting | What it does | Default | What it takes | Where you change it |
 | --- | --- | --- | --- | --- |
-| `paused` | Pauses the queue. While on, no new work starts. Sessions already going carry on. Every Console page shows an amber bar with a Resume button. | off | True or false | Setup, General |
-| `slots` | How many agent sessions may be working at the same time. A session that is waiting on you, on its checks or on a connected machine holds no slot. | `1` | A whole number from 1 to 20 | Setup, General |
-| `turn_minutes` | How long one turn may run before it is stopped. | `120` | A whole number of minutes from 5 to 1440 | Setup, Limits |
-| `model_routing` | Choose saved order or most allowance left, models and reasoning for each difficulty. | First checked provider for ordinary work | Provider order, mappings and an optional mode of `order` (default) or `allowance` per difficulty | Setup → Agents → Model routing |
-| `classify_tickets` | Assess Automatic implementation tickets once at start using an eligible Simple provider. This sends ticket text and can use provider allowance. | on | True or false | Setup → Agents → Model routing |
-| `muted_kinds` | The kinds of notification that are not pushed to your devices. A kind that is turned off is still listed in the Console. | none | A list of kinds from after_merge, approval, choice, image, limit, merged, question, review, stopped | Setup → Modules → Web push |
-| `after_merge_minutes` | How long after a merge the factory watches what runs on the main branch. Anything still running then is left to run, and the ticket says that the factory stopped watching. | `60` | A whole number of minutes from 5 to 1440 | Setup, Limits |
-| `public_address` | The public address for incoming notifications. With none, the factory asks for changes on a timer. | none | An https address with nothing after its path, such as https://factory.example.com. Leave it empty to have none | Setup, Public address |
-| `session_memory_mb` | The most memory a session's container may use, in megabytes, with no swap beyond it. A limit set too low makes real builds fail. | `0` | 0 for no limit, or a whole number of megabytes from 256 | Setup, Limits |
-| `session_cpus` | The most processors a session's container may use. It may be a fraction. | `0` | 0 for no limit, or a number of processors from 0.1, such as 2 or 1.5 | Setup, Limits |
-| `session_processes` | The most processes and threads a session's container may have at once. | `4096` | A whole number from 64 | Setup, Limits |
-| `version_check` | Whether the factory checks the registry every 15 minutes for a newer version. It sends nothing about your install. Turned off, it asks only when you tell it to. | on | True or false | Setup → About |
-| `image_build_minutes` | How long one build of a repository's image may take before it is stopped. A setup script that installs a great deal may need more. | `20` | A whole number of minutes from 1 to 240 | Setup, Limits |
-| `cleanup_on` | Whether the cleanup runs by itself once a day. Turned off, it runs only when you start it. | on | True or false | Setup, Storage |
-| `cleanup_hour` | The hour of the day the daily cleanup runs, on the factory's clock. | `4` | A whole number from 0 to 23, the hour of the day on the factory's clock | Setup, Storage |
-| `cleanup_days` | How many days after a session ended the cleanup may remove its working copy. The ticket must be done or closed, and every commit of the working copy must be on the code host. | `7` | A whole number of days from 1 to 365 | Setup, Storage |
-| `time_zone` | The time zone the factory's days and the hours of its daily work are counted in, by name, such as `Pacific/Auckland`. Empty: the server's own clock. Changing it keeps the daily work at the same moment and says its hours again on the new clock. | none | The name of a time zone this server knows, such as Pacific/Auckland or Europe/London, or empty for the server's own clock | Setup, General |
-| `browser_memory_mb` | The most memory a session's evidence browser may use, in megabytes, with no swap beyond it. A browser that runs out fails one picture, and the agent's turn carries on. | `1024` | 0 for no limit, or a whole number of megabytes from 256 | Setup, Limits |
-| `job_minutes` | How long one job on a connected machine may run before it is stopped. | `60` | A whole number of minutes from 1 to 1440 | Setup, Limits |
+| `paused` | Pauses the queue. While on, no new work starts. Sessions already going carry on. Every Console page shows an amber bar with a Resume button. | off | True or false | Settings, General |
+| `slots` | How many agent sessions may be working at the same time. A session that is waiting on you, on its checks or on a connected machine holds no slot. | `1` | A whole number from 1 to 20 | Settings, General |
+| `turn_minutes` | How long one turn may run before it is stopped. | `120` | A whole number of minutes from 5 to 1440 | Settings, Limits |
+| `model_routing` | Choose saved order or most allowance left, models and reasoning for each difficulty. | First checked provider for ordinary work | Provider order, mappings and an optional mode of `order` (default) or `allowance` per difficulty | Model routing |
+| `classify_tickets` | Assess Automatic implementation tickets once at start using an eligible Simple provider. This sends ticket text and can use provider allowance. | on | True or false | Model routing |
+| `muted_kinds` | The kinds of notification that are not pushed to your devices. A kind that is turned off is still listed in the Console. | none | A list of kinds from after_merge, approval, choice, image, limit, merged, question, review, stopped | Settings → Notifications |
+| `after_merge_minutes` | How long after a merge the factory watches what runs on the main branch. Anything still running then is left to run, and the ticket says that the factory stopped watching. | `60` | A whole number of minutes from 5 to 1440 | Settings, Limits |
+| `public_address` | The public address for incoming notifications. With none, the factory asks for changes on a timer. | none | An https address with nothing after its path, such as https://factory.example.com. Leave it empty to have none | Settings, Public address |
+| `session_memory_mb` | The most memory a session's container may use, in megabytes, with no swap beyond it. A limit set too low makes real builds fail. | `0` | 0 for no limit, or a whole number of megabytes from 256 | Settings, Limits |
+| `session_cpus` | The most processors a session's container may use. It may be a fraction. | `0` | 0 for no limit, or a number of processors from 0.1, such as 2 or 1.5 | Settings, Limits |
+| `session_processes` | The most processes and threads a session's container may have at once. | `4096` | A whole number from 64 | Settings, Limits |
+| `version_check` | Whether the factory checks the registry every 15 minutes for a newer version. It sends nothing about your install. Turned off, it asks only when you tell it to. | on | True or false | Settings → About |
+| `image_build_minutes` | How long one build of a repository's image may take before it is stopped. A setup script that installs a great deal may need more. | `20` | A whole number of minutes from 1 to 240 | Settings, Limits |
+| `cleanup_on` | Whether the cleanup runs by itself once a day. Turned off, it runs only when you start it. | on | True or false | Settings, Storage |
+| `cleanup_hour` | The hour of the day the daily cleanup runs, on the factory's clock. | `4` | A whole number from 0 to 23, the hour of the day on the factory's clock | Settings, Storage |
+| `cleanup_days` | How many days after a session ended the cleanup may remove its working copy. The ticket must be done or closed, and every commit of the working copy must be on the code host. | `7` | A whole number of days from 1 to 365 | Settings, Storage |
+| `time_zone` | The time zone the factory's days and the hours of its daily work are counted in, by name, such as `Pacific/Auckland`. Empty: the server's own clock. Changing it keeps the daily work at the same moment and says its hours again on the new clock. | none | The name of a time zone this server knows, such as Pacific/Auckland or Europe/London, or empty for the server's own clock | Settings, General |
+| `browser_memory_mb` | The most memory a session's evidence browser may use, in megabytes, with no swap beyond it. A browser that runs out fails one picture, and the agent's turn carries on. | `1024` | 0 for no limit, or a whole number of megabytes from 256 | Settings, Limits |
+| `job_minutes` | How long one job on a connected machine may run before it is stopped. | `60` | A whole number of minutes from 1 to 1440 | Settings, Limits |
 | `review_on` | Whether a run review starts by itself once a day. It is off unless you turn it on, because it spends tokens. | off | True or false | Run review |
 | `review_hour` | The hour of the day the daily run review starts, on the factory's clock. | `6` | A whole number from 0 to 23, the hour of the day on the factory's clock | Run review |
 | `review_pick` | An exact pick for Run Review. Leave it empty to use Hard. | none | A pick: an agent, with or without a model and a reasoning level. Or none | Run review |

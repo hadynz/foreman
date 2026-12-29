@@ -106,8 +106,8 @@ is never silently replaced. A proxy's address is no evidence of the PC's address
 
 ### Which projects may use a machine
 
-- Set access on each project under **Setup → Projects**. Registering a machine there gives
-  that project access. Registering one under **Setup → Machines** grants no access by default.
+- Set access on each project under **Settings → Projects**. Registering a machine there gives
+  that project access. Registering one under **Settings → Machines** grants no access by default.
 - A session of a project the machine is not open to is never told that it exists. If it names
   the machine anyway, it is refused in the words a machine that does not exist gets.
 - A run review belongs to no project, so no machine is open to it. No machine is open to an
@@ -166,7 +166,7 @@ never infers an exit code from printed output.
 
 A job that runs long outlasts one call of the command. The agent is given the job's key, does
 other work, and picks the job up again later. A job is stopped after an hour, unless you change
-`job_minutes` under Setup, Limits ([Settings](../reference/settings.md)).
+`job_minutes` under Settings, Limits ([Settings](../reference/settings.md)).
 
 ### Plain jobs and desktop jobs
 
@@ -225,9 +225,9 @@ be reached then is tried again.
 
 ### The machine check
 
-**Setup → Machines** and each project's **Machines** section show the last connection result
+**Settings → Machines** and each project's **Machines** section show the last connection result
 and its time. A machine can go offline after it was checked. The project switch controls only
-permission to use it. To check again, select the pulse icon beside the machine under **Setup → Machines**.
+permission to use it. To check again, select the pulse icon beside the machine under **Settings → Machines**.
 
 Expand **Diagnostics** for the individual results. It opens automatically for a machine that
 has never been checked, a failed or incomplete check, or a check you just requested. A quick
@@ -254,15 +254,15 @@ its user is signed in.
 
 ## What you set up
 
-Turn on **Connected machines** in [Setup → Modules](modules.md) before adding a machine.
+Turn on **Connected machines** in [Settings → Modules](modules.md) before adding a machine.
 Turning it off keeps machine settings and project permissions.
 
 - The machine itself: an SSH server, a user for the factory, and the factory's key line. For
   desktop jobs, that user signed in, with no lock and no sleep.
-- The machine in the Console, under Setup, Machines, in three groups: what it is (its name, its
+- The machine in the Console, under Settings, Machines, in three groups: what it is (its name, its
   operating system, what it offers), how to reach it (its address, user and folder), and how it
   is used (its jobs at once and your notes).
-- Under **Setup → Projects**, choose each project that needs access and turn on the machine.
+- Under **Settings → Projects**, choose each project that needs access and turn on the machine.
   Adding a machine directly from a project also grants that project access.
 - In each repository whose work needs a machine, the commands to run there, in the repository's
   own instructions for agents. No file of a repository says which machine it needs: the agent
