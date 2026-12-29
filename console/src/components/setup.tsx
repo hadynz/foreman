@@ -147,7 +147,7 @@ export function SetupDialog({ path, signed, children }: { path: string; signed: 
             {close}
           </div>
         )}
-        <div className={cn("min-h-0 overflow-y-auto overscroll-contain px-4 pt-2 font-menu pb-[calc(1.5rem+env(safe-area-inset-bottom))]",
+        <div className={cn("min-h-0 overflow-y-auto overscroll-contain px-4 pt-2 font-menu pb-[max(1.5rem,env(safe-area-inset-bottom))]",
                            "md:w-60 md:shrink-0 md:border-r md:border-border md:bg-background md:px-3 md:pt-4 md:pb-5",
                            !index && "max-md:hidden")}>
           <p aria-hidden className="mb-4 ml-2 hidden text-xl font-bold tracking-tight md:block">Settings</p>
@@ -156,7 +156,7 @@ export function SetupDialog({ path, signed, children }: { path: string; signed: 
         {(beside || !index) && (
           <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
             <div key={path}
-                 className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] md:px-6 md:pt-5 md:pb-6">
+                 className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] md:px-6 md:pt-5 md:pb-6">
               <ConfirmationSlot className="mb-3" />
               <ChildForm value={child}>{children}</ChildForm>
             </div>
@@ -390,7 +390,7 @@ export function DialogForm({ onSubmit, busy = false, holding = false, submit, su
             onSubmit?.();
           }}>
       <ResponsiveDialogBody className="space-y-4">{children}</ResponsiveDialogBody>
-      <ResponsiveDialogFooter className="pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4">
+      <ResponsiveDialogFooter className="pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-4">
         <Button variant="outline" size="lg" disabled={busy || holding} onClick={onClose}>{submit ? "Cancel" : "Close"}</Button>
         {submit && (
           <Button type="submit" size="lg" busy={busy} disabled={cannot || holding}>
