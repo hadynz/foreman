@@ -103,6 +103,11 @@ SETTINGS: dict[str, tuple[str, str]] = {
         "about your install. Turned off, it asks only when you tell it to.",
         "Settings → About",
     ),
+    "version_auto_update": (
+        "Install new published versions when no sessions are working. Requires automatic checks. "
+        "Off by default, including after an upgrade.",
+        "Settings → About",
+    ),
     "image_build_minutes": (
         "How long one build of a repository's image may take before it is stopped. A setup script that "
         "installs a great deal may need more.",

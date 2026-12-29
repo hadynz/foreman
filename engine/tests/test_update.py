@@ -378,7 +378,10 @@ def test_the_version_is_shown_to_an_owner_and_a_development_build_compares_with_
         "installed": "built",
         "check": {"enabled": True, "at": None, "successful_at": None, "ok": None, "message": ""},
         "newer": None,
-        "update": {"can": False, "why_not": version.BUILT, "running": False, "working_sessions": 0, "last": None},
+        "update": {
+            "automatic": False, "supported": False, "can": False, "why_not": version.BUILT,
+            "running": False, "working_sessions": 0, "last": None,
+        },
     }
     looked = client.post("/api/version/check").json()["check"]  # nothing is asked of any registry
     assert looked["ok"] is False and looked["message"] == version.DEV_BUILD and looked["at"]
@@ -528,3 +531,118 @@ def test_manual_check_can_retry_after_denial_and_keeps_last_success(store, tmp_p
     assert f"{REGISTRY}:main" in view["check"]["message"] and "401" in view["check"]["message"]
     seen = registry(monkeypatch)
     assert asyncio.run(version.look(engine))["ok"] and len(seen) == 3
+
+
+def test_automatic_installs_require_an_owner_and_automatic_checks(store, tmp_path, code):
+    client, engine = console(store, tmp_path, Versions(OLD, published=True, registry=REGISTRY))
+    change = {"version_auto_update": True}
+    assert client.post("/api/settings", json=change).status_code == 401
+    signed_in(client, code)
+    # A saved settings document from before automatic installs existed.
+    assert client.put("/api/version/check", json={"enabled": False}).status_code == 200
+    assert not version.view(engine)["update"]["automatic"]
+    assert client.post("/api/settings", json=change).status_code == 400
+    assert client.put("/api/version/check", json={"enabled": True}).status_code == 200
+    assert client.post("/api/settings", json={"version_auto_update": "true"}).status_code == 400
+    assert client.post("/api/settings", json=change).status_code == 200
+    assert client.put("/api/version/check", json={"enabled": False}).status_code == 400
+    assert version.view(engine)["check"]["enabled"]
+    assert client.get("/api/settings").json()["history"][0]["name"] == "version_auto_update"
+    again = Engine(store, tmp_path, versions=engine.versions)
+    assert version.view(again)["update"]["automatic"]
+    assert client.post("/api/settings", json={"version_auto_update": False}).status_code == 200
+    assert not version.view(again)["update"]["automatic"]
+
+
+def published_factory(desk, monkeypatch):
+    engine = desk.engine
+    engine.versions = Versions(OLD, published=True, registry=REGISTRY)
+    docker = FakeDocker(engine.data_dir)
+    engine.agents.containers = type("Way", (), {"problem": None, "docker": type("Told", (), {"engine": "factory"})()})()
+    monkeypatch.setattr(version, "_docker", lambda engine: docker)
+    registry(monkeypatch)
+    return docker
+
+
+def test_automatic_install_waits_for_idle_then_holds_the_queue_until_restart(desk, monkeypatch):
+    engine = desk.engine
+    assert desk.http.post("/api/settings", json={"classify_tickets": False}).is_success
+    desk.ticket(desk.project()["id"])
+    docker = published_factory(desk, monkeypatch)
+
+    async def schedule():
+        await version.due(engine)
+        assert version.view(engine)["newer"]["build"] == NEW
+        assert not version.view(engine)["update"]["automatic"]
+        session = engine._next_session()  # off by default, so the queued ticket starts
+        assert session and not engine.beside
+        assert desk.http.post("/api/settings", json={"version_auto_update": True}).is_success
+        assert engine._next_session() is None
+        assert not engine.beside and "pull" not in docker.words()
+        with desk.store.write() as conn:
+            conn.execute("UPDATE sessions SET state = 'queued' WHERE id = ?", (session,))
+        assert engine._next_session() is None  # the install takes the idle gap before the next turn
+        assert version.view(engine)["update"]["running"]
+        assert engine._next_session() is None
+        await asyncio.gather(*engine.beside)
+        assert docker.words().count("pull") == 1 and docker.words().count("run") == 1
+        assert docker.asked[-1][-1] == "sha256:new"
+        assert engine._next_session() is None  # the helper owns the restart now
+        update.end(engine.data_dir, OLD, NEW, False, "Rolled back.")
+        assert engine._next_session() == session  # no restart loop after rollback
+
+    asyncio.run(schedule())
+
+
+def test_automatic_install_skips_failed_checks_and_blocked_updates(desk, monkeypatch):
+    engine = desk.engine
+    docker = published_factory(desk, monkeypatch)
+    assert desk.http.post("/api/settings", json={"version_auto_update": True}).is_success
+
+    async def schedule():
+        await version.due(engine)
+        registry(monkeypatch, down=True)
+        await version.look(engine)
+        assert version.view(engine)["newer"]  # only the last successful answer
+        assert engine._next_session() is None and not engine.beside
+        registry(monkeypatch)
+        await version.look(engine)
+        engine.versions.left = ("factory-previous",)
+        assert engine._next_session() is None and not engine.beside
+        engine.versions.left = ()
+        engine.versions.published = False
+        assert engine._next_session() is None and not engine.beside
+        engine.versions.published = True
+        with monkeypatch.context() as patch:
+            patch.setattr(version, "_docker", lambda _: None)
+            assert engine._next_session() is None and not engine.beside
+        with monkeypatch.context() as patch:
+            patch.setattr(version, "seconds", lambda _: version.CHECK_EVERY)
+            assert engine._next_session() is None and not engine.beside
+        docker.fail = {"pull"}
+        assert engine._next_session() is None
+        await asyncio.gather(*engine.beside)
+        assert "could not be pulled" in version.view(engine)["update"]["last"]["message"]
+        assert engine._next_session() is None and not engine.beside
+        assert docker.words().count("pull") == 1 and "run" not in docker.words()
+
+    asyncio.run(schedule())
+
+
+def test_turning_off_automatic_installs_cancels_the_wait_and_a_moved_tag_is_not_installed(desk, monkeypatch):
+    engine = desk.engine
+    docker = published_factory(desk, monkeypatch)
+    assert desk.http.post("/api/settings", json={"version_auto_update": True}).is_success
+
+    async def schedule():
+        await version.due(engine)
+        assert desk.http.post("/api/settings", json={"version_auto_update": False}).is_success
+        assert engine._next_session() is None and not engine.beside
+        assert desk.http.post("/api/settings", json={"version_auto_update": True}).is_success
+        docker.images["sha256:new"]["Config"]["Labels"][update.REVISION] = "def4567" + "0" * 33
+        assert engine._next_session() is None
+        await asyncio.gather(*engine.beside)
+        assert "changed during the download" in version.view(engine)["update"]["last"]["message"]
+        assert "run" not in docker.words()
+
+    asyncio.run(schedule())
