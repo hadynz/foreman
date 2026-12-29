@@ -194,7 +194,9 @@ in the sidebar, or on a phone in the menu, when an update is available. Select i
 
 On a phone, open the menu at the top left. A shadow separates the menu from the strip of
 your page on the right. Tap that strip to return to your place. A dot on the menu button
-means something needs you or an update is available.
+means something needs you or an update is available. On a phone with a home bar, the menu's
+buttons, the Bench's entry and the bars at the bottom of sheets sit just above the home bar,
+without extra space below them.
 
 On a larger screen the same choices are in the sidebar, and **Search or jump to** finds
 any page by name.
