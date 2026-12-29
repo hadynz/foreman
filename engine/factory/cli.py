@@ -282,16 +282,26 @@ def _evidence_add(args: argparse.Namespace) -> None:
 def _evidence_list(args: argparse.Namespace) -> None:
     answer = _call("GET", "/session-api/evidence" + ("?review=true" if args.review else ""))
     print(f"Current ticket round: {answer['ticket_round']}")
+    for ref in answer.get("references", []):
+        label = "Agreed design" if ref.get("id") else "Prototype only"
+        print(f"{label}: " + json.dumps(ref, ensure_ascii=False))
     if not answer["evidence"]:
         print("No evidence attached.")
     for item in answer["evidence"]:
         print(f"ID {item['id']}  {item['name']}  {item['caption']}".rstrip())
         if review := item.get("review"):
             print("  " + json.dumps(review, ensure_ascii=False))
+        if design := item.get("design"):
+            print("  Design reference: " + json.dumps(design, ensure_ascii=False))
         if freshness := item.get("freshness"):
             print("  Freshness: " + json.dumps(freshness, ensure_ascii=False))
         for reuse in item.get("reuse", []):
             print("  Reuse: " + json.dumps(reuse, ensure_ascii=False))
+
+
+def _evidence_design(args: argparse.Namespace) -> None:
+    body = {"evidence_id": args.id, "preview_id": args.preview}
+    print(_call("POST", "/session-api/evidence/design", body)["message"])
 
 
 def _evidence_reuse(args: argparse.Namespace) -> None:
@@ -718,7 +728,7 @@ def parser() -> argparse.ArgumentParser:
         action.set_defaults(run=_criteria_write)
 
     evidence = commands.add_parser("evidence", help="attach what backs your claim: a screenshot, a recording, output")
-    evidence_commands = evidence.add_subparsers(dest="evidence_command", required=True, metavar="add|list|reuse")
+    evidence_commands = evidence.add_subparsers(dest="evidence_command", required=True, metavar="add|list|reuse|design")
     add = evidence_commands.add_parser(
         "add", help="attach one file to the ticket and return its evidence ID",
         description="Record the source, time and version when taking the file. Supply those facts here even if "
@@ -740,7 +750,7 @@ def parser() -> argparse.ArgumentParser:
     add.add_argument("--commit", dest="commit_id", metavar="SHA", help="full commit ID, required for clean only")
     add.add_argument("--base", dest="base_commit", metavar="SHA", help="optional full base ID for changed only")
     add.add_argument("--captured-at", metavar="TIME", help="capture time in ISO 8601 with a time zone")
-    add.add_argument("--preview", dest="preview_id", type=int, metavar="ID", help="prototype ID on this ticket")
+    add.add_argument("--preview", dest="preview_id", type=int, metavar="ID", help="available prototype ID")
     add.add_argument("--before", dest="before_id", type=int, metavar="ID", help="baseline evidence ID for an after")
     add.set_defaults(run=_evidence_add)
     listing = evidence_commands.add_parser("list", help="read this ticket's evidence IDs, capture facts and links")
@@ -751,6 +761,10 @@ def parser() -> argparse.ArgumentParser:
     reuse.add_argument("--target", required=True, metavar="SHA", help="full current change commit ID")
     reuse.add_argument("--reason", required=True, help="why the earlier capture still applies, kept private")
     reuse.set_defaults(run=_evidence_reuse)
+    design = evidence_commands.add_parser("design", help="pair an After picture with a private prototype snapshot")
+    design.add_argument("id", type=int, metavar="FILE", help="After evidence ID in this round")
+    design.add_argument("--preview", type=int, required=True, metavar="PREVIEW", help="ID from evidence list --review")
+    design.set_defaults(run=_evidence_design)
 
     report = commands.add_parser(
         "report", help="tell the owner how the work is going, or with --done that it is finished"

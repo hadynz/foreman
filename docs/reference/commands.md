@@ -176,7 +176,7 @@ Record the source, time and version when taking the file. Supply those facts her
 | `--commit SHA` | Full commit ID, required for clean only |
 | `--base SHA` | Optional full base ID for changed only |
 | `--captured-at TIME` | Capture time in ISO 8601 with a time zone |
-| `--preview ID` | Prototype ID on this ticket |
+| `--preview ID` | Available prototype ID |
 | `--before ID` | Baseline evidence ID for an after |
 
 ## `factory evidence list`
@@ -204,6 +204,19 @@ factory evidence reuse --target SHA --reason REASON ID
 | `ID` | An after or verification file in this ticket round |
 | `--target SHA` | Full current change commit ID |
 | `--reason REASON` | Why the earlier capture still applies, kept private |
+
+## `factory evidence design`
+
+Pair an After picture with a private prototype snapshot.
+
+```
+factory evidence design --preview PREVIEW FILE
+```
+
+| Word or flag | What it is |
+| --- | --- |
+| `FILE` | After evidence ID in this round |
+| `--preview PREVIEW` | ID from evidence list --review |
 
 ## `factory report`
 

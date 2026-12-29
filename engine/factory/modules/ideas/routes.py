@@ -4,8 +4,9 @@ from fastapi import Depends, FastAPI, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, StrictInt
 
-from factory import connections, modules, providers, work
+from factory import connections, designs, modules, providers, work
 from factory.api.console import IssuesBody
+from factory.api.session import DesignLinkBody
 from factory.auth import Owner, Refused
 from factory.engine import Engine
 from factory.modules.ideas import runtime
@@ -48,6 +49,12 @@ class RoundBody(BaseModel):
     round: dict | list | str | int | None = None
 
 
+class DesignBody(BaseModel, extra="forbid"):
+    expected: StrictInt | None
+    preview_id: StrictInt | None
+    adjustments: dict = {}
+
+
 class PreviewBody(BaseModel):
     title: str = ""
     archive: str  # the folder as a tar archive, base64
@@ -60,6 +67,7 @@ def mount(web: FastAPI, engine: Engine, require_owner, session_of) -> None:
 
     def _view(ticket_id: int, request: Request | None = None) -> dict:
         with store.read() as conn:
+            conn.execute("BEGIN")
             private = request is None or "authorization" not in request.headers
             return {"ticket": work.ticket_view(conn, ticket_id, engine, private_evidence=private)}
 
@@ -263,6 +271,24 @@ def mount(web: FastAPI, engine: Engine, require_owner, session_of) -> None:
             n = discovery.publish_round(conn, session, body.round)
         after = "End your turn now: the owner's reply arrives as your next message."
         return {"message": f"Round {n} is published. {after}"}
+
+    @web.post("/api/tickets/{ticket_id}/design")
+    def decide(ticket_id: int, body: DesignBody, owner: Owner = signed_in):
+        with store.write() as conn:
+            designs.decide(conn, ticket_id, body.preview_id, work.checked_adjustments(body.adjustments) or {},
+                           body.expected)
+        return _view(ticket_id)
+
+    @web.post("/session-api/evidence/design")
+    def link(body: DesignLinkBody, request: Request):
+        session = session_of(request)
+        with store.write() as conn:
+            def available(preview_id):
+                item = conn.execute("SELECT path, has_thumbnail FROM previews WHERE id=?", (preview_id,)).fetchone()
+                return previews.thumbnail(conn, runtime(engine).prototypes_dir, item)
+
+            designs.link(conn, session, body.evidence_id, body.preview_id, available)
+        return {"message": f"Linked evidence {body.evidence_id} to prototype {body.preview_id}."}
 
     @web.post("/session-api/preview")
     async def publish_preview(body: PreviewBody, request: Request):

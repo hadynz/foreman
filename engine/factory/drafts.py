@@ -2,7 +2,7 @@
 
 import sqlite3
 
-from factory import work
+from factory import designs, work
 from factory.auth import Refused
 
 MOST_SUGGESTIONS = 10  # drafts one run review, or one ticket being shipped, may file
@@ -79,6 +79,8 @@ def draft_ticket(
         repo_id=repo_id,
         filed_by=f"session {session['id']} of {plan['key']}",
     )
+    if plan["kind"] == "plan":
+        designs.handover(conn, plan["id"], draft_id)
     for key in depends_on:
         conn.execute("INSERT INTO ticket_deps (ticket_id, depends_on) VALUES (?, ?)", (draft_id, siblings[key]))
     return conn.execute("SELECT key FROM tickets WHERE id = ?", (draft_id,)).fetchone()["key"]

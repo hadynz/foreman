@@ -296,6 +296,13 @@ def snapshot(image: Path) -> bytes | None:
     return None
 
 
+def thumbnail(conn, repo: Path, item) -> bytes | None:
+    if not item["has_thumbnail"]:
+        return None
+    found = file(conn, repo, item["path"], "thumbnail.png")
+    return snapshot(found[0]) if found else None
+
+
 def _gallery(site: Path) -> tuple[str, bool]:
     description = ""
     if (site / "description.txt").is_file():

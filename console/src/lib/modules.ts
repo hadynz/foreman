@@ -40,7 +40,8 @@ export type ConsoleModule = {
   Limits?: Limit;
   ProjectMachines?: ComponentType<{ signed: Signed; project: Project }>;
   TicketBuilds?: ComponentType<{ signed: Signed; ticket: Ticket; onChanged: () => void }>;
-  Previews?: ComponentType<{ adjusting: Adjusting; children: (views: TicketPrototypes) => ReactNode }>;
+  Previews?: ComponentType<{ ticket: Ticket; change: (request: () => Promise<{ ticket: Ticket }>) => Promise<void>;
+    adjusting: Adjusting; children: (views: TicketPrototypes) => ReactNode }>;
   PrototypeFirst?: ComponentType<{ checked: boolean; disabled?: boolean; onChange: (on: boolean) => void }>;
   WaitLine?: Wait;
   WaitMark?: Wait;

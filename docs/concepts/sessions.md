@@ -122,6 +122,9 @@ holds no slot, so one waiting ticket never blocks the others.
    With `factory evidence list --review` it can also see which results match the revision
    under review. `factory evidence reuse` records why a clean result still applies to a
    particular later commit in this round. A new revision needs its own explanation.
+   With Ideas on, the same review lists available designs. The agent can use
+   `factory evidence design` to [link a snapshot](evidence.md#review-the-design) to an After
+   picture. Only you can confirm or clear the agreement.
    Use `factory criteria list` to recover [assessments](evidence.md#assessments) and the
    current target. A session can propose and assess items only on its own ticket.
    Reporting an assessment leaves the turn running.

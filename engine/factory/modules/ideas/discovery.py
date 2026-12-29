@@ -26,7 +26,7 @@ import re
 import sqlite3
 from collections.abc import Sequence
 
-from factory import picks, work
+from factory import designs, picks, work
 from factory.auth import Refused
 from factory.store import now
 
@@ -295,6 +295,7 @@ def _plan(conn: sqlite3.Connection, idea: sqlite3.Row, words: str, owner: str, p
         parent_id=idea["id"],
         repo_id=repo_id,
     )
+    designs.handover(conn, idea["id"], plan_id)
     _finished(conn, idea["id"], owner)
     return plan_id
 
@@ -373,6 +374,7 @@ def one_ticket(conn: sqlite3.Connection, ticket_id: int, note: str, owner: str) 
         parent_id=ticket_id,
         repo_id=repo_id,
     )
+    designs.handover(conn, ticket_id, made)
     _finished(conn, ticket_id, owner)
     return made
 

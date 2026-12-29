@@ -11,7 +11,9 @@ import type { TicketPrototypes } from "../../lib/modules";
 import { Revision, Thumbnail } from "./rounds";
 import type { Adjustments, Preview } from "../../lib/api";
 import { useLocation } from "../../lib/router";
-import { Sharing } from "./sharing";
+import type { Change_ } from "../../pages/ticket";
+import type { Ticket } from "../../lib/api";
+import { Agreement, Sharing } from "./sharing";
 import { when } from "../../lib/utils";
 
 type Value = Adjustments[string];
@@ -20,8 +22,10 @@ const plain = (value: unknown): value is Value =>
   (typeof value === "string" && !value.includes("\n"));
 
 /** Optional on tickets. The viewer stays mounted across changes to the question and discussion. */
-export function Previews({ adjusting, children }: {
-  adjusting: Adjusting; children: (views: TicketPrototypes) => React.ReactNode;
+type Controls = { ticket: Ticket; change: Change_; adjusting: Adjusting };
+
+export function Previews({ adjusting, ticket, change, children }: Controls & {
+  children: (views: TicketPrototypes) => React.ReactNode;
 }) {
   const { show, viewer } = useIdeaViewer(adjusting);
   const items = adjusting.previews;
@@ -29,7 +33,7 @@ export function Previews({ adjusting, children }: {
   return (
     <>
       {children({
-        list: <PrototypeList items={items} show={show} />,
+        list: <PrototypeList ticket={ticket} adjusting={adjusting} change={change} show={show} />,
         thumbnail: asked && <Thumbnail key={asked.id} item={asked} show={show} />,
         revision: (id) => {
           const item = items.find((p) => p.id === id);
@@ -41,9 +45,17 @@ export function Previews({ adjusting, children }: {
   );
 }
 
-export function PrototypeList({ items, show }: { items: Preview[]; show: (id: number) => void }) {
+export function PrototypeList({ ticket, adjusting, change, show }: Controls & { show: (id: number) => void }) {
+  const items = ticket.previews;
+  const current = ticket.designs?.[0];
   return (
     <ul className="space-y-2">
+      {!!current?.preview_id && current.ticket_id !== ticket.id && (
+        <li className="rounded-md border border-border p-3 text-sm">
+          Agreed design from {current.kind} · Revision {current.rev} · {current.title}
+          <Agreement ticket={ticket} change={change} />
+        </li>
+      )}
       {[...items].reverse().map((item) => (
         <li key={item.id} id={`prototype-${item.id}`} className="rounded-md border border-border">
           <button type="button" onClick={() => show(item.id)}
@@ -53,13 +65,19 @@ export function PrototypeList({ items, show }: { items: Preview[]; show: (id: nu
             </span>
             <ExpandIcon className="size-4 shrink-0" />
           </button>
+          <p className="px-3 pb-2 text-xs text-muted-foreground">
+            {item.id === current?.preview_id ? "Agreed design" : "Prototype only"}
+          </p>
           <details>
             <summary className="cursor-pointer px-3 py-2 text-xs text-muted-foreground">Links and sharing</summary>
             <div className="space-y-1 px-3 pb-2 text-sm">
               <p>Published {when(item.created_at)}</p>
               <a href={item.path} target="_blank" rel="noreferrer" className="text-primary underline">Open in a new tab</a>
             </div>
-            <Sharing item={item} />
+            <Sharing item={item}>
+              <Agreement key={current?.id ?? 0} item={item} ticket={ticket} change={change}
+                         staged={adjusting.staged[item.id]} />
+            </Sharing>
           </details>
         </li>
       ))}

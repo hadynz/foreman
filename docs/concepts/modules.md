@@ -39,7 +39,7 @@ work. An agent trying a disabled command gets a sentence explaining why.
 | --- | --- |
 | [Connected machines](connected-machines.md) | Machine jobs and desktop pictures are unavailable. The Builds page is hidden. The factory still watches a change's checks. |
 | [Evidence browser](evidence.md) | Sessions cannot start a browser, record a flow or take a web screenshot. Updates skip the browser image. |
-| [Ideas and prototypes](ideas-and-prototypes.md) | Explorations, plans and requested prototypes wait. Prototype links stop serving files. The factory pauses the ideas repository's issue traffic. |
+| [Ideas and prototypes](ideas-and-prototypes.md) | Explorations, plans and requested prototypes wait. Prototype links stop serving files. Design decisions and comparisons with snapshots disappear until you turn Ideas back on. Attached results stay available. The factory pauses the ideas repository's issue traffic. |
 | [Run review](accounts-and-usage.md) | No daily or manual review starts. The review page and its suggestions on Home are hidden. Draft tickets already filed stay in the ticket list. |
 
 On **Home → Bench**, you can browse projects and create tickets with all four switches off.

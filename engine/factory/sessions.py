@@ -33,6 +33,7 @@ from factory import (
     after_merge,
     builds,
     criteria,
+    designs,
     drafts,
     evidence,
     gate,
@@ -725,10 +726,19 @@ def submit_criterion(store: Store, session: sqlite3.Row, body: criteria.Proposal
 def list_evidence(store: Store, session: sqlite3.Row, *, review: bool = False) -> dict:
     fields = ("id", "name", "caption", "media_type", "review")
     if review:
-        fields += ("freshness", "reuse")
+        fields += ("freshness", "reuse", "design")
     with store.read() as conn:
+        conn.execute("BEGIN")
+        if not conn.execute(
+            "SELECT 1 FROM sessions s JOIN tickets t ON t.id=s.ticket_id AND s.repo_id=t.repo_id "
+            "WHERE s.id=? AND s.key_hash=? AND s.state='working' AND t.id=? AND t.round=?",
+            (session["id"], session["key_hash"], session["ticket_id"], session["ticket_round"]),
+        ).fetchone():
+            raise Refused("bad_work", "This turn no longer belongs to the current work.", 409)
         items = evidence.listing(conn, session["ticket_id"])
+        refs = designs.references(conn, session["ticket_id"]) if review else {}
     return {
+        **({"references": list(refs.values())} if refs else {}),
         "ticket_round": session["ticket_round"],
         "evidence": [
             {key: item[key] for key in fields if key in item}

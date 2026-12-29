@@ -232,6 +232,9 @@ and the owner's decisions. It starts nothing.
 **Prototype**
 : A small set of static pages an agent makes to show how something could look or feel.
 
+**Agreed design**
+: The prototype revision and adjustments the owner explicitly chose for the work.
+
 **Adjustment**
 : A named setting the owner changed while trying a prototype, sent back with their reply.
 

@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { api, ticketPath, type Adjustments, type Ticket } from "../../lib/api";
 import { Link, navigate } from "../../lib/router";
+import { distinctFiles } from "../../lib/evidence";
 import { useRequest } from "../../lib/use-request";
 import { useTicket } from "../../lib/use-ticket";
 import { TicketActivityPanel } from "../../components/ticket-activity";
@@ -241,7 +242,7 @@ export function IdeaPage({ id, signed }: { id: number; signed: Signed }) {
           <Panel className="min-w-0 rounded-lg">
             {ticket.previews.length > 0 && (
               <Fold id="idea-prototypes" icon={LayersIcon} title="All prototypes" count={ticket.previews.length}>
-                <PrototypeList items={ticket.previews} show={show} />
+                <PrototypeList ticket={ticket} adjusting={adjusting} change={change} show={show} />
               </Fold>
             )}
             {open && (
@@ -249,9 +250,9 @@ export function IdeaPage({ id, signed }: { id: number; signed: Signed }) {
                 <Actions ticket={ticket} signed={signed} change={change} adjusting={adjusting} />
               </Fold>
             )}
-            {ticket.evidence.length > 0 && (
-              <Fold icon={PaperclipIcon} title="Evidence" count={ticket.evidence.length}>
-                <EvidenceSection items={ticket.evidence} />
+            {(ticket.evidence.length > 0 || !!ticket.designs?.length) && (
+              <Fold icon={PaperclipIcon} title="Evidence" count={distinctFiles(ticket.evidence).length}>
+                <EvidenceSection items={ticket.evidence} designs={ticket.designs} round={ticket.round} />
               </Fold>
             )}
             <Fold id="idea-activity" icon={ActivityIcon} title="Activity">

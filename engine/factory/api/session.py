@@ -46,6 +46,11 @@ class DraftBody(BaseModel):
     repo: str | None = None  # the repository of that project it works in, when the project has several
 
 
+class DesignLinkBody(BaseModel, extra="forbid"):
+    evidence_id: StrictInt
+    preview_id: StrictInt
+
+
 class ReuseBody(BaseModel, extra="forbid"):
     evidence_id: StrictInt
     target_commit: str

@@ -8,7 +8,7 @@ import {
   MessageSquarePlusIcon, MessageSquareReplyIcon, PencilIcon, PlayIcon, ActivityIcon, XIcon,
 } from "lucide-react";
 import {
-  api, ApiError, type Adjustments, type Change, type Choice, type Comment, type Evidence, type Picture, type Ticket,
+  api, ApiError, ticketPath, type Design, type Adjustments, type Change, type Choice, type Comment, type Evidence, type Picture, type Ticket,
 } from "../lib/api";
 import { installed, ticketEnabled, type TicketPrototypes } from "../lib/modules";
 import { TicketUsage } from "../bench/preview";
@@ -38,7 +38,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { ConfirmationSlot, useConfirm } from "../components/confirmation";
 import { EvidenceVersion } from "../components/evidence-version";
 import { useEvidenceViewer } from "../components/evidence-viewer";
-import { type Comparison, comparisonKind, evidenceEntries, isViewable, sourceLabel } from "../lib/evidence";
+import { type Comparison, type GalleryEntry, comparisonKind, distinctFiles, evidenceEntries, historical, isViewable, leadEvidence, rank, sourceLabel, unclassified } from "../lib/evidence";
 import { CheckField, Field, TextField } from "../components/fields";
 import { Fact, Facts, Fold, Panel, PanelSection, PanelTitle, SectionHeader, Tag } from "../components/ui/list";
 import { ModuleOff } from "./modules";
@@ -202,8 +202,11 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
     requestAnimationFrame(() => reveal(id)?.querySelector("textarea")?.focus({ preventScroll: true }));
   };
   const Previews = installed.find((m) => modules[m.name] && m.Previews)?.Previews;
-  const hasPreviews = !!Previews && ticket.previews.length > 0;
+  const hasPreviews = !!Previews && (ticket.previews.length > 0 || !!ticket.designs?.[0]?.preview_id);
   // Whether the page offers Start now, and may press it: the same test as the Start button further down.
+  const designs = Previews ? ticket.designs : undefined;
+  const attachments = Previews ? ticket.evidence : ticket.evidence.map(({ design: _design, ...file }) => file);
+  const hasEvidence = attachments.length > 0 || !!designs?.length;
   const startable = !heldForPrototype && (ticket.state === "draft" || stopped);
   const openChoices = ticket.choices.some((c) => c.state === "open");
   const done = ticket.state === "done" && ticket.kind !== "review" && ticket.kind !== "idea";
@@ -265,7 +268,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
           ...(shown ? [{ label: "Change and checks", icon: GitPullRequestIcon, onSelect: jump("ticket-change") }] : []),
           { label: "Comments", icon: MessageSquareIcon, onSelect: jump("ticket-comments") },
           ...(hasPreviews ? [{ label: "All prototypes", icon: LayersIcon, onSelect: jump("ticket-prototypes") }] : []),
-          ...(ticket.evidence.length ? [{ label: "Evidence", icon: PaperclipIcon, onSelect: jump("ticket-evidence") }] : []),
+          ...(hasEvidence ? [{ label: "Evidence", icon: PaperclipIcon, onSelect: jump("ticket-evidence") }] : []),
           { label: "Activity", icon: ActivityIcon, onSelect: jump("ticket-activity") },
           ...(ticket.phases.length ? [{ label: "Phases", icon: FlagIcon, onSelect: jump("ticket-phases") }] : []),
         ],
@@ -404,11 +407,11 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
                 )}
                 {trial && <TrialBuildPanel trial={trial} />}
                 {!question && shown && <CheckSummary change={shown} />}
-                {!question && ticket.evidence.length > 0 && <EvidencePreview items={ticket.evidence} revision={newRevision} />}
-                {(shown || ticket.evidence.length > 0) && (
+                {!question && ticket.evidence.length > 0 && <EvidencePreview items={attachments} designs={designs} revision={newRevision} />}
+                {(shown || hasEvidence) && (
                   <div className="flex flex-wrap gap-x-4 text-sm font-medium text-primary">
                     {shown && <button type="button" className="min-h-8" onClick={jump("ticket-change")}>Change and checks</button>}
-                    {ticket.evidence.length > 0 && <button type="button" className="min-h-8" onClick={jump("ticket-evidence")}>View all evidence</button>}
+                    {hasEvidence && <button type="button" className="min-h-8" onClick={jump("ticket-evidence")}>View all evidence</button>}
                   </div>
                 )}
                 {approvingChange && <>
@@ -497,13 +500,13 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
             </Fold>
           )}
           {hasPreviews && (
-            <Fold id="ticket-prototypes" title="All prototypes" icon={LayersIcon} count={ticket.previews.length}>
+            <Fold id="ticket-prototypes" title="All prototypes" icon={LayersIcon} count={ticket.previews.length || undefined}>
               {prototypes?.list}
             </Fold>
           )}
-          {ticket.evidence.length > 0 && (
-            <Fold id="ticket-evidence" title="Evidence" icon={PaperclipIcon} count={ticket.evidence.length}>
-              <EvidenceSection items={ticket.evidence} revision={newRevision} request={shown && onTheWeb(shown.url) ? shown.url : undefined} compact />
+          {hasEvidence && (
+            <Fold id="ticket-evidence" title="Evidence" icon={PaperclipIcon} count={distinctFiles(ticket.evidence).length}>
+              <EvidenceSection items={attachments} designs={designs} round={ticket.round} revision={newRevision} request={shown && onTheWeb(shown.url) ? shown.url : undefined} compact />
             </Fold>
           )}
           <Fold id="ticket-activity" title="Activity" icon={ActivityIcon}>
@@ -571,7 +574,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
                  done="Approved. The change merges next."
                  onConfirm={() => approveCommit(shown.head_commit)} />
       )}
-      {Previews ? <Previews adjusting={adjusting}>{content}</Previews> : content()}
+      {Previews ? <Previews adjusting={adjusting} ticket={ticket} change={change}>{content}</Previews> : content()}
     </Shell>
   );
 }
@@ -752,22 +755,22 @@ function CheckSummary({ change }: { change: Change }) {
   );
 }
 
-function EvidencePreview({ items, revision }: { items: Evidence[]; revision?: string }) {
+function EvidencePreview({ items, revision, designs }: { items: Evidence[]; revision?: string; designs?: Design[] }) {
   const description = React.useId();
-  const { gallery } = evidenceEntries(items);
-  const index = gallery.map(entry => isViewable(entry.item)).lastIndexOf(true);
+  const { gallery } = evidenceEntries(items, designs);
+  const { lead, note } = leadEvidence(items);
+  const index = gallery.findIndex(entry => entry.item === lead);
   const { open, viewer } = useEvidenceViewer(gallery, revision);
-  if (index < 0) {
-    const output = items.filter(item => item.freshness).at(-1);
-    const pair = gallery.at(-1)?.comparison;
-    if (pair && (!output || pair.sides[1].id === output.id)) {
-      return <><ComparisonCard pair={pair} onOpen={trigger => open(gallery.length - 1, trigger)} />{viewer}</>;
-    }
-    return output ? <EvidenceLink item={output} /> : null;
-  }
+  const notice = note && <p className="text-sm text-muted-foreground">{note}</p>;
+  if (!lead) return notice;
+  if (index < 0) return <>{notice}<EvidenceLink item={lead} /></>;
   const { item: latest, comparison } = gallery[index];
+  if (!isViewable(latest) && comparison) {
+    return <>{notice}<ComparisonCard pair={comparison} onOpen={trigger => open(index, trigger)} />{viewer}</>;
+  }
   return (
     <>
+      {notice}
       <button type="button" onClick={e => open(index, e.currentTarget)}
               aria-label={comparison ? "Compare · " + comparison.title : latest.caption || latest.name} aria-describedby={description}
               className="relative block w-full overflow-hidden rounded-lg border border-border text-left hover:bg-background">
@@ -1020,7 +1023,7 @@ function ComparisonCard({ pair, onOpen }: { pair: Comparison; onOpen: (trigger: 
             <span className="max-w-full self-start truncate rounded bg-[#171717] px-2 py-0.5 text-xs text-[#fff]">
               {[pair.labels[i], sources[i]].filter(Boolean).join(" · ")}
             </span>
-            <img src={file.url} alt={file.caption || file.name} className="h-32 w-full object-contain sm:h-40" />
+            <img src={file.url} alt={file.caption || file.name} className="h-24 w-full object-contain sm:h-28" />
           </span>
         ))}
       </span>}
@@ -1038,19 +1041,54 @@ function ComparisonCard({ pair, onOpen }: { pair: Comparison; onOpen: (trigger: 
   );
 }
 
-/** Count original files, even when one Before appears in several comparisons. */
-export function EvidenceSection({ items, request, compact, revision }: {
-  items: Evidence[]; request?: string; compact?: boolean; revision?: string;
-}) {
-  const { gallery, files } = evidenceEntries(items);
-  const { open, viewer } = useEvidenceViewer(gallery, revision);
+function Decision({ design, earlier = false }: { design: Design; earlier?: boolean }) {
+  const [failed, setFailed] = React.useState(false);
+  if (!design.preview_id || !design.ticket_id || !design.kind) return <p>Agreement cleared · {when(design.created_at)}</p>;
+  const url = ticketPath(design.kind, design.ticket_id) + "?prototype=" + design.preview_id;
+  const image = design.has_thumbnail && !failed;
   return (
-    <>
-      {!compact && <SectionHeader title="Evidence" count={items.length} />}
-      <ul role="list" aria-label="Evidence" className={cn("grid min-w-0 gap-3", !compact && "sm:grid-cols-2")}>
-        {gallery.map(({ item, comparison }, i) => (
-          <li key={item.id} className="min-w-0">
-            {comparison ? <ComparisonCard pair={comparison} onOpen={trigger => open(i, trigger)} /> : (
+    <div className="flex min-w-0 items-start gap-3 text-sm [overflow-wrap:anywhere]">
+      {!earlier && image && (
+        <a href={`/api/prototypes/${design.preview_id}/thumbnail`} target="_blank" rel="noreferrer" className="w-1/3 max-w-36 shrink-0">
+          <img alt={`Original design revision ${design.rev}`} onError={() => setFailed(true)}
+               src={`/api/prototypes/${design.preview_id}/thumbnail`} className="max-h-32 rounded-md border border-border object-contain" />
+        </a>
+      )}
+      <div className="min-w-0 space-y-1">
+        <Link to={url} className="font-medium text-primary underline">
+          {earlier && "Earlier design · "}Revision {design.rev} · {design.title}
+        </Link>
+        <AdjustmentList adjustments={design.adjustments} />
+        {!image ? <p className="text-muted-foreground">Snapshot unavailable.</p>
+          : !!Object.keys(design.adjustments).length && <p className="text-xs text-warn">The snapshot predates these adjustments.</p>}
+        {earlier && <p className="text-xs text-muted-foreground">{when(design.created_at)}</p>}
+      </div>
+    </div>
+  );
+}
+
+/** Group the existing gallery without changing viewer order, even for a shared Before. */
+export function EvidenceSection({ items, request, compact, revision, designs = [], round }: {
+  items: Evidence[]; request?: string; compact?: boolean; revision?: string; designs?: Design[]; round?: number;
+}) {
+  const { gallery, files } = evidenceEntries(items, designs);
+  const positions = new Map(gallery.map(({ item }, i) => [item.id, i]));
+  const { open, viewer } = useEvidenceViewer(gallery, revision);
+  const current = designs[0]?.preview_id ? designs[0] : undefined;
+  const groups = ["What we built", "How we checked it", "Prototypes only", "Files without a role"];
+  const active = groups.map(() => [] as GalleryEntry[]);
+  const earlierIds = new Set<number>();
+  const liveIds = new Set<number>();
+  const past: { at: string; key: string; row: React.ReactNode }[] = [];
+  for (const design of designs) {
+    if (design !== current) past.push({ at: design.created_at, key: "d" + design.id, row: <Decision design={design} earlier /> });
+  }
+  function fileRow({ item, comparison, design }: GalleryEntry) {
+    const i = positions.get(item.id) ?? -1;
+    return (
+      <div key={item.id} role="listitem" className="min-w-0">
+        {comparison ? <ComparisonCard pair={comparison} onOpen={trigger => open(i, trigger)} /> :
+          !isViewable(item) ? <EvidenceLink item={item} /> : (
               <Panel className="relative overflow-hidden">
                 {item.media_type.startsWith("image/") ? (
                   <a href={item.url} target="_blank" rel="noreferrer" aria-label={`Open ${item.name} at its full size`}
@@ -1059,13 +1097,13 @@ export function EvidenceSection({ items, request, compact, revision }: {
                        e.preventDefault();
                        open(i, e.currentTarget);
                      }}>
-                    <img src={item.url} alt={item.caption || item.name} className="block h-72 w-full bg-muted object-contain" />
+                    <img src={item.url} alt={item.caption || item.name} className="block h-40 w-full bg-muted object-contain" />
                   </a>
                 ) : (
                   <>
-                    <video src={item.url} controls preload="metadata" className="block h-72 w-full bg-muted object-contain" />
+                    <video src={item.url} controls preload="metadata" className="block h-28 w-full bg-muted object-contain" />
                     <button type="button" aria-label={`View ${item.name} full screen`} onClick={e => open(i, e.currentTarget)}
-                            className="absolute top-2 right-2 rounded-md bg-[rgb(0_0_0/0.6)] px-2 py-1 text-xs text-[#fff]">Full screen</button>
+                            className="absolute top-1 right-1 min-h-10 rounded-md bg-[rgb(0_0_0/0.7)] px-2 text-xs text-[#fff]">Full screen</button>
                   </>
                 )}
                 <p className="px-3 py-2 text-sm break-words text-muted-foreground">{item.caption || item.name}</p>
@@ -1073,14 +1111,54 @@ export function EvidenceSection({ items, request, compact, revision }: {
                 <EvidenceVersion item={item} className="block px-3 pb-2" />
               </Panel>
             )}
-          </li>
+        {design && <Button size="sm" variant="outline" className="mt-2" onClick={e => open(i, e.currentTarget, true)}>
+          {design.labels.join(" vs ")} · Rev {item.design?.rev}
+        </Button>}
+        {item.design && !design && <p className="text-sm text-muted-foreground">Prototype snapshot unavailable.</p>}
+      </div>
+    );
+  }
+  for (const entry of [...gallery, ...files]) {
+    const { item } = entry;
+    const role = item.review?.role;
+    if (historical(item) || (round && item.review && item.review.ticket_round < round && !unclassified(item))) {
+      earlierIds.add(item.id);
+      if (entry.comparison) earlierIds.add(entry.comparison.sides[0].id);
+      past.push({ at: item.created_at, key: "f" + item.id, row: fileRow(entry) });
+    } else {
+      liveIds.add(item.id);
+      if (entry.comparison) liveIds.add(entry.comparison.sides[0].id);
+      active[unclassified(item) ? 3 : role === "prototype" ? 2 : role === "verification" ? 1 : 0].push(entry);
+    }
+  }
+  for (const id of liveIds) earlierIds.delete(id);
+  for (const entries of active) entries.sort((a, b) => rank(a.item) - rank(b.item));
+  past.sort((a, b) => b.at.localeCompare(a.at) || b.key.localeCompare(a.key, undefined, { numeric: true }));
+  return (
+    <>
+      {!compact && <SectionHeader title="Evidence" count={distinctFiles(items).length} />}
+      {current && !items.length && <p className="mb-2 text-sm text-muted-foreground">No implementation attached.</p>}
+      {earlierIds.size > 0 && <p className="mb-2 text-xs text-muted-foreground">
+        {liveIds.size} active · {earlierIds.size} earlier
+      </p>}
+      <div role="list" aria-label="Evidence" className="min-w-0 divide-y divide-border">
+        {current && <section className="space-y-2 pb-3">
+          <h3 className="font-semibold">What we agreed</h3>
+          <Decision key={current.id} design={current} />
+        </section>}
+        {active.map((entries, i) => entries.length > 0 && (
+          <section key={groups[i]} className="grid min-w-0 gap-2 py-3 first:pt-0">
+            <h3 className="font-semibold">{groups[i]}</h3>
+            {entries.map(fileRow)}
+          </section>
         ))}
-        {files.map(({ item }) => (
-          <li key={item.id} className={compact ? undefined : "sm:col-span-2"}>
-            <EvidenceLink item={item} />
-          </li>
-        ))}
-      </ul>
+        {past.length > 0 && <details>
+          <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">Earlier evidence</summary>
+          <div className="grid min-w-0 gap-3">
+            {past.map(({ key, row }) => <div key={key} className="min-w-0">{row}</div>)}
+          </div>
+        </details>}
+      </div>
       {viewer}
       {request && items.some((item) => isViewable(item) && !item.on_change) && (
         <p className="mt-2 text-sm text-muted-foreground">

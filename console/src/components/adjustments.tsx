@@ -16,6 +16,7 @@ export type Adjusting = {
   questionId?: number;
   choose: (id: number) => void;
   stagedIds: number[];
+  staged: Record<number, Adjustments>;
   sending: Adjustments | undefined;
   /** Take one back: the prototype is told, and answers with what is left. */
   takeBack: (preview: number, name: string) => void;
@@ -71,7 +72,7 @@ export function useAdjustments(ticket: Ticket | null): Adjusting {
       setByPreview((now) => now[previewId] === sending ? { ...now, [previewId]: {} } : now);
     }
   }
-  return { previews, previewId, questionId, choose, stagedIds, sending, takeBack, sent, frame, frameOf, heard };
+  return { staged: byPreview, previews, previewId, questionId, choose, stagedIds, sending, takeBack, sent, frame, frameOf, heard };
 }
 
 /** Choose the revision even for a text-only reply. No ticket-wide default to the newest revision. */

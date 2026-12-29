@@ -9,6 +9,9 @@ terms:
   - Evidence browser
   - Upload token
 covers:
+  - console/src/bench/preview.tsx
+  - engine/factory/designs.py
+  - engine/factory/store/migrations/039_agreed_designs.sql
   - console/src/components/evidence-comparison.tsx
   - console/src/lib/evidence.ts
   - engine/factory/modules/github/uploads.py
@@ -39,8 +42,7 @@ The checks decide pass or fail.
 
 You see evidence in two places:
 
-- under **Evidence** on the ticket's page in the Console, with the newest pictures on the
-  ticket's card on the Bench
+- under **Evidence** on the ticket's page in the Console, with a preview on the ticket’s Bench card
 - in the text of the ticket's pull request, under the heading Evidence.
 
 On the ticket, open **Evidence**. Choose **Compare** to see a linked pair. For a single file,
@@ -125,6 +127,27 @@ The signed-in Console receives these details with the ticket. The agent can read
 with `factory evidence list`, including after a restart. They stay out of the pull request,
 issue sync and script API responses. The original file, its name and its caption still follow
 the rules below.
+
+### Review the design
+
+Open **Evidence** to see the groups that have something to show.
+
+- **What we agreed** links to the [agreed design](ideas-and-prototypes.md#choose-the-agreed-design).
+  Check the adjustments beside the original picture. A snapshot can predate them.
+- **What we built** shows the agent’s After files and the Before files they use.
+  Choose **Design vs Built** to compare a linked snapshot with the result. If the result
+  also has a baseline, switch to **Before vs After** in the viewer. A prototype alone
+  carries no agreement. A missing snapshot leaves the implementation available.
+- **How we checked it** holds verification files, including links to command output.
+  Files without a role keep their **Unclassified** label.
+
+Open **Earlier evidence** for superseded results and earlier references, newest first.
+A reused recording and a baseline still in use stay visible. Four active attachments and
+two earlier pictures count as six files. A pair and two design references add none.
+
+The ticket and Bench prefer a clean match, then a result the agent explained reusing,
+then an earlier or uncertain result with its limitation. Look for an output link when
+there is no picture. A prototype never represents the build.
 
 ### Compare two files
 
@@ -223,7 +246,7 @@ lists the corresponding flags.
 | `source`, `machine`, `external` | `browser` for the evidence browser, `machine` with a machine name, `external` with a description of the run, or `unknown`. Supply only the matching detail. Names and descriptions, including scenarios, take 1 to 200 characters after trimming. |
 | `state`, **commit_id**, **base_commit** | `clean` requires a commit ID. Only `changed` accepts an optional base ID. Omitted or `unknown` state takes neither. Use full IDs of 40 or 64 hexadecimal digits. |
 | **captured_at** | ISO 8601 time with a zone, independent of attachment time (**created_at**). |
-| **preview_id** | ID from publishing a prototype on this ticket with Ideas enabled. The Engine resolves its revision number. |
+| **preview_id** | ID of a local prototype or the agreed revision handed to this work with Ideas enabled. The Engine resolves its revision number. |
 | **before_id** | Only on an After. The Before must exist in this ticket round with the same trimmed, case-sensitive scenario, or both must omit it. |
 
 `GET /session-api/evidence` needs the running turn's key and takes no ticket selector. It gives
@@ -238,6 +261,14 @@ The Console and `GET /session-api/evidence?review=true` include `freshness` for 
 It holds `source` (the clean commit or null), `target` (this round's head or null), `reason`
 and `status` (**no_target**, `match`, `different`, `changed`, `unknown`, `reused` or **earlier_round**).
 A file's optional `reuse` list keeps its explanations with the target, agent and time.
+
+With Ideas enabled, `factory evidence list --review` also lists accessible prototype IDs,
+the current agreement and its adjustments. For example, `factory evidence design 19 --preview 42`
+links After picture 19 to the snapshot for prototype ID 42. The command sends **evidence_id**
+and **preview_id** to `POST /session-api/evidence/design`. The Engine checks the running turn,
+repository, change if open, round, file and snapshot. An inherited design also requires the
+recorded handover and continued access to the source projects. Only the Console and this
+ticket's authorised session see the link. It adds no file, upload or approval.
 
 `POST /session-api/evidence/reuse` accepts **evidence_id**, **target_commit** and `reason`.
 The running turn, ticket round, branch, repository, open change and exact head must still

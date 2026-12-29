@@ -8,13 +8,13 @@ import type { Evidence } from "../lib/api";
 import { type GalleryEntry, sourceLabel } from "../lib/evidence";
 import { EvidenceComparison } from "./evidence-comparison";
 
-type OpenGallery = { entries: GalleryEntry[]; start: number; trigger: HTMLElement };
+type OpenGallery = { entries: GalleryEntry[]; start: number; trigger: HTMLElement; design: boolean };
 
 export function useEvidenceViewer(entries: GalleryEntry[], revision?: string) {
   const [gallery, setGallery] = React.useState<OpenGallery | null>(null);
-  function open(start: number, trigger: HTMLElement) {
+  function open(start: number, trigger: HTMLElement, design = false) {
     history.pushState({ ...history.state, evidence: true }, "");
-    setGallery({ entries, start, trigger });
+    setGallery({ entries, start, trigger, design });
   }
   React.useEffect(() => {
     if (!gallery) return;
@@ -36,11 +36,13 @@ export function useEvidenceViewer(entries: GalleryEntry[], revision?: string) {
 
 const round = "flex size-11 shrink-0 items-center justify-center rounded-full outline-none hover:bg-[#ffffff26] focus-visible:ring-2 disabled:opacity-30";
 
-function EvidenceViewer({ entries, start, trigger, revision }: OpenGallery & { revision?: string }) {
+function EvidenceViewer({ entries, start, trigger, revision, design }: OpenGallery & { revision?: string }) {
   const track = React.useRef<HTMLDivElement>(null);
   const [at, setAt] = React.useState(start);
   const [labels, setLabels] = React.useState(false);
-  const { item, comparison } = entries[at];
+  const [showDesign, selectDesign] = React.useState(design ? start : -1);
+  const { item, comparison: baseline, design: reference } = entries[at];
+  const comparison = reference && (showDesign === at || !baseline) ? reference : baseline;
   const go = (n: number) => {
     if (n < 0 || n >= entries.length) return;
     const el = track.current!;
@@ -100,8 +102,17 @@ function EvidenceViewer({ entries, start, trigger, revision }: OpenGallery & { r
                  (comparison ? "overflow-x-hidden" : "overflow-x-auto")}>
             {entries.map((entry, i) => (
               <div key={entry.item.id} inert={i !== at} className="relative flex h-full w-full shrink-0 snap-center items-center justify-center">
-                {entry.comparison
-                  ? i === at && <EvidenceComparison comparison={entry.comparison} />
+                {entry.comparison || entry.design
+                  ? i === at && comparison && <div className="flex h-full w-full flex-col">
+                    {reference && baseline && <div className="flex justify-center gap-1 pt-2 text-sm">
+                      {[baseline, reference].map((option, j) => (
+                        <button type="button" key={j} aria-pressed={comparison === option}
+                                className="min-h-11 rounded-md px-3 aria-pressed:bg-[#333]"
+                                onClick={() => selectDesign(j ? at : -1)}>{option.labels.join(" vs ")}</button>
+                      ))}
+                    </div>}
+                    <div className="min-h-0 flex-1"><EvidenceComparison key={comparison.sides[0].id} comparison={comparison} /></div>
+                  </div>
                   : <SingleFile item={entry.item} active={i === at} toggle={() => setLabels(on => !on)} />}
               </div>
             ))}

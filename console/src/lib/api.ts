@@ -153,6 +153,15 @@ export type Round = {
 /** Adjustments: the named settings the owner changed while trying a prototype, sent back with their reply. */
 export type Adjustments = Record<string, string | number | boolean>;
 /** A prototype the agent published. Its path is relative to the Console's origin. */
+export type Design = {
+  id: number; created_at: string; adjustments: Adjustments;
+  preview_id: number | null; rev: number | null; title: string | null; has_thumbnail: boolean;
+  ticket_id: number | null; kind: TicketKind | null;
+};
+export type DesignLink = {
+  decision_id: number | null; preview_id: number; rev: number; title: string; has_thumbnail: boolean;
+  ticket_id: number; kind: TicketKind;
+};
 export type Preview = {
   id: number; rev: number; title: string; path: string; created_at: string;
   selected: number; shared: number; posted: number; has_thumbnail: number; issue: number | null;
@@ -214,6 +223,7 @@ export type Evidence = {
     scenario?: string; before_id?: number; preview_id?: number; preview_rev?: number; captured_at?: string;
     reported_by?: "agent";
   };
+  design?: DesignLink;
   freshness?: Freshness;
   reuse?: { evidence_id: number; target_commit: string; agent: string; created_at: string; reason: string }[];
 };
@@ -241,6 +251,7 @@ export type Ticket = TicketRow & TicketChoice & {
   floor: string[];             // safety-floor rules its change touched
   last_word: { body: string; at: string } | null;
   evidence: Evidence[];
+  designs?: Design[];
   choices: Choice[];
   repo: string | null; repo_id: number | null;
   wanted: string; done_when: string; created_by: string; created_at: string; approval: boolean;
