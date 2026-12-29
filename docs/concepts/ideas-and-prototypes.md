@@ -92,7 +92,8 @@ explanation.
 
 **Open idea** takes you to the full page with the brief, comments and prototypes. Explore, Reply,
 Shelve, Resume, Close and answering a round each say on that page, in a green box, that they
-worked, such as **Reply sent.**
+worked, such as **Reply sent.** **Reply** on a round opens its reply box with the cursor already in it,
+ready to type. **N comments** opens the thread to read and leaves the cursor where it was.
 **Earlier rounds** opens the previous round there. Use **Back to card** to return.
 Your unsent choice, note and settings stay with the round while you move between cards
 or visit the idea in the same tab. Reloading the tab clears these drafts.
