@@ -218,7 +218,8 @@ Write these in the agents file:
 
 - how to set up a fresh copy of the repository;
 - how to run its checks;
-- how to run what it builds, and how to capture what that does;
+- how to run what it builds and capture the result, including which version is running
+  when a [picture or recording](../concepts/evidence.md#recording-a-capture) is taken.
 - where its specs are kept, if it has a place for them;
 - which steps belong on a connected machine, and the commands to run there.
 

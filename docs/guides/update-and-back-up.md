@@ -308,6 +308,8 @@ If the data is in a folder, put the folder's full path where the command says `f
 
 The archive `factory-data.tgz` is written to the folder you ran the commands in. It holds the
 store, the credentials you gave the factory, its SSH key, and the working copies.
+It also keeps the evidence files and their capture details. Updates preserve the original IDs
+and links. Files attached before capture details were introduced stay unclassified.
 
 **The archive holds credentials.** Keep it as carefully as you would keep them.
 

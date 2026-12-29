@@ -5,19 +5,21 @@ request to GitHub's own addresses goes to a stand-in transport."""
 import asyncio
 import base64
 import json
+import secrets
+from pathlib import Path
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from factory import auth, connections, evidence, outbox, sessions, work
+from factory import auth, cli, connections, evidence, outbox, sessions, work
 from factory.api import REQUEST_HEADER, create_app
 from factory.auth import Refused
 from factory.engine import Engine
 from factory.modules.github import api as github
 from factory.modules.github import connection
 from factory.modules.github.api import GitHubCodeHost
-from factory.store import now
+from factory.store import Store, now
 
 TOKEN = "ghp_" + "t" * 36  # the owner's personal access token, for uploads only
 BODY = "Adds a settings page.\n\n## Evidence\n\n**Done.** The page saves.\n\n## Notes\n\nNothing else changed."
@@ -362,3 +364,256 @@ def test_the_issue_number_can_arrive_while_the_pull_request_is_opening(factory, 
     factory.send()
     first, updated = factory.app.texts()
     assert first == BODY and updated == f"Closes #251\n\n{BODY}"
+
+
+ROUTE = "/session-api/evidence"
+PHONE = {"name": "phone.png", "caption": "Progress", "data": base64.b64encode(b"phone picture").decode()}
+MAIN, A, B = "1" * 40, "a" * 40, "b" * 40
+
+
+def turn(factory, ticket_id=None, branch="factory/1-settings"):
+    """A new running session, with no access to the owner's cookie."""
+    key = secrets.token_hex()
+    with factory.store.write() as conn:
+        account = conn.execute(
+            "INSERT INTO accounts (agent, label, kind, created_at) VALUES ('fake', ?, 'none', ?)", ("Test", now())
+        ).lastrowid
+        conn.execute(
+            "INSERT INTO sessions (ticket_id, repo_id, account_id, agent, state, branch, key_hash, started_at) "
+            "VALUES (?, ?, ?, 'fake', 'working', ?, ?, ?)",
+            (ticket_id or factory.ticket_id, factory.repo_id, account, branch, sessions.key_hash(key), now()),
+        )
+    return TestClient(factory.web.app, headers={"Authorization": f"Bearer {key}"})
+
+
+def attach(client, file=PHONE, **details):
+    file = file | details
+    response = client.post(ROUTE, json=file)
+    assert response.status_code == 200, response.text
+    assert response.json()["message"] == f"Attached {file['name']} to the ticket as evidence."
+    return response.json()["id"]
+
+
+@pytest.mark.parametrize("upload", [False, True])
+def test_reading_list_after_restart_keeps_the_baseline_and_capture_separate_from_the_push(factory, upload):
+    if upload:
+        asyncio.run(connections.set_upload_token(factory.engine, factory.connection_id, TOKEN))
+    client = turn(factory)
+    with factory.store.write() as conn:
+        for rev in (1, 2):
+            conn.execute(
+                "INSERT INTO previews (id, ticket_id, rev, path, created_at, has_thumbnail) VALUES (?, ?, ?, ?, ?, 1)",
+                (rev + 10, factory.ticket_id, rev, f"private-design-{rev}", now()),
+            )
+    old = attach(client)
+    phone = dict(scenario="Private phone layout", source="browser", state="clean")
+    before = attach(client, **phone, role="before", commit_id=MAIN, preview_id=11)
+    after = attach(client, **phone, role="after", before_id=before, commit_id=A, preview_id=12)
+    movie = attach(client, **phone, role="after", name="refresh.webm", commit_id=A)
+    factory.open()
+    with factory.store.write() as conn:
+        conn.execute("UPDATE changes SET head_commit = ?", (B,))
+        conn.execute("UPDATE sessions SET state = 'done', key_hash = NULL")
+    assert client.get(ROUTE).status_code == 401
+    # Replace the session and restart the Engine with the same on-disk data.
+    resumed = turn(factory)
+    store = Store(factory.store.path)
+    store.migrate()
+    new = TestClient(create_app(store, engine=Engine(store, factory.engine.data_dir)), headers=resumed.headers)
+    assert [i["id"] for i in new.get(ROUTE).json()["evidence"]] == [old, before, after, movie]
+    stamp = "2026-01-01T14:30:45+01:00"
+    dirty = attach(new, role="after", scenario=phone["scenario"], before_id=before, source="machine",
+                   machine="tablet", state="changed", base_commit=A, captured_at=stamp)
+    latest = attach(new, **phone, role="after", before_id=before, commit_id=B, preview_id=12)
+    output = attach(new, role="verification", name="order.txt", state="clean", commit_id=B,
+                    data=base64.b64encode(b"Seabird, Moonrise, The Orchard").decode())
+    external = attach(new, source="external", external="Private field run", state="unknown")
+    kept = new.get(ROUTE).json()
+    assert kept["ticket_round"] == 1
+    assert [i["id"] for i in kept["evidence"]] == [old, before, after, movie, dirty, latest, output, external]
+    facts = {i["id"]: i["review"] for i in kept["evidence"]}
+    assert facts[old] == {"ticket_round": 1, "change_id": 1}
+    assert facts[before]["commit_id"] == MAIN and facts[before]["preview_rev"] == 1
+    assert facts[after]["preview_id"] == 12 and facts[after]["preview_rev"] == 2
+    assert facts[after]["commit_id"] == facts[movie]["commit_id"] == A
+    assert facts[latest]["commit_id"] == facts[output]["commit_id"] == B
+    assert all(facts[i]["before_id"] == before for i in (after, dirty, latest))
+    assert facts[dirty] == dict(ticket_round=1, change_id=1, role="after", scenario=phone["scenario"],
+                                reported_by="agent", source="machine", machine="tablet", captured_at=stamp,
+                                state="changed", base_commit=A, before_id=before)
+    assert facts[external]["state"] == "unknown" and "commit_id" not in facts[external]
+    assert all(set(i) == {"id", "name", "caption", "media_type", "review"} for i in kept["evidence"])
+    assert "private-design" not in json.dumps(kept)
+    assert factory.web.get(ROUTE).status_code == 401
+    factory.send()
+    path = f"/api/tickets/{factory.ticket_id}"
+    listed = factory.web.get(path).json()["ticket"]["evidence"]
+    assert [i["review"] for i in listed] == list(facts.values())
+    assert all(i["on_change"] == (upload and i["id"] != output) for i in listed)
+    assert factory.web.get(listed[0]["url"]).content == b"phone picture"
+    assert factory.web.get(listed[-2]["url"]).content == b"Seabird, Moonrise, The Orchard"
+    token = factory.web.post("/api/tokens", json={"name": "reader", "scope": "write"}).json()["token"]
+    script = TestClient(factory.web.app, headers={"Authorization": f"Bearer {token}"})
+    for result in (script.get(path), script.post(path + "/comments", json={"body": "Keep the order."})):
+        assert all("review" not in i for i in result.json()["ticket"]["evidence"])
+    assert script.get(ROUTE).status_code == 401
+    assert factory.taken == (7 if upload else 0)
+    for request in factory.uploads:
+        assert request.content == b"phone picture"
+    for text in factory.app.texts():
+        assert "Progress" in text
+        for private in ("Private", "private-design", "/api/", "/previews/", stamp, MAIN, A, B, "tablet"):
+            assert private not in text
+    assert (PICTURE in factory.app.texts()[-1]) == upload
+
+
+def test_bad_claims_and_foreign_or_missing_links_leave_no_files_rows_or_writes(factory):
+    client = turn(factory)
+    factory.open()
+    with factory.store.write() as conn:
+        project = conn.execute("SELECT project_id FROM tickets WHERE id = ?", (factory.ticket_id,)).fetchone()[0]
+        other = work.add_ticket(conn, project, "Other", "Other work", "", "Tester", True)
+        conn.execute(
+            "INSERT INTO previews (ticket_id, rev, path, created_at) VALUES (?, 1, 'hidden', ?)", (other, now())
+        )
+    foreign = turn(factory, other, "elsewhere")
+    other_id = attach(foreign, role="before", name="hidden.png")
+    plain = attach(client)
+    before = attach(client, role="before", scenario="phone")
+    assert "hidden" not in client.get(ROUTE).text
+    assert "phone.png" not in foreign.get(ROUTE).text
+
+    def snapshot():
+        with factory.store.read() as conn:
+            return ([tuple(r) for table in ("evidence", "evidence_work", "evidence_details", "outbox")
+                     for r in conn.execute(f"SELECT * FROM {table}")],
+                    sorted((factory.engine.data_dir / "evidence").rglob("*")))
+
+    wrong_branch = turn(factory, branch="different")
+    initial = snapshot()
+    pair = PHONE | dict(role="after", before_id=before, scenario="phone")
+    assert wrong_branch.post(ROUTE, json=pair).status_code == 409
+    for bad in (
+        dict(role="proof"), dict(source="file"), dict(state="pushed"), dict(state="clean"),
+        dict(state="clean", commit_id="0" * 40), dict(state="clean", commit_id="abcd"),
+        dict(state="clean", commit_id="z" * 40),
+        dict(state="clean", commit_id=A, base_commit=B), dict(state="unknown", commit_id=A),
+        dict(state="changed", commit_id=A), dict(state="changed", base_commit="abc"), dict(base_commit=A),
+        dict(source="external"), dict(source="browser", machine="box"), dict(source="machine"),
+        dict(source="machine", machine="box", external="elsewhere"), dict(external="test"),
+        dict(scenario="  "), dict(captured_at="yesterday"), dict(captured_at="2026-01-01"),
+        dict(role="before", before_id=before), dict(role="after", before_id=plain),
+        dict(role="after", before_id=before, scenario="desktop"), dict(role="after", before_id=before),
+        dict(role="after", before_id=True), dict(role="after", before_id=2**63),
+        dict(preview_id=1), dict(preview_id=False), dict(preview_id=2**64), dict(ticket_id=other),
+        dict(ticket_round=2), dict(change_id=10), dict(reported_by="owner"),
+    ):
+        refused = client.post(ROUTE, json=PHONE | bad)
+        assert refused.status_code == 400, (bad, refused.text)
+        assert "hidden" not in refused.text
+    errors = [client.post(ROUTE, json=PHONE | dict(role="after", before_id=i)) for i in (other_id, 9876)]
+    assert errors[0].status_code == errors[1].status_code == 400 and errors[0].json() == errors[1].json()
+    assert snapshot() == initial
+    assert not factory.uploads
+    with factory.store.read() as conn:
+        path = evidence.file(conn, before)["path"]
+    Path(path).unlink()
+    initial = snapshot()
+    missing = client.post(ROUTE, json=pair)
+    assert missing.status_code == 400 and snapshot() == initial
+
+
+def test_another_round_cannot_claim_an_earlier_before_and_modules_can_be_off(factory):
+    client = turn(factory)
+    with factory.store.write() as conn:
+        conn.execute("INSERT INTO previews (ticket_id, rev, path, created_at) VALUES (?, 2, 'old', ?)",
+                     (factory.ticket_id, now()))
+    before = attach(client, role="before", preview_id=1)
+    factory.open()
+    with factory.store.write() as conn:
+        conn.execute("UPDATE changes SET merged_at = ?", (now(),))
+        conn.execute("UPDATE sessions SET state = 'done', key_hash = NULL")
+        conn.execute("UPDATE tickets SET state = 'done'")
+        work.follow_up(conn, factory.ticket_id, "Tester", "Keep percentages")
+        for module in ("ideas", "browser", "machines"):
+            conn.execute("INSERT OR REPLACE INTO module_switches VALUES (?, 0)", (module,))
+    new = turn(factory, branch="factory/1-settings-2")
+    assert "factory evidence list" in new.get("/session-api/help").json()["text"]
+    assert new.post(ROUTE, json=PHONE | dict(role="after", before_id=before)).status_code == 400
+    assert new.post(ROUTE, json=PHONE | dict(preview_id=1)).status_code == 409
+    attach(new, state="unknown", role="after")
+    first, second = new.get(ROUTE).json()["evidence"]
+    assert first["review"] == dict(ticket_round=1, change_id=1, role="before", reported_by="agent")
+    assert second["review"] == dict(ticket_round=2, role="after", state="unknown", reported_by="agent")
+
+
+def test_cli_keeps_the_capture_across_a_push_and_pairs_identical_text_names(factory, monkeypatch, tmp_path, capsys):
+    client = turn(factory)
+    monkeypatch.chdir(tmp_path)
+
+    def request(method, path, body=None):
+        if path == "/session-api/browser/screenshot":
+            return dict(data=PHONE["data"], note="", **body)
+        return client.request(method, path, json=body).raise_for_status().json()
+
+    monkeypatch.setattr(cli, "_call", request)
+    cli.main(["evidence", "list"])
+    assert "No evidence attached." in capsys.readouterr().out
+    cli.main(["screenshot", "http://localhost:3000", "--to", "phone.png", "--capture", "phone.json", "--changed", A])
+    capture = json.loads((tmp_path / "phone.json").read_text())
+    factory.open()
+    with factory.store.write() as conn:
+        conn.execute("UPDATE changes SET head_commit = ?", (B,))
+    cli.main(["evidence", "add", "phone.png", "--capture", "phone.json", "--role", "after"])
+    assert "Attached phone.png to the ticket as evidence.\nEvidence ID: 1" in capsys.readouterr().out
+    with pytest.raises(SystemExit, match="conflicts"):
+        cli.main(["evidence", "add", "phone.png", "--capture", "phone.json", "--source", "unknown"])
+    (tmp_path / "phone.png").write_bytes(b"a different file")
+    with pytest.raises(SystemExit, match="does not match"):
+        cli.main(["evidence", "add", "phone.png", "--capture", "phone.json"])
+    for words, args in (("Z, X, Y", ["before"]), ("X, Y, Z", ["after", "--before", "2"])):
+        (tmp_path / "order.txt").write_text(words)
+        cli.main(["evidence", "add", "order.txt", "--scenario", "order", "--role", *args])
+    cli.main(["evidence", "list"])
+    shown = capsys.readouterr().out
+    assert "ID 2  order.txt" in shown and "ID 3  order.txt" in shown and '"before_id": 2' in shown
+    assert A in shown and B not in shown and capture["captured_at"] in shown
+    first, before, after = client.get(ROUTE).json()["evidence"]
+    assert first["review"]["state"] == "changed" and first["review"]["source"] == "browser"
+    assert before["review"]["role"] == "before" and after["review"]["before_id"] == before["id"]
+
+
+def test_capture_records_are_optional_and_only_send_matching_facts(monkeypatch, tmp_path):
+    import io
+
+    monkeypatch.chdir(tmp_path)
+    sent = []
+
+    def request(method, path, body):
+        if path == "/session-api/browser/record":
+            return {"data": PHONE["data"], "failed": None, "size": "phone", "note": ""}
+        assert path == ROUTE
+        sent.append(body)
+        return {"message": "Attached."}  # an older server has no ID
+
+    def desktop(*args):
+        result = io.BytesIO(b"desktop")
+        result.headers = {"X-Factory-Machine": "book-reader"}
+        return result
+
+    monkeypatch.setattr(cli, "_call", request)
+    monkeypatch.setattr(cli, "_open", desktop)
+    with pytest.raises(SystemExit, match="full Git commit"):
+        cli.main(["record", "--capture", "bad.json", "--clean", "abc"])
+    cli.main(["record", "--step", "open http://localhost:3000", "--capture", "flow.json", "--clean", A])
+    cli.main(["desktop", "screenshot", "--on", "book-reader", "--capture", "desk.json", "--changed"])
+    cli.main(["evidence", "add", "recording.webm", "--capture", "flow.json"])
+    cli.main(["evidence", "add", "desktop-book-reader.png", "--capture", "desk.json"])
+    cli.main(["evidence", "add", "recording.webm"])
+    flow, desk, plain = sent
+    assert flow["source"] == "browser" and flow["commit_id"] == A and flow["state"] == "clean"
+    assert desk["source"] == "machine" and desk["machine"] == "book-reader" and desk["state"] == "changed"
+    assert "base_commit" not in desk and "commit_id" not in desk
+    assert flow["captured_at"] and desk["captured_at"]
+    assert all("sha256" not in body for body in sent)
+    assert set(plain) == {"name", "caption", "data"}

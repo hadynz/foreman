@@ -39,6 +39,8 @@ Read and write tickets adds filing, editing, commenting, answering questions, st
 closing tickets. These edits sync to GitHub Issues when issue sync is enabled for the
 repository. Starting work can spend money. The usual rules for automatic merges still
 apply. Neither token can approve or merge a change, change settings or manage the factory.
+Scripts receive the original attachment list without the private [evidence](evidence.md)
+capture details or comparison links, including when a write returns the ticket.
 Ticket activity can include owner replies and model selections for earlier turns. Give read
 access only to people or services that may see that history.
 Only a hash of the API token is stored. The Engine must keep the signing key to sign deliveries.

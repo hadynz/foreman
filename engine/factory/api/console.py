@@ -229,9 +229,10 @@ def mount(web: FastAPI, engine: Engine, require_owner: Callable[..., Owner]) -> 
             raise Refused("bad_kind", f'A ticket written here is "ship" or "idea". Got {kind!r}.')
         return kind
 
-    def _view(ticket_id: int) -> dict:
+    def _view(ticket_id: int, request: Request | None = None) -> dict:
         with store.read() as conn:
-            return {"ticket": work.ticket_view(conn, ticket_id, engine)}
+            private = request is None or "authorization" not in request.headers
+            return {"ticket": work.ticket_view(conn, ticket_id, engine, private_evidence=private)}
 
     # --- settings and notifications -------------------------------------------------------------
 
@@ -365,21 +366,21 @@ def mount(web: FastAPI, engine: Engine, require_owner: Callable[..., Owner]) -> 
         return {"rules": floor.rules_view()}
 
     @web.post("/api/choices/{choice_id}")
-    async def settle_choice(choice_id: int, body: AnswerBody, owner: Owner = signed_in):
+    async def settle_choice(choice_id: int, body: AnswerBody, request: Request, owner: Owner = signed_in):
         with store.write() as conn:
             ticket_id = work.settle_choice(conn, choice_id, body.answer, owner.name)
         engine.poke()
-        return _view(ticket_id)
+        return _view(ticket_id, request)
 
     @web.post("/api/tickets/{ticket_id}/edit")
-    async def edit_ticket(ticket_id: int, body: EditBody, owner: Owner = signed_in):
+    async def edit_ticket(ticket_id: int, body: EditBody, request: Request, owner: Owner = signed_in):
         with store.write() as conn:
             work.edit_ticket(conn, ticket_id, body.title, body.wanted, body.done_when)
         engine.poke()  # a ticket that has an issue has the edit written there
-        return _view(ticket_id)
+        return _view(ticket_id, request)
 
     @web.post("/api/tickets/{ticket_id}/close")
-    async def close_ticket(ticket_id: int, owner: Owner = signed_in):
+    async def close_ticket(ticket_id: int, request: Request, owner: Owner = signed_in):
         with store.write() as conn:
             stopped = work.close_ticket(conn, ticket_id, owner.name)
         for session_id in stopped:  # a turn that is running is cut off; its agent program is stopped with it
@@ -387,7 +388,7 @@ def mount(web: FastAPI, engine: Engine, require_owner: Callable[..., Owner]) -> 
             if task:
                 task.cancel()
         engine.poke()
-        return _view(ticket_id)
+        return _view(ticket_id, request)
 
     @web.post("/api/tickets/{ticket_id}/follow-up")
     async def follow_up(ticket_id: int, body: CommentBody, owner: Owner = signed_in):
@@ -773,7 +774,7 @@ def mount(web: FastAPI, engine: Engine, require_owner: Callable[..., Owner]) -> 
             return {"tickets": work.tickets(conn, kind)}
 
     @web.post("/api/tickets")
-    async def add_ticket(body: TicketBody, owner: Owner = signed_in):
+    async def add_ticket(body: TicketBody, request: Request, owner: Owner = signed_in):
         kind = _kind(body.kind)
         if kind != "idea" and body.project_id is None:
             raise Refused("bad_request", "The request is missing or has a wrong type for: project_id.")
@@ -800,21 +801,18 @@ def mount(web: FastAPI, engine: Engine, require_owner: Callable[..., Owner]) -> 
                 follow_up_from=body.follow_up_from,
             )
         engine.poke()
-        with store.read() as conn:
-            return {"ticket": work.ticket_view(conn, ticket_id, engine)}
+        return _view(ticket_id, request)
 
     @web.get("/api/tickets/{ticket_id}")
-    async def get_ticket(ticket_id: int, owner: Owner = signed_in):
-        with store.read() as conn:
-            return {"ticket": work.ticket_view(conn, ticket_id, engine)}
+    async def get_ticket(ticket_id: int, request: Request, owner: Owner = signed_in):
+        return _view(ticket_id, request)
 
     @web.post("/api/tickets/{ticket_id}/start")
-    async def start_ticket(ticket_id: int, owner: Owner = signed_in):
+    async def start_ticket(ticket_id: int, request: Request, owner: Owner = signed_in):
         with store.write() as conn:
             work.start(conn, ticket_id, owner.name)
         engine.poke()
-        with store.read() as conn:
-            return {"ticket": work.ticket_view(conn, ticket_id, engine)}
+        return _view(ticket_id, request)
 
     @web.post("/api/tickets/{ticket_id}/approve")
     async def approve_ticket(ticket_id: int, body: ApproveBody, owner: Owner = signed_in):
@@ -824,14 +822,13 @@ def mount(web: FastAPI, engine: Engine, require_owner: Callable[..., Owner]) -> 
             return {"ticket": work.ticket_view(conn, ticket_id, engine)}
 
     @web.post("/api/tickets/{ticket_id}/comments")
-    async def add_comment(ticket_id: int, body: CommentBody, owner: Owner = signed_in):
+    async def add_comment(ticket_id: int, body: CommentBody, request: Request, owner: Owner = signed_in):
         with store.write() as conn:
             work.owner_said(
                 conn, ticket_id, owner.name, body.body, body.adjustments, body.preview_id, pictures=body.pictures
             )
         engine.poke()
-        with store.read() as conn:
-            return {"ticket": work.ticket_view(conn, ticket_id, engine)}
+        return _view(ticket_id, request)
 
     # --- sessions -------------------------------------------------------------------------------
 

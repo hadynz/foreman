@@ -19,9 +19,11 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import io
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -32,6 +34,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Iterable
+from datetime import UTC, datetime
 
 JOB_FAILED, NOT_OVER = 3, 75  # exit codes of a job that failed, and of one that is not over yet
 WAIT = 110  # seconds `factory run` waits unless told otherwise: under the two minutes many agent programs allow a call
@@ -223,6 +226,29 @@ def _preview_publish(args: argparse.Namespace) -> None:
     print(_call("POST", "/session-api/preview", body)["message"])
 
 
+def _save_capture(args: argparse.Namespace, data: bytes, source: str, machine: str | None = None) -> None:
+    """An optional local record, explicitly supplied again on add. Never guess from a filename."""
+    path = args.capture
+    if not path:
+        return
+    record = {
+        "source": source, "captured_at": datetime.now(UTC).isoformat(), "sha256": hashlib.sha256(data).hexdigest(),
+    }
+    if args.clean is not None:
+        record.update(state="clean", commit_id=args.clean)
+    if args.changed is not None:
+        record.update(state="changed")
+        if args.changed:
+            record["base_commit"] = args.changed
+    if machine:
+        record["machine"] = machine
+    try:
+        with open(path, "x", encoding="utf-8") as file:
+            json.dump(record, file)
+    except OSError as problem:
+        sys.exit(f"factory: saved the evidence but could not create {path}: {problem.strerror}. Use a new file.")
+
+
 def _evidence_add(args: argparse.Namespace) -> None:
     try:
         with open(args.file, "rb") as file:
@@ -230,7 +256,38 @@ def _evidence_add(args: argparse.Namespace) -> None:
     except OSError as problem:
         sys.exit(f"factory: could not read {args.file}: {problem.strerror}. Give the path of a file you made.")
     body = {"name": os.path.basename(args.file), "caption": args.caption, "data": base64.b64encode(data).decode()}
-    print(_call("POST", "/session-api/evidence", body)["message"])
+    for key in ("role", "scenario", "source", "machine", "external", "state", "commit_id", "base_commit",
+                "captured_at", "preview_id", "before_id"):
+        if (value := getattr(args, key)) is not None:
+            body[key] = value
+    if args.capture:
+        try:
+            record = json.loads(_read(args.capture, "the capture record"))
+        except ValueError:
+            sys.exit("factory: give a JSON capture record.")
+        if not isinstance(record, dict) or record.pop("sha256", None) != hashlib.sha256(data).hexdigest():
+            sys.exit("factory: the capture record does not match this file.")
+        for key, value in record.items():
+            if key not in ("source", "machine", "external", "state", "commit_id", "base_commit", "captured_at"):
+                sys.exit("factory: unexpected field in the capture record.")
+            if key in body and body[key] != value:
+                sys.exit(f"factory: {key} conflicts with the capture record.")
+            body[key] = value
+    answer = _call("POST", "/session-api/evidence", body)
+    print(answer["message"])
+    if "id" in answer:
+        print(f"Evidence ID: {answer['id']}")
+
+
+def _evidence_list(_: argparse.Namespace) -> None:
+    answer = _call("GET", "/session-api/evidence")
+    print(f"Current ticket round: {answer['ticket_round']}")
+    if not answer["evidence"]:
+        print("No evidence attached.")
+    for item in answer["evidence"]:
+        print(f"ID {item['id']}  {item['name']}  {item['caption']}".rstrip())
+        if review := item.get("review"):
+            print("  " + json.dumps(review, ensure_ascii=False))
 
 
 def _report(args: argparse.Namespace) -> None:
@@ -434,17 +491,20 @@ def _desktop_screenshot(args: argparse.Namespace) -> None:
             file.write(picture)
     except OSError as problem:
         sys.exit(f"factory: could not write {path}: {problem.strerror}. Give --to a path inside your working copy.")
+    _save_capture(args, picture, "machine", machine)
     print(f"Saved a picture of the desktop of {machine} as {path}. {note or ''}".rstrip())
 
 
 # --- the evidence browser: a picture or a recording of the web pages a session is serving ----------
 
 
-def _keep(path: str, data: str, what: str) -> None:
+def _keep(path: str, data: str, what: str, args: argparse.Namespace) -> None:
     """Write what the Engine took out of the browser where the agent said."""
     try:
         with open(path, "wb") as file:
-            file.write(base64.b64decode(data))
+            contents = base64.b64decode(data)
+            file.write(contents)
+        _save_capture(args, contents, "browser")
     except OSError as problem:
         sys.exit(f"factory: could not write {path}: {problem.strerror}. Give --to a path inside your working copy.")
     except ValueError:
@@ -456,7 +516,7 @@ def _screenshot(args: argparse.Namespace) -> None:
     asked |= {"wait_until": args.wait_until, "wait_for": args.wait_for}
     taken = _call("POST", "/session-api/browser/screenshot", asked)
     path = args.to or "screenshot.png"
-    _keep(path, taken["data"], "picture")
+    _keep(path, taken["data"], "picture", args)
     print(f"Saved a picture of {taken['address']} ({taken['size']}) as {path}. {taken['note']}".rstrip())
 
 
@@ -470,7 +530,7 @@ def _record(args: argparse.Namespace) -> None:
         sys.exit(f"factory: a recording needs steps: {example}, or --steps-file.")
     taken = _call("POST", "/session-api/browser/record", {"steps": steps, "size": args.size})
     path = args.to or "recording.webm"
-    _keep(path, taken["data"], "recording")
+    _keep(path, taken["data"], "recording", args)
     if taken["failed"]:
         sys.exit(f"factory: {taken['failed']} What was recorded up to there is saved as {path}.")
     print(f"Saved a recording of {len(steps)} steps ({taken['size']}) as {path}. {taken['note']}".rstrip())
@@ -580,13 +640,33 @@ def parser() -> argparse.ArgumentParser:
     ask.set_defaults(run=_ask)
 
     evidence = commands.add_parser("evidence", help="attach what backs your claim: a screenshot, a recording, output")
-    evidence_commands = evidence.add_subparsers(dest="evidence_command", required=True, metavar="add")
-    add = evidence_commands.add_parser("add", help="attach one file to the ticket: a screenshot, a recording, output")
+    evidence_commands = evidence.add_subparsers(dest="evidence_command", required=True, metavar="add|list")
+    add = evidence_commands.add_parser(
+        "add", help="attach one file to the ticket and return its evidence ID",
+        description="Record the source, time and version when taking the file. Supply those facts here even if "
+        "you have pushed since. Omit unknown facts. Only the name, caption and usual uploads go to the code host.",
+    )
     add.add_argument("file", help="an image, a recording, or a text file of output")
     add.add_argument(
         "--caption", default="", metavar="WORDS", help="one sentence: what it shows and what you conclude from it"
     )
+    add.add_argument("--capture", metavar="FILE", help="use the matching JSON record saved at capture time")
+    add.add_argument("--role", choices=("prototype", "before", "after", "verification", "unspecified"),
+                     help="what this shows (verification means command or check output)")
+    add.add_argument("--scenario", help="name the same scenario on both sides of a comparison")
+    add.add_argument("--source", choices=("browser", "machine", "external", "unknown"),
+                     help="where the file came from (browser means the evidence browser)")
+    add.add_argument("--machine", help="name of the connected machine, required for source machine")
+    add.add_argument("--external", help="describe the run, required for source external")
+    add.add_argument("--state", choices=("clean", "changed", "unknown"), help="working copy at capture")
+    add.add_argument("--commit", dest="commit_id", metavar="SHA", help="full commit ID, required for clean only")
+    add.add_argument("--base", dest="base_commit", metavar="SHA", help="optional full base ID for changed only")
+    add.add_argument("--captured-at", metavar="TIME", help="capture time in ISO 8601 with a time zone")
+    add.add_argument("--preview", dest="preview_id", type=int, metavar="ID", help="prototype ID on this ticket")
+    add.add_argument("--before", dest="before_id", type=int, metavar="ID", help="baseline evidence ID for an after")
     add.set_defaults(run=_evidence_add)
+    listing = evidence_commands.add_parser("list", help="read this ticket's evidence IDs, capture facts and links")
+    listing.set_defaults(run=_evidence_list)
 
     report = commands.add_parser(
         "report", help="tell the owner how the work is going, or with --done that it is finished"
@@ -709,6 +789,16 @@ def parser() -> argparse.ArgumentParser:
     flow.add_argument("--size", default="desktop", metavar="SIZE", help=size_help)
     flow.add_argument("--to", metavar="FILE", help="where to save it (default: recording.webm, where you are)")
     flow.set_defaults(run=_record)
+    for capture in (picture, flow, shot):
+        capture.add_argument(
+            "--capture", metavar="FILE",
+            help="save the source, time and file digest in a new JSON file for factory evidence add --capture",
+        )
+
+        version = capture.add_mutually_exclusive_group()
+        version.add_argument("--clean", metavar="SHA", help="record a clean commit in --capture (full ID)")
+        version.add_argument("--changed", nargs="?", const="", metavar="BASE",
+                              help="record a changed copy in --capture, optionally with its full base ID")
 
     own = commands.add_parser(
         "browser",
@@ -724,6 +814,13 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> None:
     args = parser().parse_args(argv)
+    if hasattr(args, "clean") and (args.clean is not None or args.changed is not None):
+        if not args.capture:
+            sys.exit("factory: give --capture FILE to save the version with the capture.")
+        commit = args.clean if args.clean is not None else args.changed
+        if commit or args.clean is not None:
+            if not re.fullmatch(r"[0-9a-fA-F]{40}(?:[0-9a-fA-F]{24})?", commit) or not commit.strip("0"):
+                sys.exit("factory: give a full Git commit ID (40 or 64 hexadecimal digits).")
     args.run(args)
 
 
