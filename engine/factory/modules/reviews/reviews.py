@@ -34,7 +34,7 @@ from factory.agents import prices
 from factory.auth import Refused
 from factory.connectors.local import MAIN
 from factory.delivery import NOT_MERGED
-from factory.modules.reviews import test_time
+from factory.modules.reviews import measures, test_time, timing
 from factory.procs import Place
 from factory.record import working_seconds
 from factory.sessions import NOTHING_REPORTED, last_words
@@ -200,19 +200,21 @@ def _span(total: float) -> str:
     return f"{total // 86400}d {total % 86400 // 3600}h"
 
 
-def _in_phases(phases: list[sqlite3.Row]) -> dict[str, int]:
-    """Seconds a ticket spent in each state, from its recorded moves."""
-    moves = list(phases)
+def _in_phases(phases: list[sqlite3.Row], written: str) -> tuple[dict[str, int], list[tuple[str, str]]]:
+    """The whole ticket to one cutoff, retaining each separate visit to Working."""
     spent: dict[str, int] = {}
-    for n, move in enumerate(moves):
-        if n + 1 < len(moves):
-            until = moves[n + 1]["at"]
+    working = []
+    for n, move in enumerate(phases):
+        if n + 1 < len(phases):
+            until = phases[n + 1]["at"]
         elif move["state"] in ("done", "closed"):
-            continue  # it is over: no more time is spent
+            continue
         else:
-            until = None
+            until = written
         spent[move["state"]] = spent.get(move["state"], 0) + seconds(move["at"], until)
-    return spent
+        if move["state"] == "working":
+            working.append((move["at"], until))
+    return spent, working
 
 
 def _moved(updates: int, conflicts: int, stops: int) -> str:
@@ -256,10 +258,12 @@ def _projects(conn: sqlite3.Connection) -> list[str]:
 
 def report(conn: sqlite3.Connection, review_id: int | None = None) -> str:
     """The last days' work as a file of facts, from the store alone: nothing here is a judgement."""
+    written = now()
     since = _since()
     config = settings.read(conn)
     tickets = conn.execute(
-        f"SELECT t.id, t.key, t.title, t.kind, t.state, t.source, t.prototype_first, "
+        "SELECT t.id, t.key, t.title, t.kind, t.state, t.source, t.prototype_first, t.repo_id, "
+        "(SELECT min(p.at) FROM ticket_phases p WHERE p.ticket_id = t.id AND p.state = 'working') AS first_work, "
         f"(SELECT p.key FROM tickets p WHERE p.id = t.parent_id) AS parent, {work.PROJECT_OF} FROM tickets t "
         "JOIN projects a ON a.id = t.project_id WHERE t.kind != 'review' AND (EXISTS (SELECT 1 FROM ticket_phases p "
         "WHERE p.ticket_id = t.id AND p.at >= ?) OR EXISTS (SELECT 1 FROM turns u "
@@ -273,8 +277,11 @@ def report(conn: sqlite3.Connection, review_id: int | None = None) -> str:
     out = [
         "# Run report",
         "",
-        f"Written {now()} (UTC) from the factory's own record. It covers every ticket that moved or was worked on "
-        f"since {since}, {len(tickets)} in all. Phase times are over each ticket's whole life, and every time is UTC. "
+        f"Written {written} (UTC) from the factory's own record. It covers every ticket that moved or was worked on "
+        f"since {since}, {len(tickets)} in all. All times are UTC. A start is the first move to Working. "
+        "Phase and turn times cover each ticket's whole life. Working is elapsed time in that state. "
+        "Coverage counts overlapping turns once, including machine waits. Uncovered time has no recorded cause. "
+        "Turn work sums timed turns less machine waits. It excludes uncovered time. "
         "Estimates use standard short-context API list prices and short cache writes, separate from reported cost. "
         "Test time counts elapsed seconds of recognized local test commands, counting overlaps once. "
         "A 0 is a count that was kept and "
@@ -293,6 +300,7 @@ def report(conn: sqlite3.Connection, review_id: int | None = None) -> str:
     totals = {
         "turns": 0,
         "work": 0,
+        "untimed": 0,
         "owner": 0,
         "input": 0,
         "output": 0,
@@ -312,12 +320,12 @@ def report(conn: sqlite3.Connection, review_id: int | None = None) -> str:
     totals |= {"cost": 0.0, "priced": 0, "unpriced": 0, "unpriced_input": 0}
     body: list[str] = []
     for ticket in tickets:
-        body += ["", *_ticket(conn, ticket, totals)]
+        body += ["", *_ticket(conn, ticket, totals, written)]
     out += [
         "",
         "## In all",
         "",
-        f"- Turns: {totals['turns']}, working for {_span(totals['work'])}",
+        f"- Turns: {totals['turns']}, {timing.turn_time(totals['turns'], totals['work'], totals['untimed'])}",
         f"- Tokens: {totals['input']} in, {totals['output']} out",
         f"- Cost reported: ${totals['cost']:.2f}, by {totals['priced']} sessions. Sessions that reported no cost in "
         f"money: {totals['unpriced']}, using {totals['unpriced_input']} tokens in"
@@ -342,18 +350,38 @@ def report(conn: sqlite3.Connection, review_id: int | None = None) -> str:
         "## Tickets",
         *body,
     ]
-    earlier = conn.execute(
-        f"SELECT t.key, t.title, t.state, {work.PROJECT_OF}, r.key AS review FROM tickets t "
-        "JOIN tickets r ON r.id = t.parent_id JOIN projects a ON a.id = t.project_id "
-        "WHERE r.kind = 'review' AND r.id != ? AND t.created_at >= ? ORDER BY t.id",
-        (review_id or 0, (datetime.now(UTC) - timedelta(days=EARLIER)).strftime(FORM)),
-    ).fetchall()
+    cutoff = (at(written) - timedelta(days=EARLIER)).strftime(FORM)
     out += ["", "## What earlier reviews suggested", ""]
-    out += [
-        f"- {row['key']} ({row['project']}, from {row['review']}, now {row['state']}): {row['title']}"
-        for row in earlier
-    ] or ["None."]
+    out += _earlier(conn, review_id, cutoff, tickets) or ["None."]
     return "\n".join(out) + "\n"
+
+
+def _earlier(conn: sqlite3.Connection, review_id: int | None, cutoff: str, tickets: list[sqlite3.Row]) -> list[str]:
+    rows = conn.execute(
+        f"SELECT t.key, t.title, t.state, t.wanted, t.done_when, t.repo_id, {work.PROJECT_OF}, r.key AS review, "
+        "(SELECT max(p.at) FROM ticket_phases p WHERE p.ticket_id = t.id AND p.state = 'done') AS completed "
+        "FROM tickets t JOIN tickets r ON r.id = t.parent_id JOIN projects a ON a.id = t.project_id "
+        "WHERE r.kind = 'review' AND r.id != ? AND (t.created_at >= ? OR completed >= ?) ORDER BY t.id",
+        (review_id or 0, cutoff, cutoff),
+    )
+    lines = []
+    for row in rows:
+        lines.append(f"- {row['key']} ({row['project']}, from {row['review']}, now {row['state']}): {row['title']}")
+        if row["state"] != "done":
+            continue
+        completed = row["completed"]
+        lines.append(f"  - Completed {completed or 'at an unknown time'}")
+        if completed:
+            later = [
+                t["key"] for t in tickets
+                if t["repo_id"] == row["repo_id"] and t["first_work"] and t["first_work"] > completed
+            ]
+            listed = ", ".join(later[:12]) or "none"
+            if len(later) > 12:
+                listed += f" and {len(later) - 12} more"
+            lines.append(f"  - Later starts in this report (same repository): {listed}")
+        lines.extend(f"  - {item}" for item in measures.summary(row["wanted"], row["done_when"]))
+    return lines
 
 
 SHORT = 300  # characters of a question the report gives
@@ -369,7 +397,7 @@ def _later(when: str, by: int) -> str:
     return (at(when) + timedelta(seconds=by)).strftime(FORM)
 
 
-def _timeline(phases: list[sqlite3.Row]) -> list[str]:
+def _timeline(phases: list[sqlite3.Row], written: str) -> list[str]:
     """Each move of a ticket, in order, with how long it stayed there."""
     lines = []
     for n, move in enumerate(phases):
@@ -377,7 +405,7 @@ def _timeline(phases: list[sqlite3.Row]) -> list[str]:
         if n + 1 < len(phases):
             stay = f", {_span(seconds(move['at'], phases[n + 1]['at']))}"
         elif move["state"] not in ("done", "closed"):
-            stay = f", {_span(seconds(move['at']))} so far"
+            stay = f", {_span(seconds(move['at'], written))} so far"
         words = PHASE_WORDS.get(move["state"], move["state"])
         lines.append(f"  - {move['at']} {words}{stay} (moved by {move['by']}{_why(move)})")
     return lines
@@ -576,12 +604,12 @@ def _cost(turns: list[sqlite3.Row]) -> str:
     return "; ".join(words)
 
 
-def _ticket(conn: sqlite3.Connection, ticket: sqlite3.Row, totals: dict) -> list[str]:
+def _ticket(conn: sqlite3.Connection, ticket: sqlite3.Row, totals: dict, written: str) -> list[str]:
     ticket_id = ticket["id"]
     phases = conn.execute(
         "SELECT id, at, state, by, why FROM ticket_phases WHERE ticket_id = ? ORDER BY id", (ticket_id,)
     ).fetchall()
-    spent = _in_phases(phases)
+    spent, working = _in_phases(phases, written)
     sessions = conn.execute(
         f"SELECT id, agent, {work.SESSION_MODEL}, level, state, end_reason, restarts, started_at, ended_at "
         "FROM sessions WHERE ticket_id = ? ORDER BY id",
@@ -628,7 +656,10 @@ def _ticket(conn: sqlite3.Connection, ticket: sqlite3.Row, totals: dict) -> list
                         v["reason"] not in (verification.ABSENT, verification.PASSED)) for v in observations)
     totals["unsupported"] += unsupported
     owner = sum(spent.get(state, 0) for state in OWNERS) - withdrawn
-    work_time = sum(working_seconds(t) for t in turns)
+    timed = [t for t in turns if timing.timed(t)]
+    work_time = sum(working_seconds(t) for t in timed)
+    missing = len(turns) - len(timed)
+    totals["untimed"] += missing
     used = [t for t in turns if t["input_tokens"] is not None]
     costs = [t["cost_usd"] for t in turns if t["cost_usd"] is not None]
     stopped = [s for s in sessions if s["state"] == "failed"]
@@ -656,8 +687,10 @@ def _ticket(conn: sqlite3.Connection, ticket: sqlite3.Row, totals: dict) -> list
         filed = phases[0]["by"] if phases else "not recorded"
         lines.append(f"- Filed from {ticket['parent']}, by {filed}")
     lines.append(f"- Time in each phase: {in_words or 'none recorded'}")
+    if working or turns:
+        lines.append(f"- {timing.coverage(working, turns)}")
     lines.append("- Timeline, each move in order (UTC):" if phases else "- Timeline: none recorded")
-    lines += _timeline(phases)
+    lines += _timeline(phases, written)
     lines.append(f"- Waited on the owner: {_span(owner)}")
     if unsupported:
         lines.append(f"- Unsupported no-check approvals: {unsupported}")
@@ -741,7 +774,7 @@ def _ticket(conn: sqlite3.Connection, ticket: sqlite3.Row, totals: dict) -> list
     ran = sum(seconds(j["started_at"], j["ended_at"]) for j in jobs if j["started_at"] and j["ended_at"])
     lines.append(
         f"- Connected machines: {len(jobs)} jobs ({ended}), running for {_span(ran)}; "
-        f"its sessions waited {_span(machine_wait)} for a machine's turn"
+        f"its sessions waited {timing.duration(machine_wait)} for a machine's turn"
     )
     by_session = {s["id"]: [t for t in turns if t["session_id"] == s["id"]] for s in sessions}
     holds = [_holds(by_session[s["id"]], s) for s in sessions]
@@ -750,7 +783,7 @@ def _ticket(conn: sqlite3.Connection, ticket: sqlite3.Row, totals: dict) -> list
         f"- Usage-limit holds: {sum(n for n, _ in holds)}, held for {_span(sum(h for _, h in holds))} in all. "
         f"Turns cut off by a restart of the factory: {restarts}"
     )
-    lines.append(f"- Turns: {len(turns)}, working for {_span(work_time)}")
+    lines.append(f"- Turns: {len(turns)}, {timing.turn_time(len(turns), work_time, missing)}")
     if used:
         lines.append(f"- Tokens: {_tokens(turns)}; {_ticket_cost(sessions, by_session)}")
     timings = {s["id"]: test_time.measured(conn, s["id"]) for s in sessions}
@@ -758,6 +791,8 @@ def _ticket(conn: sqlite3.Connection, ticket: sqlite3.Row, totals: dict) -> list
     lines.append("- Sessions:" if sessions else "- Sessions: none")
     for session in sessions:
         own = by_session[session["id"]]
+        timed_own = [t for t in own if timing.timed(t)]
+        turn_time = timing.turn_time(len(own), sum(working_seconds(t) for t in timed_own), len(own) - len(timed_own))
         pick = "/".join(part for part in (session["agent"], session["model"], session["level"]) if part)
         why = " ".join((session["end_reason"] or "").split())[:300].rstrip(".")
         if why.startswith("Your change was closed on "):
@@ -767,7 +802,7 @@ def _ticket(conn: sqlite3.Connection, ticket: sqlite3.Row, totals: dict) -> list
         lines.append(
             f"  - Session {session['id']} ({pick}), {span}: "
             f"{ending.get(session['state'], 'still ' + session['state'])}. "
-            f"Turns: {len(own)}, working for {_span(sum(working_seconds(t) for t in own))}; "
+            f"Turns: {len(own)}, {turn_time}; "
             f"tokens {_tokens(own)}; {_cost(own) if own else 'no turns'}"
         )
         if own:
