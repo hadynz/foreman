@@ -34,6 +34,10 @@ covers:
 A **session** holds the work on one ticket across as many turns as it takes. It works
 apart from every other session.
 
+While the session waits, the factory can test its commit against the latest main branch
+without changing the session’s branch. If they conflict, the same session gets the file names
+and a turn to resolve them. The new commit goes through checks again.
+
 - An **agent** is a coding-agent program the factory can drive. Two are built in: Claude Code and
   Codex.
 - An **adapter** is the part of the Engine that drives one agent program and reports what it does:

@@ -22,6 +22,10 @@ pull requests and issue sync. You only need to connect it once. If you already h
 connection, keep it. Its repository choices, owners, upload token and notification address
 still apply.
 
+If a change stays in Checks, open the ticket for the reason. Check whether GitHub has
+started its workflows and whether the App can still read the repository and checks. A protected
+branch with no visible results needs investigation before approval.
+
 ## Before you start
 
 - You are signed in to the Console as an owner.

@@ -341,6 +341,11 @@ description and check results. If the change needs your approval, choose **Appro
 and confirm, or **Ask for a change** to send the agent back. The ticket's card on the Bench
 shows its newest pictures.
 
+The latest update identifies the revision when results are missing, unreadable or from another
+commit. It says when Foreman has verified that no checks apply. A conflict sends the work back
+to the agent and removes **Approve and merge**. Once the agent has resolved it, review the
+new revision and its own results.
+
 An agent can also leave you a choice when its work is finished. The choice does not hold the
 work up. You pick an option on the ticket's page, or dismiss it. On a ticket that is done, a pick
 reopens it as a follow-up, so that an agent does what you picked. "Leave it" is kept on the ticket

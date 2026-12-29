@@ -78,6 +78,8 @@ The Engine looks up an agent, code host, ticket source or notification channel b
 One GitHub App connection provides two roles. The code host handles branches, pull requests
 and checks. It supplies the failed check's log even when no test is named. Foreman saves
 the check details as it watches them, so a cancelled watch retains the last observation.
+For an empty list the module also reads the main branch's protection and looks for check
+suites on the change and on main. If those reads fail, the change waits in Checks.
 GitHub also says whether each check was given a runner, and what it said about one that was not
 started. The ticket source reads and updates issues, assignees, comments and labels. You can switch
 off issue sync for a repository and still ship changes there from Console tickets.

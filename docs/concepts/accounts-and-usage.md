@@ -260,6 +260,10 @@ turns without usage reports. Pending and unavailable mean the count is unknown.
      reason, apart from the checks that failed. They count as no round sent back to the agent
    - how often the main branch moved under its change (brought up to date, or a conflict sent
      back to the agent)
+   - each uncertain check decision, the revisions Foreman could identify and the reason it
+     waited or stopped. The report counts unsupported requests for approval against the earlier
+     Foreman figure of 3 in 47 check rounds. It separates conflicts found before approval from
+     requests withdrawn for conflicts and excludes those withdrawn waits from owner decision time
    - waits for a connected machine, usage-limit holds and restarts, given as 0 where there were
      none
    - each turn that ended without a question or a report, with the agent's last words

@@ -41,6 +41,7 @@ covers:
   - engine/factory/modules/github/api.py
   - engine/factory/engine.py
   - engine/factory/delivery.py
+  - engine/factory/verification.py
   - engine/factory/check_failures.py
   - engine/factory/after_merge.py
   - engine/factory/builds.py
@@ -132,7 +133,11 @@ drift apart.
    - Home refreshes when a check or trial starts, even while the ticket stays in Checks.
      A job on a previous commit cannot light up the current one.
    - Checks still running: it keeps waiting. After an hour it asks you.
-   - No check reported after three minutes: the repository has none, and that counts as passed.
+   - No results yet? Foreman checks both revisions for workflow files, looks for previous checks
+     in this repository and asks the host about branch protection and check suites. Only a
+     confirmed absence lets the change proceed. A missing result, an unreadable reply or a result
+     for another commit keeps it in Checks. After 12 inconclusive reads, Foreman tells you once.
+     Check the change on the host and press **Start** once the problem is resolved.
    - A check failed: the session is woken with what failed. It is told the failing tests by name
      and what they printed, read from the check's log on the code host and cut to a few thousand
      characters, so it can tell a failure of its own from one that has nothing to do with its
@@ -157,8 +162,7 @@ drift apart.
    - The code host may refuse the merge because the main branch moved on while the change
      waited. The factory then finds out which of three things happened, and the ticket says so.
    - The change only fell behind: the factory merges the main branch into it and checks it again.
-     Then it merges. If you had already approved it, it merges without asking you again. The
-     session carries on.
+     If your approval is required, you review the new commit before it merges.
    - The change conflicts with the main branch: its own session is woken with the files in
      conflict, settles them and reports done again.
    - Neither: the code host's own rules held it, and the ticket waits for you.

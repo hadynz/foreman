@@ -179,6 +179,31 @@ class WithMain:
     files: tuple[str, ...] = ()
 
 
+async def merge_tree(gate: Path, commit: str, main: str) -> tuple[str, tuple[str, ...]]:
+    """Test two revisions without moving either branch. An empty tree means a confirmed conflict."""
+    tried = await run(
+        ["git", "merge-tree", "--write-tree", "--name-only", "--no-messages", commit, main],
+        cwd=gate,
+        env=engine_env(),
+        check=False,
+    )
+    if tried.code not in (0, 1):
+        raise RuntimeError(f"The main branch could not be merged in: {tried.text.strip()[-300:] or 'no output'}")
+    tree, *files = tried.out.split("\n")
+    if tried.code == 1:
+        return "", tuple(name for name in files if name)
+    if not tree:
+        raise RuntimeError("Git returned no merge tree.")
+    return tree, ()
+
+
+async def has_workflows(gate: Path, commit: str) -> bool:
+    paths = await run(
+        ["git", "ls-tree", "--name-only", "-r", commit, "--", ".github/workflows/"], cwd=gate, env=engine_env()
+    )
+    return any(name.endswith((".yml", ".yaml")) for name in paths.out.splitlines())
+
+
 async def with_main(gate: Path, access: GitAccess, branch: str, commit: str, main_branch: str) -> WithMain:
     """Bring `branch`, which stands at `commit`, up to date with the gate's copy of the main branch.
 
@@ -190,17 +215,9 @@ async def with_main(gate: Path, access: GitAccess, branch: str, commit: str, mai
     current = await run(["git", "merge-base", "--is-ancestor", main, commit], cwd=gate, env=env, check=False)
     if current.code == 0:
         return WithMain("current")
-    tried = await run(
-        ["git", "merge-tree", "--write-tree", "--name-only", "--no-messages", commit, main],
-        cwd=gate,
-        env=env,
-        check=False,
-    )
-    if tried.code not in (0, 1):
-        raise RuntimeError(f"The main branch could not be merged in: {tried.text.strip()[-300:] or 'no output'}")
-    tree, *files = tried.out.split("\n")
-    if tried.code == 1:
-        return WithMain("conflict", files=tuple(name for name in files if name))
+    tree, files = await merge_tree(gate, commit, main)
+    if not tree:
+        return WithMain("conflict", files=files)
     who = {
         "GIT_AUTHOR_NAME": access.author_name,
         "GIT_AUTHOR_EMAIL": access.author_email,
