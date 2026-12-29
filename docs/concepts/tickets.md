@@ -9,6 +9,11 @@ terms:
   - Notification
 covers:
   - console/src/pages/ticket.tsx
+  - console/src/pages/tickets.tsx
+  - console/src/components/work-list.tsx
+  - console/src/components/work-row.tsx
+  - console/src/components/bulk-actions.tsx
+  - console/src/modules/ideas/ideas.tsx
   - console/src/bench/composer.tsx
   - console/src/lib/creation.ts
   - engine/factory/modules/github/__init__.py
@@ -123,13 +128,28 @@ So each fact has one writer:
 
 ### Writing and starting a ticket
 
-1. Write the ticket in the Console (Tickets, New ticket), or open an issue in the repository.
+1. Choose **New ticket** in the phone menu or on **Home** on a larger screen. You can also
+   open an issue in the repository.
 2. Press Start in the Console. On GitHub, assign the issue to one engineer and add `ready`.
 3. The ticket is up next. The queue takes priority tickets first, then the oldest.
 
 A ticket written in the Console, for a repository whose issues are taken, is made an issue there.
 It keeps its own key, such as `T-12`, and the Console shows the issue's number beside it. A
 ticket that started as an issue has the issue's number as its key, such as `#12`.
+
+### Filtering and selecting work
+
+In **Tickets**, **Ideas** or **By stage**, choose **Status** and **Project** together to narrow
+the list. Choose several projects or statuses to include any of them. **No project** finds
+ideas you saved without choosing a project. With issue sync on, **Tickets** also lets you
+choose **Mine** or **Unassigned**. Use **Clear filters** to see the whole list again.
+
+Press **Select**, then tap individual rows or **All shown**. In **By stage** this includes
+only the tickets in the displayed groups, leaving any completions behind **Show more** alone.
+Choose **Actions** to mark tickets as priority, remove priority, shelve ideas or resume them.
+Review the titles and any items marked **Skipped** before pressing **Apply**. You can cancel
+without changing anything. If an update fails, the list identifies the item and says why.
+Open an individual ticket to approve or close it.
 
 ### Pictures in your words
 

@@ -38,6 +38,11 @@ export function useConfirm() {
 }
 const NOTHING = () => {};
 
+/** Starting another selection retires the result of the last one. */
+export function useDismissConfirmation() {
+  return React.use(Context)?.dismiss ?? NOTHING;
+}
+
 /** Where the confirmation shows. `frame`: the page frame's own slot, which stands down while a page has set one. */
 export function ConfirmationSlot({ frame, className }: { frame?: boolean; className?: string }) {
   const confirmations = React.use(Context);

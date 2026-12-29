@@ -34,6 +34,7 @@ covers:
   - console/src/bench/stage.tsx
   - console/src/bench/use-attention.ts
   - console/src/pages/home.tsx
+  - console/src/components/board.tsx
   - console/src/components/shell.tsx
   - console/src/bench/mark.ts
   - console/src/bench/bench.css
@@ -217,8 +218,11 @@ place to write the next ticket or idea. On a phone the folded F sits beside its 
 factory still needs setup, the readiness list comes first.
 
 **By stage** is a page of its own. It lists what needs you, then every ticket in progress in the
-phase it is in: in **Board** columns on wide screens and as a list on narrow ones. Its **Columns**
-choices and the Bench's **Show** choices are the same, remembered on this device.
+phase it is in. Wide screens show columns and phones show a list with section headings.
+[Filter and select tickets](tickets.md#filtering-and-selecting-work) in either layout.
+**Status** starts with the Bench's **Show** choices for drafts and completions. When all
+the active stages are shown, changing whether to include drafts or completions also updates
+**Show** on this device. Filtering to just **Working**, for example, leaves the Bench alone.
 
 Choose **Project** at the bottom to see the production line. The first time you open
 Bench, tickets and plans from every project share one line. Each package has a stripe

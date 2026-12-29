@@ -115,7 +115,8 @@ test("a fresh install: claim it, see Home, sign out, sign in", async () => {
   // A ticket is work in a project, so without one New ticket points to Projects.
   await go("Tickets");
   await page.getByText("No tickets yet.").waitFor();
-  await page.getByRole("link", { name: "New ticket" }).click();
+  await openMenu();
+  await menu.getByRole("link", { name: "New ticket" }).click();
   await page.waitForURL(`${base}/tickets/new`);
   await page.getByText("There are no projects yet").waitFor();
   assert.equal(await page.getByLabel("Title").count(), 0);

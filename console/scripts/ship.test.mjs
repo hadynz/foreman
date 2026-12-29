@@ -67,7 +67,8 @@ test("development mode: add a repository, ship a ticket, answer the agent's ques
   };
   const writeTicket = async (title, wanted, doneWhen) => {
     await openPage("Tickets", "/tickets");
-    await page.getByRole("link", { name: "New ticket" }).click();
+    await openMenu();
+    await menu.getByRole("link", { name: "New ticket" }).click();
     await page.waitForURL(`${base}/tickets/new`);
     assert.equal(await page.getByRole("button", { name: /Project/ }).innerText(), PROJECT);
     await page.getByLabel("Prototype first").waitFor();
@@ -239,13 +240,14 @@ test("development mode: add a repository, ship a ticket, answer the agent's ques
   assert.equal(await wanted.isVisible(), false);
 
   // Home: the factory is ready, so the readiness list is gone, and the Bench offers to write a ticket. On a phone its
-  // bar stays quiet, and the full form for a new ticket is on By stage.
+  // bar stays quiet, and the full form for a new ticket is in the menu.
   await openPage("Home", "/");
   await page.getByRole("textbox", { name: "Describe your work" }).waitFor();
   assert.equal(await page.getByRole("list", { name: "Readiness" }).count(), 0);
   await shot(page, "home-ready-390");
   await openPage("By stage", "/stages");
-  await page.getByRole("link", { name: "New ticket" }).click();
+  await openMenu();
+  await menu.getByRole("link", { name: "New ticket" }).click();
   await page.waitForURL(`${base}/tickets/new`);
 
   // A session that failed, which the fake agent does not do by itself: the Engine's answers about the first ticket

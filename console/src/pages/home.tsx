@@ -25,8 +25,8 @@ export function Home({ signed }: { signed: Signed }) {
   const ready = readiness.data?.ready;
   return (
     // Until the factory is ready, the page's heading is the sentence that says so. On a phone the bar stays quiet:
-    // the menu, the mark and the name, and the notifications. The full form for a new ticket is on Tickets and
-    // By stage, and on a wider screen here too.
+    // the menu, the mark and the name, and the notifications. The full form for a new ticket is in the phone menu
+    // and on a wider screen here too.
     <Shell signed={signed} homeOverview={overview} brand crumbs={[{ label: "Bench" }]} heading={ready !== false}
            action={ready && (
              <BarAction asChild className="max-md:hidden">
@@ -80,13 +80,10 @@ function Readiness({ readiness }: { readiness: LoadedData<Awaited<ReturnType<typ
 /** By stage: what needs the owner as a list, then every ticket in progress in the phase it is in, as a board of
     columns or, on a phone, a list of sections. Its filters are the ones the Bench shows too. */
 export function ByStage({ signed }: { signed: Signed }) {
-  const readiness = useLoaded(api.readiness, signed.onSignedOut, ["readiness"]);
   const overview = useLoaded(api.overview, signed.onSignedOut, ["overview"]);
   const work = useHomeWork(signed);
-  const ready = readiness.data?.ready;
   return (
-    <Shell signed={signed} homeOverview={overview} title="By stage"
-           action={ready && <BarAction asChild><Link to="/tickets/new">New ticket</Link></BarAction>}>
+    <Shell signed={signed} homeOverview={overview} title="By stage">
       {(overview.data || overview.error) && (
         <Loaded from={overview}>
           {(data) => {
@@ -113,7 +110,7 @@ export function ByStage({ signed }: { signed: Signed }) {
           }}
         </Loaded>
       )}
-      <TicketsInProgress signed={signed} canWrite={ready ?? false} work={work} />
+      <TicketsInProgress signed={signed} work={work} />
     </Shell>
   );
 }
