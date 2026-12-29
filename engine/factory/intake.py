@@ -419,6 +419,8 @@ def _origin(conn: sqlite3.Connection, ticket: Mapping) -> str:
     read from an issue."""
     if ticket["source"] != "console":
         return ""
+    if ticket["follow_up_context"]:
+        return f"Written in the factory's Console by {ticket['created_by']} as a follow-up."
     parent = conn.execute("SELECT kind, title FROM tickets WHERE id = ?", (ticket["parent_id"],)).fetchone()
     if parent and parent["kind"] == "review":
         return "Suggested by the factory's run review."

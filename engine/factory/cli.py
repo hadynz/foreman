@@ -93,6 +93,8 @@ def _ticket_show(_: argparse.Namespace) -> None:
         print("An idea: it belongs to no project yet.\n")
     if ticket.get("prototype_first"):
         print("This ticket asks for a prototype, and the owner's answer, before any code.\n")
+    if context := ticket.get("follow_up_context"):
+        _follow_up_context(context)
     print(f"What is wanted:\n{ticket['wanted']}\n")
     _pictures(ticket.get("pictures"), "The owner pasted these pictures with the ticket")
     print(f"What done looks like:\n{ticket['done_when'] or '(not stated)'}\n")
@@ -113,6 +115,22 @@ def _ticket_show(_: argparse.Namespace) -> None:
             revision = f"Prototype revision {comment['preview_rev']} (ID {comment['preview_id']})\n"
         print(f"\n[{comment['created_at']}] {comment['who']} ({comment['author']}):\n{revision}{comment['body']}")
         _pictures(comment.get("pictures"), "The owner pasted these pictures with it")
+
+
+def _follow_up_context(context: dict) -> None:
+    """Keep the earlier thread visibly separate from the new request and its own comments."""
+    print(f"Background from {context['key']} (completed ticket, for reference only):")
+    lines = [context["title"], "Original request: " + context["wanted"]]
+    if context["done_when"]:
+        lines.append("Done when: " + context["done_when"])
+    comments = context["comments"]
+    last = next((c for c in reversed(comments) if c["who"] == "agent"), None)
+    for comment in comments:
+        label = "Final report" if comment is last else comment["who"]
+        lines.append(f"{label}: {comment['body']}")
+    for line in "\n".join(lines).splitlines():
+        print(f"> {line}")
+    print("\nCurrent ticket:")
 
 
 def _pictures(pictures: list[dict] | None, intro: str) -> None:

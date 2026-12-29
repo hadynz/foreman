@@ -601,6 +601,7 @@ def add_ticket(
     priority: bool = False,
     kind: str = "ship",
     parent_id: int | None = None,
+    follow_up_from: int | None = None,
     prototype_first: bool = False,
     issue: int | None = None,
     repo_id: int | None = None,
@@ -627,6 +628,15 @@ def add_ticket(
     title = _text(title, "A ticket's title", 200)
     wanted = _text(wanted, "What is wanted", 20_000)
     done_when = _text(done_when, "What done looks like", 20_000, least=0)
+    context = None
+    if follow_up_from is not None:
+        original = _ticket(conn, follow_up_from)
+        if kind != "ship" or original["kind"] in NO_FOLLOW_UP or original["state"] != "done":
+            raise Refused("not_done", "Only a finished ticket or plan can give context to a new ticket.", 409)
+        if project_id != original["project_id"] or repo_id not in (None, original["repo_id"]):
+            raise Refused("wrong_repository", "Keep this follow-up in the original project and repository.", 409)
+        repo_id, parent_id = original["repo_id"], follow_up_from
+        context = _follow_up_context(conn, original)
     if kind == "idea" and project_id is not None and _is_project(conn, project_id):
         repo_id = repo_for(conn, project_id, repo_id, repo)
     elif kind == "idea":
@@ -689,6 +699,9 @@ def add_ticket(
     ticket_id = int(cur.lastrowid)
     own = f"{'R' if kind == 'review' else 'T'}-{ticket_id}"
     conn.execute("UPDATE tickets SET key = ? WHERE id = ?", (key or own, ticket_id))
+    if context is not None:
+        conn.execute("UPDATE tickets SET follow_up_context = ? WHERE id = ?", (json.dumps(context), ticket_id))
+        hint(conn, "ticket", parent_id)
     _phase(conn, ticket_id, state, filed_by or owner)
     owner_pictures.tie(conn, pictures, ticket_id)
     to_issue(conn, ticket_id, "issue_create")
@@ -874,6 +887,18 @@ def unqueue(conn: sqlite3.Connection, ticket_id: int, by: str = "Factory") -> No
 # The kinds of ticket that are done without a change that merged: an idea the owner had built, and
 # a run review that reported. There is nothing of theirs to make a new change on top of.
 NO_FOLLOW_UP = ("idea", "review")
+
+
+def _follow_up_context(conn: sqlite3.Connection, original: sqlite3.Row) -> dict:
+    """Copy only the immediate source's text. Its last agent comment is the final report."""
+    context = {k: original[k] for k in ("key", "title", "wanted", "done_when")}
+    context["comments"] = [
+        dict(row)
+        for row in conn.execute(
+            "SELECT who, body FROM ticket_comments WHERE ticket_id = ? ORDER BY id", (original["id"],)
+        )
+    ]
+    return context
 
 
 def follow_up(conn: sqlite3.Connection, ticket_id: int, by: str, body: str) -> None:
@@ -1311,6 +1336,8 @@ def check_outcomes(phases, checks) -> bool:
 def ticket_view(conn: sqlite3.Connection, ticket_id: int, engine=None) -> dict:
     """Everything the ticket's page shows."""
     ticket = dict(_ticket(conn, ticket_id))
+    if ticket["follow_up_context"]:
+        ticket["follow_up_context"] = json.loads(ticket["follow_up_context"])
     ticket["comments"] = [
         dict(r) | {"adjustments": json.loads(r["adjustments"]) if r["adjustments"] else None}
         for r in conn.execute(

@@ -87,6 +87,7 @@ class ModelRouteChange(BaseModel):
 
 
 class TicketBody(BaseModel):
+    follow_up_from: StrictInt | None = None
     project_id: int | None = None  # an idea of no project goes to the ideas repository
     repo_id: int | None = None  # the repository of the project it works in; not needed when the project has one
     title: str
@@ -786,6 +787,7 @@ def mount(web: FastAPI, engine: Engine, require_owner: Callable[..., Owner]) -> 
                 prototype_first=body.prototype_first and kind == "ship",
                 repo_id=body.repo_id,
                 pictures=body.pictures,
+                follow_up_from=body.follow_up_from,
             )
         engine.poke()
         with store.read() as conn:

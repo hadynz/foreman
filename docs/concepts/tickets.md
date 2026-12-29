@@ -365,18 +365,28 @@ how it ended: passed, failed, nothing ran, or still running when the factory sto
 The ticket stays done whatever ran. [After the merge](overview.md#after-the-merge) has the
 details.
 
-A **follow-up** is a small change to a ticket whose change already merged. Reopen the ticket and
-say what to change. A new session works on a new branch from the main branch, so its change goes
-on top of the one that merged. The ticket is done again when that change merges. When what you
-said needs no change in the code, such as a ticket to file or a question, the agent does it,
-reports, and the ticket is done again with no new change. For new work, write a new ticket. An
-idea you made a plan or a ticket of, and a run review, end with no change of their own, so neither
-can be followed up.
+On a **Done** ticket, choose **Follow up** from the latest update or the ticket actions menu.
+Choose the kind of **follow-up** that fits the work.
 
-- **In the Console,** say what to change under Follow up, on the ticket's page. The ticket opens
-  again. Where the ticket has an issue, the issue reopens too, and your words are posted on it,
-  marked as yours.
-- **On GitHub,** reopen the issue with a comment that says what to change.
+- **Reopen this ticket** to correct or refine the work. Say what to change and press **Reopen
+  ticket**. A new session starts from the main branch on a new branch. Its change goes on top of
+  the one that merged. Where the ticket has a GitHub issue, the issue reopens too and your
+  words appear on it. You can also reopen the issue on GitHub with a comment. If the agent only
+  needs to answer a question or file a ticket, it can finish without a new change.
+- **Create a new ticket** to track related work separately. For example, after an invoice export
+  ships, you could ask for a monthly email that uses it. The original stays done. Open **Context
+  from** to see what the new agent will receive. Give the new work a title and say what you want.
+  Choose **Start** or **Save as draft**. The project and repository stay the same. **Advanced**
+  holds agent, priority and approval options.
+
+The new ticket links back to the original, which lists it under the tickets filed from it.
+At creation Foreman saves a copy of the original request, what done looks like and the text of
+the comments, including the agent's final report. Later comments stay on their own ticket.
+The copy stays separate from your new request and does not appear in the new GitHub issue.
+Pictures and evidence remain on the original ticket.
+
+An idea you made a plan or a ticket of, and a run review, have no change of their own.
+Neither offers **Follow up**. A ticket marked **Closed** was stopped and stays closed.
 
 ## What you set up
 
