@@ -2,7 +2,7 @@
 
 # Outbound events
 
-The examples below are the previews shown in Setup. Each delivery is one JSON object.
+The examples below are the previews shown in Settings. Each delivery is one JSON object.
 Times are UTC. A field with no value is null. Paths are relative to your Console.
 See [Receive events](../guides/receive-events.md) for how to check the signature.
 

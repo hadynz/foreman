@@ -187,23 +187,30 @@ change itself.
 
 Every 15 minutes the Engine checks for a newer version. The Console marks the running version
 in the sidebar, or on a phone in the menu, when an update is available. Select it to open
-**Setup → About**.
+**Settings → About**.
 [Update and back up](../guides/update-and-back-up.md) says how to update.
 
 ### Finding your way around the Console
 
-On a wide screen the sidebar lists every page, with Setup at its foot and your name, Sign out,
-the version below. **Search or jump to** finds any page by name.
+On a phone, open the menu at the top left. On a larger screen the same choices are in the
+sidebar, and **Search or jump to** finds any page by name. A dot on the phone menu button
+means something needs you or an update is available.
 
-On a phone, the menu button at the top left of every page opens the same pages, with how many
-need you beside **Home**, then Setup, your name, **Sign out** and the version. A dot on the menu
-button says that something needs you, or that an update is available. Nothing is fixed to the
-bottom of the screen. A ticket's or an idea's page keeps its status and its actions at the top right.
+- **Home**, **Tickets**, **By stage** and **Ideas** are at the top. The counts beside **Home**
+  and **Agents** show how many tickets need you and how many are in progress.
+- Under **Factory**, open **Projects** to manage repositories, **Agents** to see who is working,
+  or **Model routing** to choose which models to use.
+- Expand **Activity & reports** for **Activity**, **Builds**, **After the merge**,
+  **Routing report** and **Run review**. The report shows what happened on previous tickets.
+- At the bottom right, **New** opens a menu. **New ticket** opens the ticket form.
+  **Ideation** opens the new idea form. **Project** opens **Add repositories**.
+  Each repository you add becomes a project. Features that are off stay out of the menu.
 
-The Console is light or dark. Open your name's menu in the sidebar, or the menu on a phone, and under
-**Appearance** pick **Light**, **Dark** or **Auto**. **Auto**, the first choice, follows the setting of the
-device, and changes when the device does. The choice applies at once, on the Bench too, and is kept in
-that browser: another browser, or another device, has its own.
+The gear at the bottom left opens **Settings** over your page. On a phone, use the back arrow
+to see all settings again. Close Settings to return to your work. **Sign out** is beside your name.
+
+Under **Appearance**, pick **Light**, **Dark** or **Auto**. Auto follows your device.
+The choice applies at once, including on the Bench, and stays in this browser.
 
 While the queue is paused, every page shows a slim amber bar at the top, saying that no new work
 starts, and an amber outline round the window. Press **Resume** in the bar to turn the queue back
@@ -338,7 +345,7 @@ the shape changes without animation and the Bench stays where you left it.
 ### Projects and repositories
 
 No project is made by hand. You add repositories, and each becomes a project named after it. You
-can rename it in **Setup → Projects**. Existing projects with several repositories keep them
+can rename it in **Settings → Projects**. Existing projects with several repositories keep them
 together. [Connect a repository](../guides/connect-a-repository.md) explains project settings.
 
 | Kept for each project | Kept for each repository |
@@ -400,7 +407,7 @@ The timing:
 - **Everything it has seen is over.** It waits three minutes more, with nothing new, before it
   takes the outcome. One pipeline may start another when it ends.
 - **It stops watching an hour after the merge.** You can change that with `after_merge_minutes`,
-  under Setup, Limits ([Settings](../reference/settings.md)).
+  under Settings, Limits ([Settings](../reference/settings.md)).
 - **It reads the code host every thirty seconds.** While incoming notifications arrive, it reads
   every five minutes, and each notification about the repository makes it read at once.
   [The public address](public-address.md) says how they arrive.

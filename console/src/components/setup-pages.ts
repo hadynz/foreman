@@ -1,7 +1,7 @@
-/* Setup's menu and the additional destinations reachable by search or a saved link. */
+/* The Settings menu and the additional destinations reachable by search or a saved link. */
 import {
   BlocksIcon, GaugeIcon, GlobeIcon, HardDriveIcon, HistoryIcon, InfoIcon, KeyRoundIcon,
-  LayoutGridIcon, RouteIcon, SlidersHorizontalIcon, WebhookIcon, type LucideIcon,
+  FolderIcon, RouteIcon, SlidersHorizontalIcon, WebhookIcon, type LucideIcon,
 } from "lucide-react";
 import { installed } from "../lib/modules";
 
@@ -12,7 +12,7 @@ export type SetupPage = { to: string; label: string; icon: LucideIcon; count?: S
 const contributions = (group: string) =>
   installed.flatMap(({ setup }) => setup?.group === group ? [setup] : []);
 
-export const SETUP_FIRST = "/setup/projects";
+export const SETUP_PROJECTS = "/setup/projects";
 export const SETUP_PROVIDERS = "/setup/providers";
 export const SETUP_ROUTING = "/setup/model-routing";
 export const SETUP_ABOUT = "/setup/about";
@@ -23,20 +23,19 @@ const modules = { to: "/setup/modules", label: "Modules", icon: BlocksIcon, word
 
 export const setupGroups = () => [
   {
-    name: "Projects",
-    pages: [
-      { to: SETUP_FIRST, label: "Projects", icon: LayoutGridIcon, count: "projects",
-        words: "repositories add rename safety floor issues setup script image prepare rebuild" },
-      ...contributions("Projects"),
-    ],
+    name: "Preferences",
+    pages: contributions("Preferences"),
   },
   {
-    name: "Agents",
+    name: "Projects & agents",
     pages: [
-      { to: SETUP_PROVIDERS, label: "Providers", icon: KeyRoundIcon, count: "accounts",
-        words: "accounts credentials sign in api key allowance" },
+      { to: SETUP_PROJECTS, label: "Projects", icon: FolderIcon, count: "projects",
+        words: "repositories add rename safety floor issues setup script image prepare rebuild" },
       { to: SETUP_ROUTING, label: "Model routing", icon: RouteIcon,
         words: "default agent default model reasoning difficulty assess classification automatic order allowance simple normal hard premium" },
+      { to: SETUP_PROVIDERS, label: "Providers", icon: KeyRoundIcon, count: "accounts",
+        words: "accounts credentials sign in api key allowance" },
+      ...contributions("Projects"),
     ],
   },
   {
@@ -48,16 +47,22 @@ export const setupGroups = () => [
         words: "settings minutes turn job after the merge image build memory processors processes" },
       { to: "/setup/storage", label: "Storage", icon: HardDriveIcon,
         words: "settings cleanup clean up now sizes disk room working copies images build cache days" },
-      { to: SETUP_ABOUT, label: "About", icon: InfoIcon, mark: "newer",
-        words: "version newer updates update release commit build" },
+      { to: "/setup/history", label: "Settings history", icon: HistoryIcon, words: "settings changes" },
     ],
   },
   {
-    name: "Advanced",
+    name: "Connections & access",
     pages: [
+      ...contributions("Connections"),
       { to: INTEGRATIONS, label: "Integrations", icon: WebhookIcon, words: "outbound events webhooks address signing secret" },
       { to: "/setup/public-address", label: "Public address", icon: GlobeIcon },
-      { to: "/setup/history", label: "History", icon: HistoryIcon, words: "settings changes" },
+    ],
+  },
+  {
+    name: "Foreman",
+    pages: [
+      { to: SETUP_ABOUT, label: "About", icon: InfoIcon, mark: "newer",
+        words: "version newer updates update release commit build" },
     ],
   },
 ] as const satisfies readonly { name: string; pages: readonly SetupPage[] }[];

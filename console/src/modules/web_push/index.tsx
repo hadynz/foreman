@@ -5,7 +5,7 @@ import { NotificationSettings } from "./notification-settings";
 export default {
   name: "web_push",
   setup: {
-    group: "Modules", to: "/setup/notifications", label: "Notifications", icon: BellIcon,
+    group: "Preferences", to: "/setup/notifications", label: "Notifications", icon: BellIcon,
     words: "settings devices tell me", Screen: NotificationSettings,
   },
 } satisfies ConsoleModule;

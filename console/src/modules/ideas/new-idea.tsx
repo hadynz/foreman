@@ -57,7 +57,7 @@ export function NewIdea({ signed }: { signed: Signed }) {
                 <p>
                   An idea is explored in a project's code, or kept in an ideas repository. There is neither yet.{" "}
                   <Link to="/setup/projects?add" className="text-primary underline">Add a project</Link>, or{" "}
-                  <Link to="/setup/ideas" className="text-primary underline">choose an ideas repository under Setup → Modules → Ideas and prototypes</Link>.
+                  <Link to="/setup/ideas" className="text-primary underline">choose an ideas repository under Settings → Modules → Ideas and prototypes</Link>.
                 </p>
               ) : (
                 <IdeaForm signed={signed} projects={projects} ideasRepository={repository !== null} />
@@ -116,7 +116,7 @@ function IdeaForm({ signed, projects, ideasRepository }: { signed: Signed; proje
                        onChange={(value) => { setProjectId(value); setRepoId(""); }}
                        hint={ideasRepository
                          ? "The project whose code the agent reads while it explores. With none, the idea is kept in the ideas repository."
-                         : "The project whose code the agent reads while it explores. Choose an ideas repository under Setup for ideas with no project."}
+                         : "The project whose code the agent reads while it explores. Choose an ideas repository under Settings for ideas with no project."}
                        search="projects" placeholder="Choose a project"
                        options={[
                          ...(ideasRepository ? [{ value: NONE, label: "No project" }] : []),

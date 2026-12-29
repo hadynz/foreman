@@ -417,8 +417,8 @@ export function Bench({ signed, work, overview, ready }: Props) {
             : projects.length
               ? "Describe your first ticket below."
               : Sketch
-                ? "Start with an idea or add a project in Setup."
-                : "Add a project in Setup to get started."
+                ? "Start with an idea or choose New → Project."
+                : "Choose New → Project to get started."
         : undefined;
 
   return (

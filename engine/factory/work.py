@@ -562,7 +562,7 @@ def ideas_settings(conn: sqlite3.Connection, changes: dict) -> None:
     """Whether ideas are also taken from the ideas repository's issues."""
     chosen = ideas_repo(conn)
     if chosen is None:
-        message = "There is no ideas repository yet. Choose one under Setup → Modules → Ideas and prototypes."
+        message = "There is no ideas repository yet. Choose one under Settings → Modules → Ideas and prototypes."
         raise Refused("no_ideas_repository", message, 409)
     if changes.get("issues") is None:
         return
@@ -636,7 +636,7 @@ def add_ticket(
         chosen = None if held else ideas_repo(conn)
         if not held and chosen is None:
             message = (
-                "There is no ideas repository yet. Choose one under Setup → Modules → Ideas and prototypes, "
+                "There is no ideas repository yet. Choose one under Settings → Modules → Ideas and prototypes, "
                 "then record the idea."
             )
             raise Refused("no_ideas_repository", message, 409)
@@ -834,7 +834,7 @@ def require_worker(info: dict) -> None:
     if not info:
         return
     if not info["worker"]:
-        raise Refused("no_worker", "Choose your login in the ticket source’s settings under Setup → Modules.", 409)
+        raise Refused("no_worker", "Choose your login in the ticket source’s settings under Settings → Modules.", 409)
     if info["assignees"] and not info["mine"]:
         raise Refused("another_worker", "This issue must be assigned only to you before you can start it.", 409)
 

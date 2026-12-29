@@ -88,10 +88,10 @@ STEP = (
 
 READY = "ready. It starts the first time you ask, which takes a few seconds."
 # What an agent is told when no browser can be started. It names nothing of the install: not the
-# image, not how the server is set up. Those are for the owner, and readiness says them in Setup.
+# image, not how the server is set up. Those are for the owner, and readiness says them in Settings.
 NOT_THERE = (
     "No picture can be taken here: the evidence browser cannot be started on this server. Only the owner "
-    "can put that right, and the Console's Setup tells them how. If the work cannot be shown without a "
+    "can put that right, and the Settings page explains how. If the work cannot be shown without a "
     "picture, say so with `factory ask`; otherwise carry on without one."
 )
 STANDS_IN = (
@@ -190,7 +190,7 @@ def _browser(engine: Engine, session: sqlite3.Row):
 async def _ask(browser, request: dict, within: float) -> dict:
     try:
         return await browser.ask(request, within)
-    except Unavailable:  # no image: the owner is told which, and how to build it, in Setup
+    except Unavailable:  # no image: the owner is told which, and how to build it, in Settings
         raise Refused("no_browser", NOT_THERE, 503) from None
     except BrowserTrouble as trouble:
         raise Refused("browser_failed", str(trouble), 503) from None

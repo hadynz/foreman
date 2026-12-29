@@ -371,7 +371,7 @@ test("model routing keeps mappings separate from order and explains fallback on 
   await choose(page, "Hard routing", "Saved order");
   await mode.getByText("Saved order").waitFor();
   assert.deepEqual((await routes()).hard, original.hard);
-  assert.ok(await page.getByRole("dialog", { name: "Setup" }).evaluate((el) => el.scrollWidth <= el.clientWidth));
+  assert.ok(await page.getByRole("dialog", { name: "Settings" }).evaluate((el) => el.scrollWidth <= el.clientWidth));
   await page.goto(base + "/setup/history");
   const changes = page.getByRole("list", { name: "Changes: Today" });
   await changes.getByText(/Hard.*custom-model.*Extra high/).first().waitFor();
@@ -627,7 +627,7 @@ test("provider accounts show usage and limits on desktop and mobile without trea
     const updated = work.getByText(/^Checked .*Usage updated 3m ago/);
     const reset = work.locator('time[datetime="' + weekly.resets_at + '"]');
     await page.mouse.move(0, 0);
-    const compact = width < 640 || width === 768; // the Setup sidebar leaves a narrow column
+    const compact = width < 640 || width === 768; // the Settings sidebar leaves a narrow column
     assert.equal(await visible(reset), compact);
     assert.equal(await visible(updated), compact);
     assert.ok(await work.getByText("Work plan", { exact: true }).evaluate((el) => el.clientWidth >= el.scrollWidth));

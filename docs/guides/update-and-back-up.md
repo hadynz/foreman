@@ -25,7 +25,7 @@ copy of it.
 
 The Console shows the running **version** and the short commit SHA of the build, for example
 `v0.1.0 · 336ad9c`, in the sidebar or in the menu on a phone. An up arrow beside the version
-means an update is available. Select the version to open **Setup → About**.
+means an update is available. Select the version to open **Settings → About**.
 
 The commands below use the default names: the container `factory` and the volume `factory-data`.
 
@@ -36,7 +36,7 @@ after updating.
 ## See whether a newer version exists
 
 Every 15 minutes the Engine checks for a newer build in the registry that holds the
-[published images](publish-the-images.md). **Setup → About** shows the last check, the
+[published images](publish-the-images.md). **Settings → About** shows the last check, the
 newer build and up to ten commit subjects. The Engine reads at most 50 commits and says
 when more changes are available.
 
@@ -96,7 +96,7 @@ After the second line the script exits with 1. The factory is running again as i
 
 ## Update from the Console
 
-A factory installed from published images has a button for it, under **Setup → About**, beside the
+A factory installed from published images has a button for it, under **Settings → About**, beside the
 newer version. The page says how many sessions are working right now, because their turns are
 cut off. Press **Update now**. The Console is away for about a minute and loads itself again when
 the new version answers.
@@ -125,7 +125,7 @@ cannot be recovered by the update.
 When upgrading to assignment-based issue sync, Foreman scans older open issues once and
 keeps its place in the feed of recent changes. Issues marked `ready` need one assignee.
 If the GitHub connection has multiple trusted owners, choose **My GitHub login** under
-**Setup → Modules → GitHub → Advanced**. See [sharing a backlog](../concepts/tickets.md#sharing-a-backlog).
+**Settings → Modules → GitHub → Advanced**. See [sharing a backlog](../concepts/tickets.md#sharing-a-backlog).
 
 Both ways run the same steps, in a short-lived helper container started from the new Engine
 image, called `factory-update`:
@@ -140,14 +140,14 @@ image, called `factory-update`:
 6. **It answers:** `factory-previous` is removed.
    **It does not:** the new container is removed, the store's copy is put back, and
    `factory-previous` gets its name back and is started. The factory is as it was.
-7. It writes down how it went. The Console shows that under **Setup → About**, whichever version
+7. It writes down how it went. The Console shows that under **Settings → About**, whichever version
    came up: when, from which version, to which, and on a failure the last lines of the new
    version's log.
 
 The store brings itself up to date when a new version starts. That is why its copy is put back
 when the factory goes back: an older version refuses a store that a newer one has changed.
 
-When upgrading from a single default model, check **Setup → Agents → Model routing**.
+When upgrading from a single default model, check **Model routing**.
 The previous choice fills Simple, Normal and Hard independently. Any agent becomes an ordered
 list of checked providers. Premium stays empty. Existing tickets keep their exact choices,
 and earlier turns still show the model information available when they ran.
@@ -155,7 +155,7 @@ and earlier turns still show the model information available when they ran.
 **Assess ticket difficulty** is on by default after an upgrade. Existing conversations
 continue without a new assessment. For new work, [Automatic](../concepts/sessions.md#automatic-difficulty)
 can send ticket text to a provider in your Simple order and use its allowance. To keep the
-previous rules, turn this off under **Setup → Agents → Model routing**.
+previous rules, turn this off under **Model routing**.
 
 What happens to work that was going:
 
@@ -226,9 +226,9 @@ What happens to images:
 ## Clean up
 
 The **cleanup** removes what nothing needs any more. It runs once a day, at four in the morning
-on the factory's clock unless you change that (the clock is the time zone chosen under Setup,
+on the factory's clock unless you change that (the clock is the time zone chosen under Settings,
 General, or the server's own until you choose one), and whenever you press **Clean up now** in the
-Console, under Setup, Storage. That page also shows what the last cleanup did, and how much room
+Console, under Settings, Storage. That page also shows what the last cleanup did, and how much room
 each thing takes.
 
 **Working copies.** A session's working copy is removed when all of these hold:
@@ -288,7 +288,7 @@ store, the credentials you gave the factory, its SSH key, and the working copies
 ## What can go wrong
 
 - **An update ends a running turn.** Stopping turns safely before an update is not built yet.
-  Update when little is working, or pause the queue first, in the Console under Setup, General.
+  Update when little is working, or pause the queue first, in the Console under Settings, General.
 - **After an update from published images, a waiting session's container is made afresh at its
   next turn.** Each version publishes a new workbench image, and a session's container follows
   the workbench image. What the agent had installed in its home folder goes with the old
@@ -297,7 +297,7 @@ store, the credentials you gave the factory, its SSH key, and the working copies
   data as the store. It holds what the store holds, credentials included. Back up before an
   update you are unsure of.
 - **A new version fails to start.** The factory goes back by itself, as above. The script prints
-  the new version's last log lines; the Console shows them under **Setup → About**.
+  the new version's last log lines; the Console shows them under **Settings → About**.
 - **An update stops half-way,** because the server restarted or the helper was stopped. Then
   `docker ps -a` shows a container called `factory-previous`, and perhaps one called
   `factory-update`. The Console, if it runs, says so and updates no further, and

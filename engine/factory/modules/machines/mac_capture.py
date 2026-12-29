@@ -85,7 +85,7 @@ foreman_capture() (
     set -eu
     umask 077
     [ ! -L "$app" ] && [ -d "$app" ] || {
-        echo "Run Check in Setup, Machines to install Foreman Desktop." >&2
+        echo "Run Check in Settings, Machines to install Foreman Desktop." >&2
         exit 1
     }
     mkdir -p "$HOME/Library/Caches"

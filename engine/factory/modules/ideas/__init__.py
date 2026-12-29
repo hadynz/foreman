@@ -23,7 +23,9 @@ def runtime(engine) -> State:
 def needs(engine, conn):
     from factory import work
 
-    return [] if work.ideas_repo(conn) else ["Choose an ideas repository under Setup → Modules → Ideas and prototypes."]
+    return [] if work.ideas_repo(conn) else [
+        "Choose an ideas repository under Settings → Modules → Ideas and prototypes."
+    ]
 
 
 def restart(engine, conn):

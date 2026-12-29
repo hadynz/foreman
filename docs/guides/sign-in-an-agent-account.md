@@ -53,19 +53,19 @@ account, so a check is also how you refresh the models offered in the picker. To
 account, select the trash icon and confirm.
 
 When a provider launches a model that the picker does not list yet, press **Update models**
-at the top of **Setup → Providers**. It checks every account, one after another, so it
+at the top of **Settings → Providers**. It checks every account, one after another, so it
 uses a little allowance from each. On a provider's own screen it checks only that provider's
 accounts. It then says how many models each provider offers and names the new ones. If no
 account of a provider answers, the list stays as it was and the message says so.
 
-To manage accounts for just one provider, open **Setup → Modules** and press the cog beside
+To manage accounts for just one provider, open **Settings → Modules** and press the cog beside
 **Claude Code** or **Codex**. The add form already has that provider selected.
 
 ## Steps
 
 ### With an API key
 
-1. In the Console, open Setup → Agents → Providers, and press "Add an account". A form opens over the page.
+1. In the Console, open Settings → Providers, and press "Add an account". A form opens over the page.
 2. Choose the agent, and the kind "API key".
 3. Give it a label of your own if you want one, so you can tell your accounts apart. Leave it
    out and the factory names the account: see [How an account is named](#how-an-account-is-named).
@@ -88,7 +88,7 @@ from the provider's console.
 3. Look for the token in what the command prints next: one long OAuth token. It lasts about a
    year.
 4. Copy that whole token, from its first character to its last, and nothing else.
-5. In the Console, open Setup → Agents → Providers, and press "Add an account".
+5. In the Console, open Settings → Providers, and press "Add an account".
 6. Choose the agent Claude Code and the kind "Subscription token".
 7. Give it a label if you want one, paste the token, and press "Add and check".
 8. Wait for the check.
@@ -107,7 +107,7 @@ Make a sign-in for the factory alone. Do not reuse the sign-in of a Codex you us
    ```
 
 2. Sign in when the browser opens.
-3. In the Console, open Setup → Agents → Providers, and press "Add an account".
+3. In the Console, open Settings → Providers, and press "Add an account".
 4. Choose the agent Codex and its subscription kind.
 5. Give it a label if you want one. Paste the whole contents of the file
    `~/codex-factory/auth.json`, and press "Add and check".
@@ -132,7 +132,7 @@ An account with no label is named by the factory:
 
 ## Check that it worked
 
-- A green dot appears beside the account in **Setup → Agents → Providers**. Hover over it for the check time.
+- A green dot appears beside the account in **Settings → Providers**. Hover over it for the check time.
 - On Home, the readiness line "An agent account answers" is gone.
 
 ## What can go wrong

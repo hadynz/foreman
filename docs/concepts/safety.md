@@ -55,7 +55,7 @@ assignments. Keep secrets out of check output, since custom formats can escape m
 
 When anyone can open an issue, keep reports separate from instructions to an agent.
 Before syncing issues, choose [Owners only](../guides/connect-a-repository.md#choose-who-can-create-tickets-from-issues)
-under **Setup → Projects**. New public projects default to this setting. Check it
+under **Settings → Projects**. New public projects default to this setting. Check it
 explicitly when making a private repository public. With **Anyone, with owner approval**,
 an outside author can edit a queued issue's title and body after you add `ready`.
 
@@ -78,7 +78,7 @@ This covers the code that handles credentials, decides merges, runs containers a
 shows you what you are approving. The built-in rules already cover workflows and
 deployment scripts.
 
-In **Setup → Projects**, select the project, expand **Advanced** and find
+In **Settings → Projects**, select the project, expand **Advanced** and find
 **Safety floor**. Append these lines to **This project's own floor** and leave
 the field to save. They apply to every repository in the project.
 
@@ -150,7 +150,7 @@ A change that touches the safety floor waits for you, whatever its ticket says. 
 
 [The safety floor](../reference/safety-floor.md) lists the exact paths.
 
-In **Setup → Projects**, select a project and expand **Advanced → Safety floor** to review the
+In **Settings → Projects**, select a project and expand **Advanced → Safety floor** to review the
 built-in rules or add patterns. Your patterns apply to every repository in the project. The
 factory stores them outside the repository so an agent cannot change them in a commit.
 

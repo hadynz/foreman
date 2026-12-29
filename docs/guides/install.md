@@ -15,7 +15,7 @@ One command installs the factory. It builds three images, or pulls them, starts 
 prints an address and a one-time setup code. The rest happens in the Console.
 
 The standard build includes the evidence browser. The installer skips its image if you turned
-it off under [Setup → Modules](../concepts/modules.md) or built the Engine without it.
+it off under [Settings → Modules](../concepts/modules.md) or built the Engine without it.
 
 ## Before you start
 

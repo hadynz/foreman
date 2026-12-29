@@ -1,10 +1,10 @@
-// Both Setup forms show their secret once. Even a second visit to the form starts empty.
+// Both Settings forms show their secret once. Even a second visit to the form starts empty.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { chromium } from "playwright";
 import { startEngine } from "./harness.mjs";
 
-test("preview an event and make a read token, then remove both from Setup", async (t) => {
+test("preview an event and make a read token, then remove both from Settings", async (t) => {
   const engine = await startEngine();
   t.after(() => engine.stop());
   const browser = await chromium.launch();
@@ -45,8 +45,8 @@ test("preview an event and make a read token, then remove both from Setup", asyn
 
   await page.goto(engine.base + "/setup/event-addresses");
   await page.waitForURL(engine.base + "/setup/integrations");
-  const setup = page.getByRole("navigation", { name: "Setup" });
-  await setup.getByRole("group", { name: "Advanced" }).getByRole("link", { name: "Integrations" }).waitFor();
+  const setup = page.getByRole("navigation", { name: "Settings" });
+  await setup.getByRole("group", { name: "Connections & access" }).getByRole("link", { name: "Integrations" }).waitFor();
   assert.equal(await setup.getByRole("link", { name: /Outbound events|API tokens/ }).count(), 0);
   await press("Add an address");
   const url = "https://receiver.example/notify";

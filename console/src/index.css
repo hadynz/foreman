@@ -2,7 +2,7 @@
    The palette under :root is the Console's own. The Tailwind names components use are shadcn/ui's (bg-background,
    text-muted-foreground, bg-primary, ...), each mapped onto that palette below, so a component taken from shadcn/ui
    looks right as it is. Components use those names, never raw values. Light or dark follows the owner's choice
-   (Light, Dark or Auto, in the owner's menu), and Auto follows the device.
+   (Light, Dark or Auto, in Settings), and Auto follows the device.
 
    The look is a dense tool for scanning state. The greys are neutral, with no tint. Colour is kept for meaning:
    amber waits on the owner, red failed, green is done, blue is working. The action colour fills primary buttons and
@@ -114,6 +114,7 @@
   --color-scrim: var(--scrim);
 
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-menu: -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --radius-sm: 4px;
   --radius-md: 6px;

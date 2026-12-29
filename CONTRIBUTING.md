@@ -60,7 +60,7 @@ Each whole-factory test has a module mark. Select one area with
 The API and provider contract tests are fast tests. In the Console, run `pnpm test` after
 building to exercise the owner journeys with a real development Engine and Playwright.
 
-### Actions in Setup
+### Actions in Settings
 
 Use `RowButton` from `console/src/components/ui/row-button.tsx` for repeated row actions.
 Give each button an accessible name with its target, such as “Check kitchen”. The same
@@ -80,7 +80,7 @@ An action that changes something says so, on the page, in words: "Comment sent."
 the person to infer it from the state changing. Pass the words as the second argument of `run` from
 `useRequest` (`send.run(work, "Comment sent.")`), or as `done` of a `Confirm` dialog. They show in the one green
 box, `ConfirmationSlot` in `console/src/components/confirmation.tsx`, until the person dismisses it, does
-something else, or leaves the page. The page frame and Setup have a slot at the top. A page puts a
+something else, or leaves the page. The page frame and Settings have a slot at the top. A page puts a
 `<ConfirmationSlot />` of its own beside its main actions, and the frame's then stands down. A setting that saves
 itself keeps its "Saved" mark in the row. A refusal is not a confirmation: it stays an error `Alert`.
 

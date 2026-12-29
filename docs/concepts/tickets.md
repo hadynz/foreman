@@ -128,7 +128,7 @@ So each fact has one writer:
 
 ### Writing and starting a ticket
 
-1. Choose **New ticket** in the phone menu or on **Home** on a larger screen. You can also
+1. Choose **New → New ticket** in the menu or use **Home** on a larger screen. You can also
    open an issue in the repository.
 2. Press Start in the Console. On GitHub, assign the issue to one engineer and add `ready`.
 3. The ticket is up next. The queue takes priority tickets first, then the oldest.
@@ -352,7 +352,7 @@ A **notification** is a message from the factory to you. It opens the page it is
 one kind for each thing worth telling: a question, a choice, a change waiting for approval, a
 session that stopped, a merge, a usage limit, something that failed after a merge, a finished run
 review, a repository's image that could not be built. You can turn each kind off in the Console
-under Setup → Modules → Web push
+under Settings → Notifications
 ([Settings](../reference/settings.md)). Home lists everything that waits for you, each with its
 next step.
 
@@ -444,7 +444,7 @@ the results to project 1. Use a returned group key as `filter` to inspect it and
   each piece of evidence with its caption, and the pictures are on the ticket's page.
   [Set an upload token](../guides/set-an-upload-token.md).
 - **Notifications do not reach your phone.** Web push needs the Console on HTTPS.
-  Check Setup → Modules → Web push on that device. Check the device's own notification settings too.
+  Check Settings → Notifications on that device. Check the device's own notification settings too.
 - **If the store is lost**, a fresh factory connected to the same repositories finds its tickets
   again from their issues, with their text, settings and pick. Sessions in flight, timelines and
   the `T-12` keys are lost. A ticket whose repository's issues are not taken lives only in the

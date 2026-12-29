@@ -51,7 +51,7 @@ MODULE = Module(
             "memory",
             "The most memory a session's evidence browser may use, in megabytes, with no swap beyond it. "
             "A browser that runs out fails one picture, and the agent's turn carries on.",
-            "Setup, Limits",
+            "Settings, Limits",
         ),
     },
     image="FACTORY_BROWSER_IMAGE",

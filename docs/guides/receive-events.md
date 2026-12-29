@@ -15,7 +15,7 @@ This example uses Python 3 and a development Engine running directly on the same
 Inside a container, a loopback address belongs to that container. For a separate receiver
 use an HTTPS address reachable from the Engine. Use a receiver you trust with ticket titles.
 
-1. In **Setup → Advanced → Integrations → Outgoing webhooks**, choose **Add an address**. Enter
+1. In **Settings → Integrations → Outgoing webhooks**, choose **Add an address**. Enter
    `http://127.0.0.1:8765/events`. Select the event for a ticket changing state.
    Check the [example body](../reference/events.md) shown before saving.
 2. Add the address. Copy its signing key now. You will only see it once.
@@ -26,7 +26,7 @@ use an HTTPS address reachable from the Engine. Use a receiver you trust with ti
    python3 examples/receive_events.py
    ```
 
-4. Start a draft ticket. The receiver prints the JSON, and Setup shows a successful delivery
+4. Start a draft ticket. The receiver prints the JSON, and Settings shows a successful delivery
    with HTTP 204. Stop the receiver with Ctrl+C and remove the address when finished.
 
 For your own receiver, calculate HMAC-SHA256 over the exact bytes of the POST body using the
@@ -37,7 +37,7 @@ an irreversible action. Return a 2xx response promptly. Redirects count as failu
 
 ## Read tickets from a script
 
-1. Open **Setup → Advanced → Integrations → API tokens**, choose **Make a token**, name the script and choose **Read**.
+1. Open **Settings → Integrations → API tokens**, choose **Make a token**, name the script and choose **Read**.
    Copy the token once and save it in your secret manager.
 2. Set CONSOLE to your private Console URL without the trailing slash. Supply TOKEN from your
    secret manager. Use HTTPS outside local development. Keep the Console private.

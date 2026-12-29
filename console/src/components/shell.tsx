@@ -1,49 +1,30 @@
-/* The frame every page lives in.
+/* Signed-in pages share one navigation list and footer. On a phone they live inside the menu only, leaving
+   the full screen for the page. Settings opens over the current page and keeps its place. */
 
-   For a signed-in owner, from about 768px wide: a sidebar at the left holding the product name, the pages in groups
-   with a count where one is known, Setup, whether the pages are hearing from the Engine, the version and the owner's
-   own menu. Narrower than that, the same things are behind the menu button at the top left of the bar: a panel
-   with the product name, the pages and their counts, Setup, the owner and Sign out.
-   Nothing is fixed to the bottom of a phone's screen, so the Bench's writing area ends the page. The page's own
-   status and actions stay at the top right.
-
-   Over every page, a bar with the page's name or its path (Tickets / T-41), the jump box, and the page's one main
-   action. Under it the page uses the screen's width; a form keeps a readable one, at the left. Setup is not a page
-   in this frame: it opens over whichever page is here (`setup`), and that page stays as it was behind it.
-
-   Someone who is not signed in gets the product name and the page in a centred column, and nothing else. */
 import * as React from "react";
 import foremanMark from "../foreman.svg?no-inline";
 import {
-  ActivityIcon, CheckIcon, CircleArrowUpIcon, BotIcon, ChevronRightIcon, ChevronsUpDownIcon,
-  EllipsisVerticalIcon, GitMergeIcon, HouseIcon, KanbanIcon, ListTodoIcon, LogOutIcon, MenuIcon, PlusIcon, RouteIcon, SettingsIcon,
+  ActivityIcon, CheckIcon, CircleArrowUpIcon, BotIcon, ChevronRightIcon, ChevronDownIcon,
+  EllipsisVerticalIcon, GitMergeIcon, HouseIcon, KanbanIcon, TicketIcon, FolderIcon, ChartColumnIcon, MenuIcon, PlusIcon, RouteIcon, SettingsIcon,
   XIcon, type LucideIcon,
 } from "lucide-react";
 import { api, notSignedIn, type Meta, type Overview, type Owner, type TicketKind } from "../lib/api";
 import { useNotLive } from "../lib/live";
 import { installed, pageEnabled, ticketEnabled } from "../lib/modules";
-import { Link, useIsBehind, useLocation } from "../lib/router";
-import { THEMES, type Theme } from "../lib/theme";
-import { useTheme } from "../lib/use-theme";
+import { Link, navigate, useIsBehind, useLocation } from "../lib/router";
 import { useMedia } from "../lib/use-media";
-import { useRequest } from "../lib/use-request";
 import { cn } from "../lib/utils";
 import { useLoaded, type Loaded } from "../lib/use-loaded";
 import { readVersion, REFRESH_VERSION, useVersion, versionLabel } from "../lib/version";
 import { ConfirmationSlot } from "./confirmation";
 import { Jump, type Place } from "./jump";
 import { PAUSED_BAR, PausedBar, PausedOutline } from "./paused";
-import { SETUP_ABOUT, SETUP_FIRST, SETUP_PROVIDERS, setupPages } from "./setup-pages";
-import { Alert } from "./ui/alert";
+import { SETUP_ABOUT, SETUP_PROJECTS, SETUP_PROVIDERS, SETUP_ROUTING, setupPages } from "./setup-pages";
 import { Button } from "./ui/button";
 import { Dialog, DialogClose, DialogFrame, DialogTitle } from "./ui/dialog";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "./ui/drawer";
-import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "./ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { StatusDot } from "./ui/list";
-import { Segmented, SegmentedItem } from "./ui/segmented";
 import type { Tone } from "./ui/badge";
 
 /** The signed-in owner, what the Engine says about itself, and what to do when the sign-in ends. */
@@ -61,10 +42,7 @@ export async function asOwner(signed: Signed, work: () => Promise<void>) {
   }
 }
 
-/* The pages, grouped by what the owner comes for: the work itself, then what is running, then the record of what
-   happened. Setup is set once and left, so it sits apart at the foot.
-   `under`: every address that starts with it belongs to the page. `count`: which number goes beside it.
-   `words`: what else the jump box finds the page by. */
+/** The path under a page also matches its detail screens. */
 export type Page = { to: string; under: string; label: string; icon: LucideIcon; count?: "needs" | "working"; words?: string };
 const HOME: Page = { to: "/", under: "/", label: "Home", icon: HouseIcon, count: "needs", words: "bench" };
 // The tickets in progress grouped by the phase they are in: a list on a phone, a board of columns on a wider screen.
@@ -72,7 +50,7 @@ const BY_STAGE: Page = {
   to: "/stages", under: "/stages", label: "By stage", icon: KanbanIcon,
   words: "board list columns phases tickets in progress needs you",
 };
-const TICKETS: Page = { to: "/tickets", under: "/tickets", label: "Tickets", icon: ListTodoIcon };
+const TICKETS: Page = { to: "/tickets", under: "/tickets", label: "Tickets", icon: TicketIcon };
 const AGENTS: Page = { to: "/agents", under: "/agents", label: "Agents", icon: BotIcon, count: "working" };
 const AFTER_MERGE: Page = {
   to: "/after-merge", under: "/after-merge", label: "After the merge", icon: GitMergeIcon,
@@ -80,26 +58,28 @@ const AFTER_MERGE: Page = {
 };
 const ACTIVITY: Page = { to: "/activity", under: "/activity", label: "Activity", icon: ActivityIcon };
 const ROUTING: Page = {
-  to: "/routing", under: "/routing", label: "Routing", icon: RouteIcon, words: "report outcomes difficulty provider model tokens retries",
+  to: "/routing", under: "/routing", label: "Routing report", icon: ChartColumnIcon, words: "report outcomes difficulty provider model tokens retries",
 };
-// Setup opens over the page the owner is on, at its first screen.
-const SETUP: Page = { to: SETUP_FIRST, under: "/setup", label: "Setup", icon: SettingsIcon };
+const PROJECTS: Page = { to: SETUP_PROJECTS, under: SETUP_PROJECTS, label: "Projects", icon: FolderIcon };
+const MODEL_ROUTING: Page = { to: SETUP_ROUTING, under: SETUP_ROUTING, label: "Model routing", icon: RouteIcon };
 
-/** The sidebar, the phone's menu and the jump box share the same destinations. */
+/** The sidebar, phone menu and jump box use the same destinations. The shortcuts already appear in Settings. */
 function navigation() {
   const pages = (group: string) => installed.flatMap(({ page }) => page?.group === group ? [page] : []);
-  const groups: { name: string; pages: Page[] }[] = [
-    { name: "Work", pages: [HOME, BY_STAGE, TICKETS, ...pages("Work")] },
-    { name: "Runs", pages: [AGENTS, ...pages("Runs"), AFTER_MERGE] },
-    { name: "Record", pages: [ACTIVITY, ROUTING, ...pages("Record")] },
+  const work = [HOME, TICKETS, BY_STAGE, ...pages("Work")];
+  const factory = [PROJECTS, AGENTS, MODEL_ROUTING];
+  const reports = [ACTIVITY, ...pages("Runs"), AFTER_MERGE, ROUTING, ...pages("Record")];
+  const create = [
+    { to: "/tickets/new", label: "New ticket", menuLabel: "New ticket", icon: TicketIcon },
+    ...installed.flatMap(({ create }) => create ? [create] : []),
+    { to: SETUP_PROJECTS + "?add", label: "New project", menuLabel: "Project", icon: FolderIcon },
   ];
   const places: Place[] = [
-    ...groups.flatMap((group) => group.pages),
-    { to: "/tickets/new", label: "New ticket" },
-    ...installed.flatMap(({ create }) => create ? [create] : []),
-    ...setupPages().map(({ to, label, words }) => ({ to, label: `Setup: ${label}`, words })),
+    ...work, AGENTS, ...reports, ...create,
+    { to: "/setup", label: "Settings", words: "setup appearance theme sign out" },
+    ...setupPages().map(({ to, label, words }) => ({ to, label: `Settings: ${label}`, words })),
   ];
-  return { groups, places };
+  return { work, factory, reports, create, places };
 }
 
 /** A link in a saved notification or activity entry can outlive the UI that supplied its page. */
@@ -108,7 +88,7 @@ export function canFollow(modules: Meta["modules"], address: string, kind?: Tick
   const saved = address.split(/[?#]/)[0];
   const path = saved === "/setup/accounts" ? SETUP_PROVIDERS : saved;
   return pageEnabled(modules, path) && navigation().places.some(({ to }) =>
-    path === to || path.startsWith(to + "/"));
+    path === to || (to !== "/setup" && path.startsWith(to + "/")));
 }
 
 /** The page's one main action, for the bar over it: a small button, or with `asChild` a link that looks like one. */
@@ -156,7 +136,7 @@ export function Shell({ signed, narrow, ...page }: Framed & {
   narrow?: boolean;          // sign-in and the claim page: a small centred column
 }) {
   const { title } = page;
-  // While Setup is open over this page the tab is named for Setup's screen, and for the page again once it closes.
+  // While Settings is open over this page the tab is named for the settings screen, and for the page again once it closes.
   const behind = useIsBehind();
   React.useEffect(() => {
     if (!behind) document.title = title ? `${title} · Factory` : "Factory";
@@ -179,9 +159,8 @@ const SETTINGS = ["settings"] as const;
 /** The frame of a signed-in owner's page. */
 function Frame({ homeOverview, brand, title, crumbs, heading = true, views, action, actions, form, signed, children }: Framed & { signed: Signed }) {
   const { path } = useLocation();
-  const { groups, places } = navigation();
+  const nav = navigation();
   const visible = (page: Place) => pageEnabled(signed.meta.modules, page.to);
-  const signOut = useRequest();
   const [menu, setMenu] = React.useState(false);
   const wide = useMedia("(min-width: 768px)"); // the sidebar is shown, so the phone's menu is not
   React.useEffect(() => { if (wide) setMenu(false); }, [wide]);
@@ -201,49 +180,31 @@ function Frame({ homeOverview, brand, title, crumbs, heading = true, views, acti
   const settings = useLoaded(api.settings, signed.onSignedOut, SETTINGS);
   const paused = settings.data?.settings.paused === true;
 
-  const onSignOut = () => signOut.run(async () => {
-    await api.signOut().catch((e) => { if (!notSignedIn(e)) throw e; });
-    signed.onSignedOut();
-  });
   const path_ = crumbs ?? [{ label: title ?? "Foreman" }];
   useLoaded(readVersion, signed.onSignedOut, undefined, REFRESH_VERSION);
   const { version } = useVersion();
   const newer = Boolean(version?.newer);
   const build = versionLabel(signed.meta.version, version?.build);
 
+  const links = (
+    <Navigation nav={nav} path={path} counts={counts} visible={visible} onChoose={() => setMenu(false)}
+                notLive={notLive} build={build} newer={newer} />
+  );
+
   return (
-    <div className="flex h-dvh flex-col bg-card md:h-auto md:min-h-dvh md:flex-row md:pr-[env(safe-area-inset-right)] md:pl-[env(safe-area-inset-left)]">
-      {/* The sidebar. */}
-      <header className="sticky top-0 hidden h-dvh w-55 shrink-0 flex-col border-r border-border bg-background md:flex">
-        <div className="flex h-10 shrink-0 items-center gap-2 px-4 font-semibold">
+    <div className="flex h-dvh flex-col overflow-x-clip bg-card md:h-auto md:min-h-dvh md:flex-row md:pr-[env(safe-area-inset-right)] md:pl-[env(safe-area-inset-left)]">
+      <header className="sticky top-0 hidden h-dvh w-60 font-menu shrink-0 flex-col border-r border-border bg-background md:flex">
+        <div className="flex shrink-0 items-center gap-2.5 px-5 py-4 text-xl font-bold tracking-tight">
           <Mark />
           Foreman
         </div>
-        <nav aria-label="Pages" className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2">
-          {groups.map((group) => (
-            <div key={group.name} role="group" aria-label={group.name}>
-              <p aria-hidden className="px-2 pt-3 pb-1 text-[0.6875rem] font-medium tracking-wider text-muted-foreground uppercase">
-                {group.name}
-              </p>
-              {group.pages.filter(visible).map((page) => <SideLink key={page.to} page={page} path={path} counts={counts} />)}
-            </div>
-          ))}
-          <div className="mt-auto pt-3"><SideLink page={SETUP} path={path} counts={counts} /></div>
-        </nav>
-        <div className="shrink-0 border-t border-border p-2">
-          <div className="flex items-center gap-2 px-2 py-1 text-sm text-muted-foreground">
-            <StatusDot tone={notLive ? "warning" : "success"} />
-            <p role="status" className="min-w-0 flex-1">{notLive ? "Not live: checking every few seconds" : "Live"}</p>
-            <VersionLink build={build} newer={newer} />
-          </div>
-          <div className="mt-1 flex items-center gap-1">
-            <OwnerMenu owner={signed.owner} busy={signOut.busy} onSignOut={onSignOut} />
-          </div>
-        </div>
+        {wide && links}
       </header>
 
       {paused && <PausedOutline />}
-      <div data-page-scroll className="flex min-h-0 min-w-0 flex-1 flex-col max-md:overflow-y-auto max-md:pr-[env(safe-area-inset-right)] max-md:pl-[env(safe-area-inset-left)]">
+      <div data-page-scroll className={cn("flex min-h-0 min-w-0 flex-1 flex-col max-md:overflow-y-auto max-md:pr-[env(safe-area-inset-right)] max-md:pl-[env(safe-area-inset-left)]",
+        "max-md:motion-safe:transition-[translate,scale,opacity,border-radius] max-md:motion-safe:duration-200",
+        menu && "max-md:translate-x-[min(85vw,22rem)] max-md:scale-y-[0.965] max-md:rounded-3xl max-md:opacity-50 max-md:shadow-2xl")}>
         {paused && <PausedBar signed={signed} onResumed={settings.reload} />}
         {signed.meta.dev && (
           <p role="note" className="border-b border-border bg-background px-4 py-1.5 text-xs text-muted-foreground">
@@ -255,7 +216,7 @@ function Frame({ homeOverview, brand, title, crumbs, heading = true, views, acti
           <MenuButton counts={counts} newer={newer} onOpen={() => setMenu(true)} />
           {brand && <span className="flex shrink-0 md:hidden"><Mark /></span>}
           <Path crumbs={path_} heading={heading} views={views} />
-          <Jump modules={signed.meta.modules} places={places.filter(visible)} onSignedOut={signed.onSignedOut} className="hidden md:flex" />
+          <Jump modules={signed.meta.modules} places={nav.places.filter(visible)} onSignedOut={signed.onSignedOut} className="hidden md:flex" />
           {action}
           {actions && <PageStatus actions={actions} open={sheet} onOpen={setSheet} />}
         </div>
@@ -265,7 +226,6 @@ function Frame({ homeOverview, brand, title, crumbs, heading = true, views, acti
            className={cn("bg-background px-4 text-xs text-muted-foreground md:hidden", notLive && "border-b border-border py-1")}>
           {notLive && "Not live: checking every few seconds"}
         </p>
-        {signOut.error && <div className="px-4 pt-3"><Alert variant="destructive">{signOut.error}</Alert></div>}
         <main data-paused={paused || undefined} className="min-w-0 flex-1 px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] md:pb-8">
           <ConfirmationSlot frame className="mb-3 max-w-160" />
           {form ? <div className="max-w-160">{children}</div> : children}
@@ -275,46 +235,18 @@ function Frame({ homeOverview, brand, title, crumbs, heading = true, views, acti
       {/* On a phone, every page is behind the menu button. A page pressed closes the panel, the page it is already on
           too, and the page behind keeps its place. */}
       <Dialog open={menu && !wide} onOpenChange={setMenu}>
-        <DialogFrame aria-describedby={undefined}
-                     className="inset-y-0 left-0 flex w-[min(20rem,calc(100vw-3.5rem))] flex-col border-r border-border bg-background pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] motion-safe:data-[state=open]:animate-slide-in md:hidden">
-          <div className="flex h-12 shrink-0 items-center gap-2 pr-1 pl-4">
-            <Mark />
-            <DialogTitle className="min-w-0 flex-1 truncate text-base font-semibold">Foreman</DialogTitle>
+        <DialogFrame dim={false} aria-describedby={undefined}
+                     className="inset-y-0 left-0 flex w-[min(85vw,22rem)] flex-col font-menu pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] motion-safe:data-[state=open]:animate-slide-in md:hidden">
+          <div className="flex shrink-0 items-center gap-3 py-4 pr-4 pl-6">
+            <img src={foremanMark} alt="" className="size-7" />
+            <DialogTitle className="min-w-0 flex-1 truncate text-2xl font-bold tracking-tight">Foreman</DialogTitle>
             <DialogClose asChild>
-              <Button variant="ghost" size="icon" className="size-11 text-muted-foreground" aria-label="Close menu">
+              <Button variant="ghost" size="icon" className="size-11 rounded-full bg-background sm:size-11" aria-label="Close menu">
                 <XIcon className="size-5" aria-hidden />
               </Button>
             </DialogClose>
           </div>
-          <nav aria-label="Pages" onClick={(e) => { if ((e.target as Element).closest("a")) setMenu(false); }}
-               className="flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2">
-            {groups.map((group) => (
-              <div key={group.name} role="group" aria-label={group.name}>
-                <p aria-hidden className="px-3 pt-3 pb-1 text-xs font-medium tracking-wider text-muted-foreground uppercase">
-                  {group.name}
-                </p>
-                {group.name === "Work" && (
-                  <Link to="/tickets/new" className={sheetLine}><PlusIcon className="size-5 text-muted-foreground" />New ticket</Link>
-                )}
-                {group.pages.filter(visible).map((page) => <MenuLink key={page.to} page={page} path={path} counts={counts} />)}
-              </div>
-            ))}
-            <div className="mt-2 border-t border-border pt-2"><MenuLink page={SETUP} path={path} counts={counts} /></div>
-          </nav>
-          <div className="shrink-0 border-t border-border px-2 pt-2 pb-2">
-            <p className="truncate px-3 py-1 text-sm text-muted-foreground">{signed.owner.name}</p>
-            <ThemeChoice />
-            <button type="button" disabled={signOut.busy} aria-busy={signOut.busy || undefined} className={sheetLine}
-                    onClick={() => { setMenu(false); onSignOut(); }}>
-              <LogOutIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
-              Sign out
-            </button>
-            <p className="flex items-center gap-2 px-3 py-1 text-xs text-muted-foreground">
-              <StatusDot tone={notLive ? "warning" : "success"} />
-              <span className="min-w-0 flex-1">{notLive ? "Not live: checking every few seconds" : "Live"}</span>
-              <VersionLink build={build} newer={newer} onOpen={() => setMenu(false)} />
-            </p>
-          </div>
+          {links}
         </DialogFrame>
       </Dialog>
     </div>
@@ -325,24 +257,81 @@ const ring = "outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
 const sheetLine = cn("flex min-h-12 w-full items-center gap-3 rounded-md px-3 text-left text-base",
   "hover:bg-accent disabled:opacity-50 aria-[current=page]:bg-secondary aria-[current=page]:font-medium", ring);
 
-/** Light, Dark or Auto (the device's own setting), for the phone's menu. It applies at once. */
-function ThemeChoice() {
-  const [theme, setTheme] = useTheme();
+/** Reports stay folded until requested, except on a report itself. */
+function Navigation({ nav, path, counts, visible, onChoose, notLive, build, newer }: {
+  nav: ReturnType<typeof navigation>; path: string; counts: { needs: number; working: number };
+  visible: (page: Place) => boolean; onChoose: () => void; notLive: boolean; build: string; newer: boolean;
+}) {
+  const [expanded, expand] = React.useState(nav.reports.some((page) => isAt(page, path)));
+  const reports = React.useRef<HTMLDivElement>(null);
+  const links = (pages: Page[]) => pages.filter(visible).map((page) =>
+    <MenuLink key={page.to} page={page} path={path} counts={counts} />);
   return (
-    <div className="flex min-h-12 items-center gap-3 px-3">
-      <span id="theme-choice" className="min-w-0 flex-1 text-base">Appearance</span>
-      <Segmented aria-labelledby="theme-choice" value={theme} onValueChange={(value) => setTheme(value as Theme)}>
-        {THEMES.map(({ value, label }) => <SegmentedItem key={value} value={value}>{label}</SegmentedItem>)}
-      </Segmented>
-    </div>
+    <nav aria-label="Pages" className="flex min-h-0 flex-1 flex-col"
+         onClick={(e) => { if ((e.target as Element).closest("a")) onChoose(); }}>
+      <div className="min-h-0 flex-1 overflow-y-auto px-3 pt-1 pb-3 md:px-2">
+        <div role="group" aria-label="Work">{links(nav.work)}</div>
+        <div role="group" aria-label="Factory">
+          <p aria-hidden className="mt-5 mb-1.5 px-4 text-sm font-semibold text-muted-foreground md:px-3">Factory</p>
+          {links(nav.factory)}
+        </div>
+        <div className="mx-3 mt-4 mb-3 border-t border-border" />
+        <div ref={reports}>
+          <button type="button" aria-expanded={expanded} className={cn(menuLine, "w-full")} onClick={() => {
+            expand(!expanded);
+            if (!expanded) requestAnimationFrame(() => reports.current?.scrollIntoView({ block: "nearest" }));
+          }}>
+            <ActivityIcon aria-hidden className="size-5.5 md:size-4.5" />
+            Activity &amp; reports
+            <ChevronDownIcon aria-hidden className={cn("ml-auto size-4 text-muted-foreground", expanded && "rotate-180")} />
+          </button>
+          {expanded && (
+            <div role="group" aria-label="Activity & reports" className="ml-6 border-l border-border pl-1 md:ml-4">
+              {links(nav.reports)}
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="group/footer shrink-0 bg-card px-5 pb-5 md:bg-background md:px-3 md:pb-4">
+        <div className="flex items-center gap-2 px-1 py-1 text-sm text-muted-foreground group-has-[[data-state=open]]/footer:invisible">
+          <StatusDot tone={notLive ? "warning" : "success"} />
+          <p role="status" className="min-w-0 flex-1">{notLive ? "Not live: checking every few seconds" : "Live"}</p>
+          <VersionLink build={build} newer={newer} />
+        </div>
+        <div className="flex items-center justify-between">
+          <Button asChild variant="outline" size="icon" className="size-12 rounded-full shadow-sm sm:size-12 md:size-10">
+            <Link to="/setup" aria-label="Settings" title="Settings">
+              <SettingsIcon aria-hidden className="size-6 md:size-5" />
+            </Link>
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button className="group h-12 min-w-30 rounded-full text-base font-bold shadow-sm sm:h-12 md:h-10 md:min-w-26">
+                <PlusIcon aria-hidden className="size-5.5 transition-transform group-data-[state=open]:rotate-45 md:size-4.5" />
+                New
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="top" align="end" sideOffset={10} className="w-52 rounded-2xl p-1.5 font-menu shadow-xl md:w-48">
+              {nav.create.filter(visible).map(({ to, icon: Icon, menuLabel }) => (
+                <DropdownMenuItem key={to} className="min-h-12 cursor-pointer gap-3.5 rounded-xl px-3.5 text-base sm:min-h-12 md:min-h-10 md:text-base"
+                                  onSelect={() => { onChoose(); navigate(to); }}>
+                  <Icon aria-hidden className="size-5.5 text-foreground md:size-4.5" />
+                  {menuLabel}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
+    </nav>
   );
 }
 
 /** The running release and build share one shortcut to About, even before the first check. */
-function VersionLink({ build, newer, onOpen }: { build: string; newer: boolean; onOpen?: () => void }) {
+function VersionLink({ build, newer }: { build: string; newer: boolean }) {
   const label = newer ? "Update available" : "About";
   return (
-    <Link to={SETUP_ABOUT} onClickCapture={onOpen} title={label} aria-label={`${label}, running ${build}`}
+    <Link to={SETUP_ABOUT} title={label} aria-label={`${label}, running ${build}`}
           className={cn("flex min-h-11 shrink-0 items-center gap-1 rounded-sm font-mono text-xs hover:text-foreground md:min-h-6", ring)}>
       {build}
       {newer && <CircleArrowUpIcon aria-hidden className="size-4 text-info" />}
@@ -355,23 +344,9 @@ function Mark() {
   return <img src={foremanMark} alt="" width="20" height="20" className="shrink-0" />;
 }
 
-/** One page in the sidebar: its icon, its name, and its count while there is something to count. */
-function SideLink({ page, path, counts }: { page: Page; path: string; counts: { needs: number; working: number } }) {
-  const n = page.count ? counts[page.count] : 0;
-  return (
-    <Link to={page.to} aria-current={isAt(page, path) ? "page" : undefined}
-          className={cn("flex h-7 items-center gap-2 rounded-md px-2 text-base text-muted-foreground hover:bg-accent hover:text-foreground",
-            "aria-[current=page]:bg-secondary aria-[current=page]:font-medium aria-[current=page]:text-foreground", ring)}>
-      <page.icon className="size-4 shrink-0" aria-hidden />
-      <span className="min-w-0 truncate">{page.label}</span>
-      {n > 0 && (
-        <span className={cn("ml-auto shrink-0 text-xs", page.count === "needs" && "font-semibold text-warn")}>
-          {n}<span className="sr-only"> {page.count === "needs" ? (n === 1 ? "needs you" : "need you") : "working"}</span>
-        </span>
-      )}
-    </Link>
-  );
-}
+const menuLine = cn("flex min-h-13 items-center gap-4 rounded-2xl px-4 text-left text-base font-medium hover:bg-accent",
+  "aria-[current=page]:bg-action/10 aria-[current=page]:font-bold aria-[current=page]:text-action",
+  "max-[360px]:gap-2.5 max-[360px]:px-2.5 md:min-h-9.5 md:gap-2.5 md:rounded-lg md:px-3", ring);
 
 /** On a phone, the button at the top left of every page's bar that opens the menu of pages. A dot on it says that
     something needs the owner (amber) or that an update is available (blue); the counts themselves are in the menu. */
@@ -395,12 +370,12 @@ function MenuButton({ counts, newer, onOpen }: { counts: { needs: number; workin
 function MenuLink({ page, path, counts }: { page: Page; path: string; counts: { needs: number; working: number } }) {
   const n = page.count ? counts[page.count] : 0;
   return (
-    <Link to={page.to} aria-current={isAt(page, path) ? "page" : undefined} className={sheetLine}>
-      <page.icon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+    <Link to={page.to} aria-current={isAt(page, path) ? "page" : undefined} className={menuLine}>
+      <page.icon className="size-5.5 shrink-0 md:size-4.5" aria-hidden />
       <span className="min-w-0 flex-1 truncate">{page.label}</span>
       {n > 0 && (
-        <span className={cn("flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-xs leading-none font-semibold text-background",
-          page.count === "needs" ? "bg-warn" : "bg-info")}>
+        <span className={cn("flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-xs leading-none font-semibold",
+          page.count === "needs" ? "bg-warn/10 text-warn" : "bg-info/10 text-info")}>
           {n > 99 ? "99+" : n}<span className="sr-only"> {page.count === "needs" ? (n === 1 ? "needs you" : "need you") : "working"}</span>
         </span>
       )}
@@ -490,38 +465,5 @@ function SheetLine({ item, onChoose }: { item: SheetItem; onChoose: () => void }
             onClickCapture={onChoose} className={className}>
       {inside}
     </button>
-  );
-}
-
-/** The owner's own menu, at the foot of the sidebar: their initial and their name. It holds the choice of Light, Dark or Auto, and Sign out. */
-function OwnerMenu({ owner, busy, onSignOut }: { owner: Owner; busy: boolean; onSignOut: () => void }) {
-  const initial = owner.name.trim().charAt(0).toUpperCase() || "?";
-  const [theme, setTheme] = useTheme();
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button variant="ghost" className="min-w-0 flex-1 justify-start gap-2 px-2 font-normal" busy={busy}
-                aria-label={`Menu for ${owner.name}`}>
-          <span aria-hidden className="flex size-5 shrink-0 items-center justify-center rounded-full bg-secondary text-xs font-semibold">
-            {initial}
-          </span>
-          <span className="min-w-0 flex-1 truncate text-left text-base">{owner.name}</span>
-          <ChevronsUpDownIcon className="text-muted-foreground" aria-hidden />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side="top" className="w-48">
-        <DropdownMenuLabel className="truncate font-normal text-muted-foreground">{owner.name}</DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Appearance</DropdownMenuLabel>
-        <DropdownMenuRadioGroup value={theme} onValueChange={(value) => setTheme(value as Theme)}>
-          {THEMES.map(({ value, label }) => <DropdownMenuRadioItem key={value} value={value}>{label}</DropdownMenuRadioItem>)}
-        </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={onSignOut}>
-          <LogOutIcon aria-hidden />
-          Sign out
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }

@@ -126,7 +126,7 @@ export function Preview({
     (ticket.state === "draft" || (ticket.state === "needs_owner" && current?.state === "failed"));
   const assigned = !!ticket.assignees?.length;
   const startBlock = ticket.worker === ""
-    ? "Choose your login in the ticket source’s settings under Setup → Modules."
+    ? "Choose your login in the ticket source’s settings under Settings → Modules."
     : assigned && !ticket.mine
       ? "This issue must be assigned only to @" + ticket.worker + " before you can start it."
       : ticket.prototype_first && !signed.meta.modules.ideas

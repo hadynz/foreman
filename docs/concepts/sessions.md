@@ -126,7 +126,7 @@ for as long as the turn runs. The key stops working when the turn ends.
 
 ### Model routing
 
-In **Setup → Agents → Model routing**, select **+ Add** beside a difficulty. The picker
+In **Model routing**, select **+ Add** beside a difficulty. The picker
 opens beside the button on desktop and as a bottom sheet on phones. Choose a provider,
 model and reasoning level, then select **Add provider**. You can use the provider’s defaults.
 Each provider appears once per difficulty.
@@ -176,7 +176,7 @@ Premium starts empty. Adding another account leaves your saved orders alone.
 
 ### Automatic difficulty
 
-**Assess ticket difficulty** is on by default in **Setup → Agents → Model routing**.
+**Assess ticket difficulty** is on by default in **Model routing**.
 It covers implementation tickets from the Console, API and synced issues, including work
 from a plan or a run review. Foreman waits until the ticket can start, including checking
 dependencies and issue assignment. Viewing a ticket or saving a draft never triggers a call.
@@ -313,7 +313,7 @@ An agent can check which commands are available with `factory help`. Turning off
 Engine was built without that module. The command installed in a workbench can still list
 its flags, but the Engine accepts only the commands it provides.
 
-These optional settings are in Setup under General, Limits and Agents → Model routing.
+These optional settings are in Settings under General, Limits and Model routing.
 [Settings](../reference/settings.md) lists each one:
 
 - **Slots:** how many agent sessions may be working at the same time. A session that is waiting
@@ -339,10 +339,10 @@ has.
   [Prepare a repository](../guides/prepare-a-repository.md).
 - **A ticket says it ran without its repository's tools.** The repository's image could not be
   built, so the session ran on the last image that built, or on the workbench. The ticket says
-  which, and the repository's row under Setup, Projects shows the build's last lines.
+  which, and the repository's row under Settings, Projects shows the build's last lines.
 - **Agent sessions cannot run.** The Engine has no Docker socket, may not use the one it has, or
   Docker is too old. No real agent's session starts, and nothing falls back to another way.
-  Setup says why in one sentence, with what to do, and a ticket that would have started waits
+  Settings explains why in one sentence, with what to do, and a ticket that would have started waits
   and says the same. See [Install on a Linux server](../guides/install.md).
 - **A process is killed for using too much memory**, when you set a memory limit. If it was a
   command the agent ran, the agent sees it fail and carries on. If it was the agent program

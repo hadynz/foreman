@@ -68,7 +68,8 @@ test("development mode: add a repository, ship a ticket, answer the agent's ques
   const writeTicket = async (title, wanted, doneWhen) => {
     await openPage("Tickets", "/tickets");
     await openMenu();
-    await menu.getByRole("link", { name: "New ticket" }).click();
+    await menu.getByRole("button", { name: "New", exact: true }).click();
+    await page.getByRole("menuitem", { name: "New ticket" }).click();
     await page.waitForURL(`${base}/tickets/new`);
     assert.equal(await page.getByRole("button", { name: /Project/ }).innerText(), PROJECT);
     await page.getByLabel("Prototype first").waitFor();
@@ -89,14 +90,16 @@ test("development mode: add a repository, ship a ticket, answer the agent's ques
   await page.getByText("The factory is not ready to ship its first ticket yet.").waitFor();
   await page.getByRole("note").filter({ hasText: "development mode" }).waitFor();
 
-  // All four modules start on. The phone's menu includes the optional pages and Setup.
+  // All four modules start on. The phone's menu includes the optional pages and Settings.
   await openMenu();
   await pages.getByRole("link", { name: "Ideas" }).waitFor();
+  await pages.getByRole("button", { name: "Activity & reports" }).click();
   await pages.getByRole("link", { name: "Builds" }).waitFor();
   await pages.getByRole("link", { name: "Run review" }).waitFor();
-  await pages.getByRole("link", { name: "Setup" }).click();
+  await menu.getByRole("link", { name: "Settings" }).click();
+  await page.getByRole("navigation", { name: "Settings" }).getByRole("link", { name: /^Projects/ }).click();
   await page.waitForURL(`${base}/setup/projects`);
-  const setup = page.getByRole("dialog", { name: "Setup", exact: true });
+  const setup = page.getByRole("dialog", { name: "Settings", exact: true });
   await setup.getByText("No projects yet.").waitFor();
   await setup.getByRole("button", { name: "Add repositories" }).click();
   const form = page.getByRole("dialog", { name: "Add repositories" });
@@ -117,7 +120,7 @@ test("development mode: add a repository, ship a ticket, answer the agent's ques
   await form.getByRole("button", { name: "Cancel" }).click();
   await projects.first().waitFor();
   assert.equal(await projects.count(), 1);
-  await setup.getByRole("button", { name: "Close Setup" }).click();
+  await setup.getByRole("button", { name: "Close Settings" }).click();
 
   // Tickets is empty. Write the first ticket and start it.
   await openPage("Tickets", "/tickets");
@@ -247,7 +250,8 @@ test("development mode: add a repository, ship a ticket, answer the agent's ques
   await shot(page, "home-ready-390");
   await openPage("By stage", "/stages");
   await openMenu();
-  await menu.getByRole("link", { name: "New ticket" }).click();
+  await menu.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByRole("menuitem", { name: "New ticket" }).click();
   await page.waitForURL(`${base}/tickets/new`);
 
   // A session that failed, which the fake agent does not do by itself: the Engine's answers about the first ticket

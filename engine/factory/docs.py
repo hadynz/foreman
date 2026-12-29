@@ -57,72 +57,72 @@ SETTINGS: dict[str, tuple[str, str]] = {
     "paused": (
         "Pauses the queue. While on, no new work starts. Sessions already going carry on. "
         "Every Console page shows an amber bar with a Resume button.",
-        "Setup, General",
+        "Settings, General",
     ),
     "slots": (
         "How many agent sessions may be working at the same time. A session that is waiting on you, on its "
         "checks or on a connected machine holds no slot.",
-        "Setup, General",
+        "Settings, General",
     ),
-    "turn_minutes": ("How long one turn may run before it is stopped.", "Setup, Limits"),
+    "turn_minutes": ("How long one turn may run before it is stopped.", "Settings, Limits"),
     "model_routing": (
         "Choose saved order or most allowance left, models and reasoning for each difficulty.",
-        "Setup → Agents → Model routing",
+        "Model routing",
     ),
     "classify_tickets": (
         "Assess Automatic implementation tickets once at start using an eligible Simple provider. "
         "This sends ticket text and can use provider allowance.",
-        "Setup → Agents → Model routing",
+        "Model routing",
     ),
     "muted_kinds": (
         "The kinds of notification that are not pushed to your devices. A kind that is turned off is still "
         "listed in the Console.",
-        "Setup → Modules → Web push",
+        "Settings → Notifications",
     ),
     "after_merge_minutes": (
         "How long after a merge the factory watches what runs on the main branch. Anything still running "
         "then is left to run, and the ticket says that the factory stopped watching.",
-        "Setup, Limits",
+        "Settings, Limits",
     ),
     "public_address": (
         "The public address for incoming notifications. With none, the factory asks for changes on a timer.",
-        "Setup, Public address",
+        "Settings, Public address",
     ),
     "session_memory_mb": (
         "The most memory a session's container may use, in megabytes, with no swap beyond it. "
         "A limit set too low makes real builds fail.",
-        "Setup, Limits",
+        "Settings, Limits",
     ),
-    "session_cpus": ("The most processors a session's container may use. It may be a fraction.", "Setup, Limits"),
+    "session_cpus": ("The most processors a session's container may use. It may be a fraction.", "Settings, Limits"),
     "session_processes": (
         "The most processes and threads a session's container may have at once.",
-        "Setup, Limits",
+        "Settings, Limits",
     ),
     "version_check": (
         "Whether the factory checks the registry every 15 minutes for a newer version. It sends nothing "
         "about your install. Turned off, it asks only when you tell it to.",
-        "Setup → About",
+        "Settings → About",
     ),
     "image_build_minutes": (
         "How long one build of a repository's image may take before it is stopped. A setup script that "
         "installs a great deal may need more.",
-        "Setup, Limits",
+        "Settings, Limits",
     ),
     "cleanup_on": (
         "Whether the cleanup runs by itself once a day. Turned off, it runs only when you start it.",
-        "Setup, Storage",
+        "Settings, Storage",
     ),
-    "cleanup_hour": ("The hour of the day the daily cleanup runs, on the factory's clock.", "Setup, Storage"),
+    "cleanup_hour": ("The hour of the day the daily cleanup runs, on the factory's clock.", "Settings, Storage"),
     "cleanup_days": (
         "How many days after a session ended the cleanup may remove its working copy. The ticket must be done "
         "or closed, and every commit of the working copy must be on the code host.",
-        "Setup, Storage",
+        "Settings, Storage",
     ),
     "time_zone": (
         "The time zone the factory's days and the hours of its daily work are counted in, by name, such as "
         "`Pacific/Auckland`. Empty: the server's own clock. Changing it keeps the daily work at the same moment "
         "and says its hours again on the new clock.",
-        "Setup, General",
+        "Settings, General",
     ),
 }
 PICK = "A pick: an agent, with or without a model and a reasoning level. Or none"
@@ -355,7 +355,7 @@ def _settings_page() -> str:
         "## Settings in the Console",
         "",
         "A change takes effect at once, unless the setting says otherwise. Every change is kept in a history: what "
-        "the setting was, what it became, and who changed it. The history is under Setup, History.",
+        "the setting was, what it became, and who changed it. Open Settings → Settings history to see the changes.",
         "",
         *_table(["Setting", "What it does", "Default", "What it takes", "Where you change it"], rows),
         "",
@@ -498,7 +498,7 @@ def _events_page() -> str:
         "",
         "# Outbound events",
         "",
-        "The examples below are the previews shown in Setup. Each delivery is one JSON object.",
+        "The examples below are the previews shown in Settings. Each delivery is one JSON object.",
         "Times are UTC. A field with no value is null. Paths are relative to your Console.",
         "See [Receive events](../guides/receive-events.md) for how to check the signature.",
     ]

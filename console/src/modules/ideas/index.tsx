@@ -14,7 +14,7 @@ export default {
   category: "Discovery and improvement",
   name: "ideas",
   page: { group: "Work", to: "/ideas", under: "/ideas", label: "Ideas", icon: LightbulbIcon, Screen: Ideas },
-  create: { to: "/ideas/new", label: "New idea", Screen: NewIdea },
+  create: { to: "/ideas/new", label: "New idea", menuLabel: "Ideation", icon: LightbulbIcon, words: "ideation", Screen: NewIdea },
   Detail: IdeaPage,
   BenchIdea,
   BenchSketch,

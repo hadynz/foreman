@@ -49,26 +49,26 @@ Two words first:
    | Outside systems can notify this factory | No. Until then the factory asks on a timer |
    | Agents can take pictures of the web pages they serve | No. It is listed only while they cannot |
 
-3. **Add an agent account.** Under Setup → Agents → Providers. See
+3. **Add an agent account.** Under Settings → Providers. See
    [Sign in an agent account](sign-in-an-agent-account.md).
 
-4. **Connect GitHub and add a repository.** Open the GitHub cog in **Setup → Modules**. Add the
-   repository under **Setup → Projects**. It becomes a project named after the repository.
+4. **Connect GitHub and add a repository.** Open the GitHub cog in **Settings → Modules**. Add the
+   repository under **Settings → Projects**. It becomes a project named after the repository.
    The readiness list counts an outside ticket source when at least one active repository has issue sync on. See
    [Connect a repository](connect-a-repository.md).
 
-5. **Choose an ideas repository** if you want to record ideas. Open **Setup → Modules → Ideas and prototypes**
+5. **Choose an ideas repository** if you want to record ideas. Open **Settings → Modules → Ideas and prototypes**
    and choose a repository outside your projects. See
    [Ideas and prototypes](../concepts/ideas-and-prototypes.md).
 
 6. **Add a connected machine**, if a project's work needs a step on another computer, such as a
-   Mac or a Windows PC. Open the project under **Setup → Projects** and choose a machine or
+   Mac or a Windows PC. Open the project under **Settings → Projects** and choose a machine or
    register one. See [Add a machine](add-a-machine.md).
 
 7. **Set an upload token**, if you want an agent's pictures shown on the pull request itself.
-   Under **Setup → Modules → GitHub**, expand **Advanced**. See [Set an upload token](set-an-upload-token.md).
+   Under **Settings → Modules → GitHub**, expand **Advanced**. See [Set an upload token](set-an-upload-token.md).
 
-8. **Write your first ticket.** Choose **New ticket** in the phone menu or on **Home** on a larger
+8. **Write your first ticket.** Choose **New → New ticket** in the menu or use **Home** on a larger
    screen. Say what you want and what done looks like. Press Start.
 
 9. **Watch it.** Open **Activity** on the ticket to follow the session as it happens. Answer the agent

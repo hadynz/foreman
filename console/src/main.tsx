@@ -12,7 +12,7 @@ import { Shell, type Signed } from "./components/shell";
 import { Alert } from "./components/ui/alert";
 import { Button } from "./components/ui/button";
 import { SetupDialog } from "./components/setup";
-import { INTEGRATIONS, SETUP_FIRST, SETUP_PROVIDERS, SETUP_ABOUT, SETUP_ROUTING, TOKENS } from "./components/setup-pages";
+import { INTEGRATIONS, SETUP_PROJECTS, SETUP_PROVIDERS, SETUP_ABOUT, SETUP_ROUTING, TOKENS } from "./components/setup-pages";
 import { Agents } from "./pages/agents";
 import { ModelRouting } from "./pages/model-routing";
 import { Providers } from "./pages/accounts";
@@ -64,7 +64,7 @@ const ENTRY = ["/claim", "/sign-in"]; // pages for someone who is not signed in
 
 /* Addresses that now lead somewhere else, for a link kept from before. What follows the "?" goes along, so an
    address that says how something went still says it. The Settings page became four (General, Limits, Notifications
-   and History), and its address leads to the first. Updates became About. The list of notifications was dropped, and its address leads Home. Setup by itself leads to its first screen.
+   and History), and its address leads to the first. Updates became About. The list of notifications was dropped, and its address leads Home.
    What the factory works on was called an app before it was a project, and what ran after a merge was listed under
    Deployments. */
 const MOVED: Record<string, string | undefined> = {
@@ -75,7 +75,6 @@ const MOVED: Record<string, string | undefined> = {
   "/setup/accounts": SETUP_PROVIDERS,
   "/deployments": "/after-merge",
   "/connections": "/setup/connections",
-  "/setup": SETUP_FIRST,
   "/setup/settings": "/setup/general",
   "/setup/updates": SETUP_ABOUT,
   "/notifications": "/", // the list of notifications was dropped
@@ -98,22 +97,22 @@ function screen(path: string, signed: Signed) {
     if (setup?.to === path) return <setup.Screen signed={signed} />;
   }
   if (path === "/setup/modules") return <Modules signed={signed} />;
-  if (path === "/setup/projects") return <Projects signed={signed} />;
+  if (path === SETUP_PROJECTS) return <Projects signed={signed} />;
   const project = match("/setup/projects/:id", path);
   if (project && /^\d+$/.test(project.id)) return <ProjectScreen key={project.id} id={Number(project.id)} signed={signed} />;
   if (path === SETUP_ROUTING) return <ModelRouting signed={signed} />;
   if (path === SETUP_PROVIDERS) return <Providers signed={signed} />;
   if (path === INTEGRATIONS || path === TOKENS) return <Integrations signed={signed} tokens={path === TOKENS} />;
   if (path === SETUP_ABOUT) return <About signed={signed} />;
-  if (path === "/setup/general") return <General signed={signed} />;
+  if (path === "/setup" || path === "/setup/general") return <General signed={signed} />;
   if (path === "/setup/limits") return <Limits signed={signed} />;
   if (path === "/setup/storage") return <Storage signed={signed} />;
   if (path === "/setup/public-address") return <PublicAddressPage signed={signed} />;
   if (path === "/setup/history") return <History signed={signed} />;
   return (
     <>
-      <h1 className="text-lg font-semibold">Setup has no screen at this address.</h1>
-      <p className="mt-2 text-sm text-muted-foreground">Choose one from Setup's menu.</p>
+      <h1 className="text-lg font-semibold">There is no settings page at this address.</h1>
+      <p className="mt-2 text-sm text-muted-foreground">Choose a page from Settings.</p>
     </>
   );
 }

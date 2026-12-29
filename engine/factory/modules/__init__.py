@@ -130,7 +130,7 @@ def switches(conn: sqlite3.Connection) -> dict[str, bool]:
 def unavailable(name: str, status: int = 409) -> Refused:
     if name not in CATALOG:
         return Refused("module_missing", "That module is not installed.", status)
-    return Refused("module_off", f"{CATALOG[name].label} is off. Turn it on under Setup, Modules.", status)
+    return Refused("module_off", f"{CATALOG[name].label} is off. Turn it on under Settings, Modules.", status)
 
 
 def require(conn: sqlite3.Connection, name: str, status: int = 409) -> None:
@@ -184,7 +184,7 @@ def catalog(engine: Engine) -> dict[str, Module]:
             f"Run agent sessions with {a.label}.",
             provides=("agent",),
             screens=("accounts",),
-            locked="Manage the accounts available to this agent under Setup → Agents → Providers.",
+            locked="Manage the accounts available to this agent under Settings → Providers.",
             count=lambda conn, name=a.name: accounts.counts(conn).get(name, 0),
             counted="accounts",
         )

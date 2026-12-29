@@ -334,13 +334,13 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
                 {heldForPrototype && (ticket.state === "ready" || ticket.state === "draft" || stopped) && (
                   <Alert variant="warning">
                     This ticket needs a prototype before work can start. Turn on Ideas and prototypes in{" "}
-                    <Link to="/setup/modules" className="underline">Setup, Modules</Link>.
+                    <Link to="/setup/modules" className="underline">Settings, Modules</Link>.
                   </Alert>
                 )}
                 {startable && (
                   <div className="space-y-2">
                     <p className="text-sm text-muted-foreground">
-                      {ticket.worker === "" ? "Choose your GitHub login in Setup → Modules → GitHub to start work."
+                      {ticket.worker === "" ? "Choose your GitHub login in Settings → Modules → GitHub to start work."
                         : blocked ? "To run this ticket here, assign it only to @" + ticket.worker + " on GitHub."
                         : ticket.worker && !assigned ? "Start assigns this issue to @" + ticket.worker + " and adds the ready label."
                         : stopped ? "The last session stopped. Start puts this ticket back in the queue."
@@ -925,7 +925,7 @@ export function EvidenceSection({ items, request, compact }: { items: Evidence[]
         <p className="mt-2 text-sm text-muted-foreground">
           The <a href={request} target="_blank" rel="noreferrer" className="underline">pull request</a> lists these but does
           not show every picture. GitHub takes pictures only with an upload token, which you set
-          in <Link to="/setup/modules" className="underline">Setup, Modules</Link>, under GitHub.
+          in <Link to="/setup/modules" className="underline">Settings, Modules</Link>, under GitHub.
         </p>
       )}
     </>

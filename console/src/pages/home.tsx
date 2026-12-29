@@ -65,7 +65,7 @@ function Readiness({ readiness }: { readiness: LoadedData<Awaited<ReturnType<typ
                          <p className="text-sm break-words">
                            {coded(item.fix)}
                            {item.key === "agent_account" && (
-                             <> <Link to={SETUP_PROVIDERS} className="text-primary underline">Setup → Agents → Providers</Link></>
+                             <> <Link to={SETUP_PROVIDERS} className="text-primary underline">Settings → Providers</Link></>
                            )}
                          </p>
                        )} />

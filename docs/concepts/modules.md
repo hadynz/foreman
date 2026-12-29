@@ -19,7 +19,7 @@ covers:
 
 ## What it is
 
-A module is a part of the factory with a job of its own. Open **Setup → Modules** to see
+A module is a part of the factory with a job of its own. Open **Settings → Modules** to see
 what each one does, whether it is on and what it needs. Four switches let you choose what runs.
 
 ## Why it exists
@@ -65,7 +65,7 @@ If you turn off **Ideas and prototypes** while writing an idea, the draft card k
 words in that tab. Choose **Use as ticket** to continue with them, or turn the module back
 on to keep exploring. Switching the module off never submits your text.
 
-A custom build can leave a built-in out. Setup lists only the modules the Engine includes.
+A custom build can leave a built-in out. Settings lists only the modules the Engine includes.
 A missing module cannot start work, even if its last saved switch was on. Its tickets and
 pending deliveries wait for a build that includes it again. The Console shows a feature
 only when both the Console and the Engine include it and its switch is on.
@@ -100,7 +100,7 @@ before removing an item, including a device registered for Web push.
 
 | Group | What you can configure |
 | --- | --- |
-| Agent providers | Choose Claude Code or Codex to manage its accounts. Use **Setup → Agents → Model routing** to set models and provider order by difficulty or turn [automatic assessment](sessions.md#automatic-difficulty) on or off. |
+| Agent providers | Choose Claude Code or Codex to manage its accounts. Use **Model routing** to set models and provider order by difficulty or turn [automatic assessment](sessions.md#automatic-difficulty) on or off. |
 | Code and tickets | Connect the GitHub App. Under **Advanced**, list owners, choose your login when several are trusted and set an optional upload token. |
 | Execution and evidence | Add and check machines, set the job time limit or change the evidence browser's memory limit. |
 | Discovery and improvement | Choose the repository for ideas and prototypes, or set the daily review time and model. |
@@ -108,7 +108,7 @@ before removing an item, including a device registered for Web push.
 
 **Built in** marks providers that stay available. A temporarily disabled switch explains
 which work must finish first. External [webhooks and API tokens](integrations.md) are optional.
-Find them under **Setup → Advanced → Integrations**.
+Find them under **Settings → Integrations**.
 
 ## What you set up
 
@@ -130,10 +130,10 @@ permission in place. You can revoke that permission in System Settings on the Ma
 
 ## What can go wrong
 
-A running job or agent turn may need to finish first. Setup says what is keeping a switch on.
+A running job or agent turn may need to finish first. Settings explains what is keeping a switch on.
 After re-enabling a module, queued work can start again. Pause the queue first to check the list.
 
 After an update that skipped the browser image, turning it on can show a missing image.
-For a source install, use the build command shown in Setup from the matching checkout.
-For a published install, run `docker pull` with the exact image name shown in Setup.
+For a source install, use the build command shown in Settings from the matching checkout.
+For a published install, run `docker pull` with the exact image name shown in Settings.
 The Engine checks again within a minute. A missing browser does not block a ticket.

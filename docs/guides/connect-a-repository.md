@@ -16,8 +16,8 @@ host built today.
 
 The factory acts on GitHub under an identity of its own, a GitHub App. It never acts as you.
 
-Use [Setup → Modules](../concepts/modules.md) → **GitHub** to add or manage the GitHub App.
-Choose its repositories under **Setup → Projects**. The same installation handles
+Use [Settings → Modules](../concepts/modules.md) → **GitHub** to add or manage the GitHub App.
+Choose its repositories under **Settings → Projects**. The same installation handles
 pull requests and issue sync. You only need to connect it once. If you already have a
 connection, keep it. Its repository choices, owners, upload token and notification address
 still apply.
@@ -32,7 +32,7 @@ still apply.
 
 ### Connect GitHub
 
-1. In **Setup → Modules**, select the settings cog beside **GitHub**, then **Add a connection**.
+1. In **Settings → Modules**, select the settings cog beside **GitHub**, then **Add a connection**.
 
 2. Press "Connect GitHub" to let the factory create its GitHub App. The Console sends your
    browser to GitHub with a description of the App. GitHub creates it and sends you back to
@@ -76,7 +76,7 @@ A successful push to Foreman means the Engine has the commit. GitHub can still r
 
 No project is made by hand. You add repositories, and each one becomes a project.
 
-1. Open Setup, Projects, and add repositories. A form opens over the page.
+1. Choose **New → Project** in the main menu. The **Add repositories** form opens.
 
 2. Choose the repositories. They are all of one connection, and you can add up to 50 at once.
 
@@ -93,7 +93,7 @@ No project is made by hand. You add repositories, and each one becomes a project
    before sending issue text for assessment and again before starting implementation.
    The assessed difficulty and any provider chosen by [remaining allowance](../concepts/sessions.md#model-routing)
    stay in Foreman. Only choices you set go back to issue labels.
-   Check [Record → Routing](../concepts/accounts-and-usage.md#routing-report) for the
+   Check [Activity & reports → Routing report](../concepts/accounts-and-usage.md#routing-report) for the
    choice that applied when implementation started, including any verified issue choice.
 
    You can change this later for each repository on its project page.
@@ -113,7 +113,7 @@ it and says why.
 
 ### Rename a project
 
-Open the project under Setup, Projects, and give it another name.
+Open the project under Settings, Projects, and give it another name.
 
 - A name is 1 to 60 characters, on one line.
 - No two projects have the same name. Capitals are not told apart: `Shop` and `shop` are the same
@@ -122,7 +122,7 @@ Open the project under Setup, Projects, and give it another name.
 
 ### Projects with several repositories
 
-Setup keeps existing groups together. Each repository has its own setup script and issue
+Projects keeps existing groups together. Each repository has its own setup script and issue
 sync setting. The project shares its machine access and safety patterns across the group.
 
 Only the owner API can move a repository. The existing `POST /api/repos/{repo_id}/move`
@@ -136,7 +136,7 @@ ID under a new name. This records the name for review and leaves the configured 
 
 ### Remove a project
 
-Open the project under **Setup → Projects**. In **Danger zone**, select **Remove project**,
+Open the project under **Settings → Projects**. In **Danger zone**, select **Remove project**,
 check the project name and confirm. First finish or close unfinished tickets, including drafts,
 and wait for running jobs, image builds, pushes and pull request updates to finish.
 
@@ -158,7 +158,7 @@ repositories of one project can differ.
 
 ### Choose who can create tickets from issues
 
-Open **Setup → Projects**, select a project and find its repository. Choose
+Open **Settings → Projects**, select a project and find its repository. Choose
 **Who can create tickets from issues?** You can save this before turning sync on.
 
 - **Owners only** accepts issues opened by an owner listed on the connection or by
@@ -182,19 +182,19 @@ The separate ideas repository has its own sync switch. Keep it private.
 
 Skip this unless the project has paths of its own whose changes must always wait for you.
 
-In **Setup → Projects**, select the project and expand **Advanced**. Under **Safety floor**,
+In **Settings → Projects**, select the project and expand **Advanced**. Under **Safety floor**,
 write one pattern on each line. A line that starts with `#` is a comment. The patterns are
 saved when you leave the field, and they hold for every repository of the project.
 [The safety floor](../reference/safety-floor.md) lists what every project already has.
 
 ### Open machines to the project
 
-This step is optional. A repository can ship without Connected machines. If Setup has no
-Machines page, check [Setup → Modules](../concepts/modules.md) before planning any remote jobs.
+This step is optional. A repository can ship without Connected machines. If Settings has no
+Machines page, check [Settings → Modules](../concepts/modules.md) before planning any remote jobs.
 
 Skip this unless the project's work needs another computer, such as a Mac or a Windows PC.
 
-Open the project under **Setup → Projects**. Under **Machines**, turn on an existing machine
+Open the project under **Settings → Projects**. Under **Machines**, turn on an existing machine
 or choose **Add a machine** to register one and give this project access. A new project has
 no machine access by default. Each switch controls permission. Beside it you can see whether
 the machine was reachable at its last check and when that check ran.
@@ -226,7 +226,7 @@ is ignored. Move what it said into the agents file.
 
 ## Check that it worked
 
-- The project is listed under Setup, Projects, with its repository.
+- The project is listed under Settings, Projects, with its repository.
 - If issues are on, the repository on GitHub has the factory's labels, such as `ready` and
   `state:working`. [Labels on issues](../reference/labels.md) lists them all.
 - A ticket you write for the project and start becomes an open change on GitHub.
@@ -255,7 +255,7 @@ token: [Set an upload token](set-an-upload-token.md). It is optional.
   App's installation and add the repository.
 - **The repository has no main branch.** An empty repository cannot be added. The Console says so
   and what to do.
-- **The repository is already in a project.** Open that project in **Setup → Projects** to
+- **The repository is already in a project.** Open that project in **Settings → Projects** to
   manage the repository. You can only add it once.
 - **The repository is the ideas repository, or was.** It cannot be added. Ideas of no project
   are explored there, and nothing is built in it. An idea of a project is explored in a copy

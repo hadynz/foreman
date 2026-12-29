@@ -209,7 +209,7 @@ def _may_queue(actor: Actor, client: TicketSource) -> str:
     if not actor.owner:
         listed = ""
         if not client.has_owners:
-            listed = f" No owner is listed for this connection yet. Add one under Setup → Modules → {client.label}."
+            listed = f" No owner is listed for this connection yet. Add one under Settings → Modules → {client.label}."
         return (
             f"This issue is labelled `ready`, but {actor.name} added the label and is not an owner of this factory, "
             f"so it was not queued.{listed} {HOW_TO_QUEUE}"
@@ -788,7 +788,7 @@ def _inbox_source(engine: Engine, repo_id: int) -> TicketSource:
     try:
         return _client(engine, source)
     except LookupError as problem:
-        raise Refused("source_unavailable", "Check the repository connection under Setup.", 503) from problem
+        raise Refused("source_unavailable", "Check the repository connection under Settings.", 503) from problem
 
 
 async def inbox(engine: Engine, repo_id: int) -> list[dict]:

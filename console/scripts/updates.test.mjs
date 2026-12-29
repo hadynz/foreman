@@ -53,7 +53,7 @@ test("the running build and update notice open About from the sidebar and the ph
       await check.click();
       await page.getByText("Up to date", { exact: true }).waitFor();
     }
-    await press("Close Setup");
+    await press("Close Settings");
     await page.waitForURL(engine.base + "/");
   }
   await page.getByRole("button", { name: "Menu", exact: true }).click();
