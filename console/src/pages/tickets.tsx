@@ -34,7 +34,7 @@ export function Tickets({ signed }: { signed: Signed }) {
       {message && <p className="pb-2 text-sm text-muted-foreground" role="status">{message}</p>}
       <Loaded from={tickets}>
         {() => rows.length ? (
-          <WorkRows name="Tickets" list={list} reload={tickets.reload} onSignedOut={signed.onSignedOut}
+          <WorkRows name="Tickets" list={list} flush={!message} reload={tickets.reload} onSignedOut={signed.onSignedOut}
                     repoOf={(t) => several(t.project_id) && t.repo ? repoName(t.repo) : null} />
         ) : (
           <Empty title="No tickets yet.">

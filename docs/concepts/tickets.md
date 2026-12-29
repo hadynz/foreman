@@ -140,9 +140,11 @@ ticket that started as an issue has the issue's number as its key, such as `#12`
 ### Filtering and selecting work
 
 In **Tickets**, **Ideas** or **By stage**, choose **Status** and **Project** together to narrow
-the list. Choose several projects or statuses to include any of them. **No project** finds
-ideas you saved without choosing a project. With issue sync on, **Tickets** also lets you
-choose **Mine** or **Unassigned**. Use **Clear filters** to see the whole list again.
+the list. The filters and **Select** share one row at the top of the list, right under the
+page's title in **Tickets** and **Ideas**, and the row stays in view as you scroll. Choose
+several projects or statuses to include any of them. **No project** finds ideas you saved
+without choosing a project. With issue sync on, **Tickets** also lets you choose **Mine** or
+**Unassigned**. Use **Clear filters**, the × beside the filters, to see the whole list again.
 
 Press **Select**, then tap individual rows or **All shown**. In **By stage** this includes
 only the tickets in the displayed groups, leaving any completions behind **Show more** alone.
