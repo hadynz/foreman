@@ -202,6 +202,12 @@ export type Change = {
 export type Evidence = {
   id: number; name: string; caption: string; media_type: string; size: number; created_at: string; url: string;
   on_change: boolean;
+  review?: {
+    ticket_round: number; role?: "before" | "after" | "verification" | "prototype" | "unspecified";
+    before_id?: number; scenario?: string; source?: "browser" | "machine" | "external" | "unknown";
+    machine?: string; external?: string; state?: "clean" | "changed" | "unknown";
+    commit_id?: string; base_commit?: string; preview_rev?: number;
+  };
 };
 /** Something the agent left the owner to decide. It does not block the work. */
 export type Choice = {

@@ -100,3 +100,27 @@ test("a ticket's card on the Bench shows its pictures and opens the ticket", asy
   await strip.click();
   await page.waitForURL("**/tickets/" + ticket.id);
 });
+
+test("the latest picture opens its comparison and Back returns to that preview", async t => {
+  const { page, engine, ticket, shown } = await owner(t, { width: 390, height: 844 });
+  const common = { ticket_round: 1, scenario: "Reading progress", source: "browser" };
+  shown.evidence = [
+    { ...item(1, "list.png", "No progress", "image/png"), review: { ...common, role: "before" } },
+    { ...item(2, "list.png", "Percentages", "image/png"), review: { ...common, role: "after", before_id: 1 } },
+    item(3, "order.txt", "Same order", "text/plain"),
+  ];
+  await page.goto(engine.base + "/tickets/" + ticket.id);
+  const preview = page.getByRole("button", { name: "Compare · Reading progress" });
+  await preview.click();
+  const viewer = page.getByRole("dialog");
+  await viewer.getByText("1 of 1").waitFor();
+  await viewer.getByRole("slider").waitFor();
+  await page.goBack();
+  await viewer.waitFor({ state: "hidden" });
+  await page.waitForFunction(() => document.activeElement.textContent === "Compare · Reading progress");
+  await page.getByRole("button", { name: "View all evidence" }).click();
+  const list = page.getByRole("list", { name: "Evidence" });
+  await list.getByRole("link", { name: "order.txt" }).waitFor();
+  assert.equal(await list.getByRole("listitem").count(), 2);
+  await page.locator("#ticket-evidence > summary").getByText("3", { exact: true }).waitFor();
+});
