@@ -54,6 +54,8 @@ test("the phone's pages are behind the menu, and nothing is fixed below the page
 
   // The menu carries the mark and the name, direct shortcuts and the Settings gear.
   await open();
+  assert.notEqual(await menu.evaluate(el => getComputedStyle(el).boxShadow), "none",
+    "the menu casts a shadow over the page beside it");
   assert.equal(await menu.locator("img").count(), 1);
   for (const name of ["Home", "By stage", "Tickets", "Agents", "Projects", "Model routing"]) {
     await pages.getByRole("link", { name, exact: true }).waitFor();
