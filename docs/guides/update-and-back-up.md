@@ -118,6 +118,10 @@ reasoning level. Their reported level stays unknown because earlier versions did
 Runs of checks recorded before the factory told apart checks that never started stay as they were
 recorded: the run report shows them as failed, not as checks that could not run.
 
+The run report can estimate older unpriced turns from their recorded model and tokens.
+Past names, missing logs, unobserved check details and cache writes that were never saved
+cannot be recovered by the update.
+
 When upgrading to assignment-based issue sync, Foreman scans older open issues once and
 keeps its place in the feed of recent changes. Issues marked `ready` need one assignee.
 If the GitHub connection has multiple trusted owners, choose **My GitHub login** under

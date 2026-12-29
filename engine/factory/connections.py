@@ -148,6 +148,19 @@ async def repos(engine: Engine, connection_id: int) -> list[dict]:
     except LookupError as problem:
         raise Refused("not_installed", str(problem), 409) from problem
     found = await host.repositories()
+    # Observe only repositories already connected here. Names can be reused by
+    # different repositories, so only the same host id establishes a rename.
+    names = {r.host_id: r.name for r in found if r.host_id}
+    if names:
+        ids = {name: key for key, name in names.items()}
+        with engine.store.write() as conn:
+            for repo in conn.execute(
+                "SELECT id, host_id, host_ref, observed_ref FROM repos WHERE connection_id = ?", (connection_id,)
+            ).fetchall():
+                key = repo["host_id"] or ids.get(repo["host_ref"])
+                if key in names and (not repo["host_id"] or names[key] != (repo["observed_ref"] or repo["host_ref"])):
+                    conn.execute("UPDATE repos SET host_id = ?, observed_ref = ? WHERE id = ?",
+                                 (key, names[key], repo["id"]))
     with engine.store.read() as conn:
         rows = conn.execute(
             "SELECT r.host_ref, r.connection_id, a.id, a.name, a.ideas, a.removed_at FROM repos r "
@@ -170,6 +183,7 @@ async def repos(engine: Engine, connection_id: int) -> list[dict]:
                 "name": name,
                 "main_branch": repo.main_branch,
                 "private": repo.private,
+                **({"host_id": repo.host_id} if repo.host_id else {}),
                 "added": kept is not None and not removed,
                 **({"removed": True} if removed else {}),
                 "is_project": is_project,

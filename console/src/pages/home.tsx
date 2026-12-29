@@ -135,7 +135,7 @@ function ChoiceItem({ item, signed, onAnswered }: { item: Exclude<NeedsYou, { ki
   const answer = (value: string | null) => send.run(() => asOwner(signed, async () => {
     await api.answerChoice(choice.id, value);
     onAnswered();
-  }));
+  }), value === null ? "Choice dismissed." : `Choice sent: ${value}.`);
   return (
     <ListRow tone="warning" state="Choice" mark={item.key} title={choice.question} wrap
              sub={(

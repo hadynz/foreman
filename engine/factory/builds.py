@@ -135,6 +135,17 @@ def watching(conn: sqlite3.Connection, change: sqlite3.Row) -> None:
     )
 
 
+def observed(conn: sqlite3.Connection, change: sqlite3.Row, ran: list[dict]) -> None:
+    """Keep a running snapshot too. A close or a push can end the watch between polls."""
+    if ran:
+        encoded = json.dumps(ran)
+        conn.execute(
+            "UPDATE builds SET ran = ? WHERE kind = 'checks' AND change_id = ? AND head_commit = ? "
+            "AND ended_at IS NULL AND ran != ?",
+            (encoded, change["id"], change["head_commit"], encoded),
+        )
+
+
 def concluded(
     conn: sqlite3.Connection,
     change_id: int,
@@ -152,12 +163,13 @@ def concluded(
     names = [
         {"name": f["name"], "conclusion": f.get("conclusion"), "url": f.get("url") or ""}
         | ({"tests": f["tests"], "more": f.get("more") or 0} if "tests" in f else {})
+        | ({"output": f["output"]} if not f.get("tests") and f.get("output") else {})
         for f in failed or []
     ]
     conn.execute(
-        "UPDATE builds SET state = ?, reason = ?, failed = ?, ran = ?, not_started = ?, ended_at = ? "
+        "UPDATE builds SET state = ?, reason = ?, failed = ?, ran = coalesce(?, ran), not_started = ?, ended_at = ? "
         "WHERE kind = 'checks' AND change_id = ? AND ended_at IS NULL",
-        (state, reason, json.dumps(names), json.dumps(ran or []), not_started, now(), change_id),
+        (state, reason, json.dumps(names), json.dumps(ran) if ran else None, not_started, now(), change_id),
     )
 
 

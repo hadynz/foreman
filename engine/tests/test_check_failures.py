@@ -60,13 +60,13 @@ def test_node_and_browser_test_runners_name_their_failing_tests_too():
     ]
 
 
-def test_a_log_with_no_section_of_failures_gives_its_end_up_to_where_the_job_failed():
+def test_a_log_naming_no_test_keeps_the_actual_end_including_cleanup():
     log = "\n".join(f"line {n}" for n in range(200))
     log += "\n##[error]Process completed with exit code 2.\nPost job cleanup."
     read = check_failures.read(log)
     assert read["tests"] == []
     lines = read["output"].split("\n")
-    assert lines[0] == f"line {200 - check_failures.TAIL_LINES}" and lines[-1].startswith("##[error]Process completed")
+    assert lines == log.splitlines()[-20:]
 
 
 def test_an_empty_log_gives_nothing():
@@ -86,3 +86,13 @@ def test_long_output_and_many_failing_tests_are_cut_to_what_an_agent_can_read():
     assert len(read["output"]) <= check_failures.MOST_OUTPUT
     assert read["output"].startswith("=" * 10 + " FAILURES") and read["output"].endswith("30 failed in 9.00s")
     assert "lines left out) ..." in read["output"]
+
+
+def test_an_early_error_survives_a_passing_summary_and_the_tail_is_masked():
+    first = "RuntimeError: Event loop is closed"
+    log = f"setup\n{first}\n" + "work\n" * 80
+    log += "749 passed\nAPI_TOKEN=made-up\nAuthorization: Bearer example\n##[error]Exit 1\ncleanup"
+    output = check_failures.read(log)["output"]
+    assert output.startswith(first + "\n...\n") and output.count(first) == 1
+    assert len(output.splitlines()) == 22 and output.endswith("##[error]Exit 1\ncleanup")
+    assert "749 passed" in output and "made-up" not in output and "example" not in output

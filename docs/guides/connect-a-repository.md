@@ -128,6 +128,10 @@ endpoint takes the destination project ID. A move keeps tickets and history, add
 safety patterns to the destination and adopts its machine access. An empty source project
 is removed. Wait for running turns to finish before moving a repository.
 
+The run report lists earlier project names and the projects a repository used to belong to.
+Foreman also notices a GitHub rename or transfer when the connection lists the same repository
+ID under a new name. This records the name for review and leaves the configured push target alone.
+
 ### Remove a project
 
 Open the project under **Setup → Projects**. In **Danger zone**, select **Remove project**,

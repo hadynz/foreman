@@ -2036,3 +2036,29 @@ def test_a_code_host_that_takes_no_uploads_still_gets_the_words(factory):
     factory.show()
     [(_, _, body)] = factory.github.sent("POST", "/comments")
     assert "Use this blue." in body["body"] and "on the ticket in the Console" in body["body"]
+
+
+def test_a_closed_issue_checks_who_closed_the_pull_request_after_checks_stopped(factory):
+    from unittest.mock import AsyncMock
+
+    from factory.connectors.base import ChangeStatus
+    from factory.modules.reviews import reviews
+
+    project = factory.project()
+    ticket = factory.ticket(project, 251, state="needs_owner")
+    with factory.store.write() as conn:
+        conn.execute(
+            "INSERT INTO changes(ticket_id, repo_id, branch, host_number, title, body, head_commit, created_at) "
+            "VALUES (?, ?, 'feature', '252', 'Title', 'Body', '123', ?)",
+            (ticket, factory.repo(project), now()),
+        )
+    factory.github.kind = "github"
+    factory.github.change_status = AsyncMock(return_value=ChangeStatus("closed", "123", "main", "orchard[bot]"))
+    factory.poll()  # the first scan includes only open issues
+    factory.github.issue("sam/demo", 251, state="closed", at=factory.github.tick())
+    factory.poll()
+    words = "Your change was closed on GitHub without merging, by orchard[bot]. The branch is kept."
+    with factory.store.read() as conn:
+        assert words in reviews.report(conn)
+        assert conn.execute("SELECT state FROM tickets WHERE id=?", (ticket,)).fetchone()[0] == "closed"
+    assert factory.said(ticket).count(words) == 1

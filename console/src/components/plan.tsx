@@ -76,7 +76,7 @@ export function PlanTickets({ ticket, signed, change }: {
         <div className="mt-3 space-y-3">
           {start.error && <Alert variant="destructive">{start.error}</Alert>}
           <Button size="lg" className="w-full sm:w-auto" busy={start.busy}
-                  onClick={() => start.run(() => asOwner(signed, () => change(() => api.startPlan(ticket.id))))}>
+                  onClick={() => start.run(() => asOwner(signed, () => change(() => api.startPlan(ticket.id))), "Started. The tickets are in the queue.")}>
             {start.busy ? "Starting…" : "Start them all"}
           </Button>
         </div>

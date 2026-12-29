@@ -35,6 +35,11 @@ If the agent asks a question, choose **Answer** there. A prototype appears with 
 only when the agent linked one. Your answer stays beside the question until the agent writes again.
 Open **Comments** to read the thread, including earlier questions and answers.
 
+When you press **Start**, **Approve and merge** or **Close ticket**, or send an answer, a comment
+or a follow-up, a green box in this card says what happened, such as **Ticket started.** or
+**Answer sent.** Changing Priority or another option in **Ticket options** says so there too.
+Dismiss the box, or it goes when you leave the page.
+
 **Ticket details** shows what you want, what done looks like and the agent for the next turn.
 It opens by default for a draft and folds away when you start the ticket. If you open or
 close it yourself, this browser remembers your choice for that ticket. The title, state
@@ -267,6 +272,8 @@ More of what you do on the issue is followed:
   because the linked change merged, Foreman records the merge and marks the ticket done.
   The ticket's record keeps who closed the issue and how (completed, not planned or a
   duplicate), where GitHub says, and the run report gives it.
+  If someone also closed the pull request without merging, a separate comment names
+  who closed the change. The branch is kept. Reopen the pull request before resuming work.
 - Edit the title or the text while the ticket is a draft or up next, and the new words are read.
   Once an agent has started, comment instead.
 - Comment, and your words reach the agent. A comment from you is an answer. It needs no label.

@@ -9,8 +9,8 @@ Engine's process runs in until they choose one, because "what happened today" me
 today. `timezone()` says which zone that is.
 
 **Cost** is tokens and time, per turn, as each agent program reported them when the turn ended
-(`factory.agents.base.Usage`). Money is shown only where a program reported it: the Engine never
-multiplies tokens by a price. A turn counts toward the day it started on. Working time is the
+(`factory.agents.base.Usage`). Money is shown only where a program reported it: list-price estimates
+are shown separately in the run report. A turn counts toward the day it started on. Working time is the
 turn's length less what it spent waiting for a connected machine.
 """
 

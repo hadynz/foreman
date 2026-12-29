@@ -65,10 +65,15 @@ A missing module cannot start work, even if its last saved switch was on. Its ti
 pending deliveries wait for a build that includes it again. The Console shows a feature
 only when both the Console and the Engine include it and its switch is on.
 
+Actions that belong to a module, such as the Ideas pages' Reply or Shelve, confirm themselves in
+the same green box as the core pages do. A module only passes its words to the Console's shared
+request helper.
+
 The Engine looks up an agent, code host, ticket source or notification channel by name.
 One GitHub App connection provides two roles. The code host handles branches, pull requests
-and checks, and gives the log of a failed check so that its agent can see which tests failed. It
-also says whether each check was given a runner, and what GitHub said about one that was not
+and checks. It supplies the failed check's log even when no test is named. Foreman saves
+the check details as it watches them, so a cancelled watch retains the last observation.
+GitHub also says whether each check was given a runner, and what it said about one that was not
 started. The ticket source reads and updates issues, assignees, comments and labels. You can switch
 off issue sync for a repository and still ship changes there from Console tickets.
 

@@ -134,7 +134,8 @@ drift apart.
    - A check failed: the session is woken with what failed. It is told the failing tests by name
      and what they printed, read from the check's log on the code host and cut to a few thousand
      characters, so it can tell a failure of its own from one that has nothing to do with its
-     change. Only what the check printed is shown, as the code host shows it. Where the code host
+     change. If the log names no failing test, the agent and the run report get the first error
+     and the last 20 lines, including anything printed after the test summary. Where the code host
      does not give the log, the agent is told only which check failed. This happens three times
      at most. Then the ticket waits for you, with the failing tests named. Only a new commit's
      failure counts: if the agent reports done again without a new commit, the same failed checks
@@ -164,7 +165,8 @@ drift apart.
 9. **The ticket is done.** GitHub can close the linked issue on merge. If it is still open,
    Foreman closes it. If someone else merged the change while Foreman waited for checks or
    approval, the ticket records who merged it and warns you about any approval they bypassed.
-   Closing the pull request without merging it stops the session and asks you what to do next.
+   Closing the pull request without merging it stops the session. The branch stays on the host.
+   The ticket and run report name the person or app that closed the change when GitHub identifies them.
 10. **The factory watches what runs after the merge**, and the ticket says how it ended. See
     [After the merge](#after-the-merge), below.
 
@@ -199,6 +201,10 @@ bottom of the screen. A ticket's or an idea's page keeps its status and its acti
 While the queue is paused, every page shows a slim amber bar at the top, saying that no new work
 starts, and an amber outline round the window. Press **Resume** in the bar to turn the queue back
 on. The bar and the outline go away by themselves. The Bench shows them too.
+
+When an action works, the page says so in a green box with a tick, such as **Comment sent.** or
+**Ticket closed.** The box stays until you dismiss it, do something else or leave the page. A
+refusal is shown as a red error instead. A setting that saves itself says **Saved** in its row.
 
 The Console follows the device's light or dark appearance on every page, the Bench included.
 Changing the appearance keeps what you were writing and where you were.

@@ -98,20 +98,30 @@ def _current(conn: sqlite3.Connection, change: sqlite3.Row) -> bool:
 
 
 async def watch(engine: Engine, force: bool = False) -> None:
-    """Look for host decisions while waiting for checks or for approval."""
+    """Look for host decisions while waiting for checks or for the owner."""
     global _last_look  # noqa: PLW0603 - one Engine per process
     since = time.monotonic() - _last_look
     if not force and since < LOOK_EVERY:
         return
     with engine.store.read() as conn:
         waiting = conn.execute(_WAITING).fetchall()
-    notified = bool(waiting) and all(hooks.slow(engine, change["connection_id"]) for change in waiting)
+        stopped = conn.execute(
+            "SELECT t.id AS ticket_id, t.state, r.connection_id FROM tickets t JOIN changes c ON c.id = "
+            "(SELECT max(id) FROM changes WHERE ticket_id = t.id) JOIN repos r ON r.id = c.repo_id "
+            "WHERE t.state = 'needs_owner' AND c.merged_at IS NULL AND c.closed_by IS NULL AND c.host_number != ''"
+        ).fetchall()
+    notified = bool(waiting or stopped) and all(
+        hooks.slow(engine, change["connection_id"]) for change in waiting + stopped
+    )
     if not force and notified and since < LOOK_EVERY_NOTIFIED:
         return
     _last_look = time.monotonic()
-    for change in waiting:
+    for change in waiting + stopped:
         try:
-            await _look(engine, change)
+            if change["state"] == "needs_owner":
+                await _closed_while_stopped(engine, change["ticket_id"])
+            else:
+                await _look(engine, change)
         except Exception:  # noqa: BLE001 - one change that cannot be read must not stop the others
             traceback.print_exc()
 
@@ -140,7 +150,39 @@ async def before_issue_close(engine: Engine, ticket_id: int) -> bool:
         change = conn.execute(_WAITING + " AND t.id = ?", (ticket_id,)).fetchone()
     if change:
         await _still_open(engine, change)
+    else:
+        # Checks may already have stopped. The issue and the pull request can
+        # have different closers, so only the pull request identifies its actor.
+        await _closed_while_stopped(engine, ticket_id)
     return f"merge:{ticket_id}" not in engine.busy
+
+
+def _closure(host, actor: str) -> str:
+    service = "GitHub" if host.kind == "github" else "the code host"
+    who = actor or "someone the host did not name"
+    return f"Your change was closed on {service} without merging, by {who}. The branch is kept."
+
+
+async def _closed_while_stopped(engine: Engine, ticket_id: int) -> None:
+    query = (
+        "SELECT c.* FROM changes c JOIN tickets t ON t.id = c.ticket_id "
+        "WHERE t.id = ? AND t.state NOT IN ('done', 'closed', 'checks', 'approval') ORDER BY c.id DESC LIMIT 1"
+    )
+    with engine.store.read() as conn:
+        change = conn.execute(query, (ticket_id,)).fetchone()
+    if not change or change["merged_at"] or change["closed_by"] is not None:
+        return
+    repo, host = engine.repo_and_host(change["repo_id"])
+    try:
+        status = await host.change_status(repo, Change(change["host_number"], change["url"]))
+    except (CodeHostError, httpx.HTTPError, ValueError):
+        return  # an unavailable attribution must not prevent the issue closing
+    if not status or status.state != "closed":
+        return
+    with engine.store.write() as conn:
+        if conn.execute(query, (ticket_id,)).fetchone() == change:
+            conn.execute("UPDATE changes SET closed_by = ? WHERE id = ?", (status.actor, change["id"]))
+            work.comment(conn, ticket_id, "factory", "Factory", _closure(host, status.actor))
 
 
 async def _still_open(engine: Engine, change: sqlite3.Row) -> bool:
@@ -158,8 +200,7 @@ async def _still_open(engine: Engine, change: sqlite3.Row) -> bool:
         return True
     actor = status.actor or "Someone on the code host"
     if status.state == "closed":
-        reason = f"{actor} closed the change without merging it. To continue, reopen it on the code host first."
-        _stop(engine, change, reason)
+        _stop(engine, change, _closure(host, status.actor), closed_by=status.actor)
     elif status.base != repo.main_branch:
         _stop(engine, change, f"The change targets {status.base} instead of {repo.main_branch}.")
     elif status.state == "merged":
@@ -197,7 +238,12 @@ async def _look(engine: Engine, change: sqlite3.Row) -> None:
     if not await _still_open(engine, change) or change["state"] == "approval":
         return
     repo, host = engine.repo_and_host(change["repo_id"])
-    runs = await host.checks(repo, change["head_commit"])
+    commit = change["head_commit"]
+    if snapshot := getattr(host, "check_snapshot", None):
+        runs, details = await snapshot(repo, commit, json.loads(change["checks"] or "[]"))
+    else:
+        runs = await host.checks(repo, commit)
+        details = await _checks_ran(host, repo, commit, runs) if runs else []
     encoded = json.dumps(runs)
     with engine.store.write() as conn:
         if not _current(conn, change):
@@ -207,6 +253,7 @@ async def _look(engine: Engine, change: sqlite3.Row) -> None:
         if stored["checks"] != encoded:
             conn.execute("UPDATE changes SET checks = ? WHERE id = ?", (encoded, change["id"]))
         builds.watching(conn, change)  # one run per commit watched; a new push starts a new one
+        builds.observed(conn, change, details)
     age = _age(change["checks_since"])
     ticket_id = change["ticket_id"]
     # A change that touches its repository's setup script has that script built once, as a
@@ -222,44 +269,43 @@ async def _look(engine: Engine, change: sqlite3.Row) -> None:
             return
     trying = bool(tried) and tried["state"] in ("waiting", "building")
 
-    async def concluded(
-        state: str, reason: str = "", failed: list[dict] | None = None, ran: list[dict] | None = None
-    ) -> None:
-        if ran is None:
-            ran = await _checks_ran(host, repo, change["head_commit"]) if runs else []
+    def concluded(state: str, reason: str = "", failed: list[dict] | None = None) -> None:
         with engine.store.write() as conn:
-            builds.concluded(conn, change["id"], state, reason, failed, ran)
+            if not _current(conn, change):
+                return
+            builds.concluded(conn, change["id"], state, reason, failed, details)
             if runs and state in ("done", "failed") and not reason:
                 check_starts.ran_again(conn, repo.id)  # its checks ran: the repository's queue goes on
 
     if not runs:
         if age < NO_CHECKS_AFTER or trying:
             return
-        await concluded("done", "This repository has no checks.")
+        concluded("done", "This repository has no checks.")
     elif any(run["status"] != "completed" for run in runs):
         if age > GIVE_UP_AFTER:
-            await concluded("failed", "The checks were still running after an hour.")
+            concluded("failed", "The checks were still running after an hour.")
             _stop(engine, change, "The checks were still running after an hour.")
         return
     else:
         failed = [run for run in runs if run["conclusion"] in FAILED]
         if failed:
-            ran = await _checks_ran(host, repo, change["head_commit"])
-            said = check_starts.never_started(failed, ran)
+            said = check_starts.never_started(failed, details)
             if said is not None:
-                _could_not_run(engine, change, host.kind, failed, ran, said)
+                _could_not_run(engine, change, host.kind, failed, details, said)
                 return
-            if change["sent_back_commit"] == change["head_commit"]:
-                await concluded("failed", failed=failed, ran=ran)
+            failed = [run | await _what_failed(host, repo, commit, run) for run in failed]
+            with engine.store.read() as conn:
+                if not _current(conn, change):
+                    return
+            concluded("failed", failed=failed)
+            if change["sent_back_commit"] == commit:
                 _same_run_again(engine, change, failed)
                 return
-            failed = [run | await _what_failed(host, repo, change["head_commit"], run) for run in failed]
-            await concluded("failed", failed=failed, ran=ran)
             _checks_failed(engine, change, failed)
             return
         if trying:
             return
-        await concluded("done")
+        concluded("done")
     touches = await _floor(engine, change, repo)
     if needs_approval(bool(change["approval"]), touches):
         # The owner approved it before the factory merged the main branch in: it merges as theirs, unless
@@ -317,17 +363,23 @@ async def _merge_approved(engine: Engine, change: sqlite3.Row, approver: str) ->
         )
 
 
-async def _checks_ran(host, repo: Repo, commit: str) -> list[dict]:
-    """What each check took and ran on, for the run report. A host that cannot say leaves it empty:
-    the change goes on all the same."""
-    asked = getattr(host, "checks_ran", None)
-    if asked is None:
-        return []
-    try:
-        return list(await asked(repo, commit) or [])
-    except Exception:  # noqa: BLE001 - only the report loses this; the checks' outcome is already known
-        traceback.print_exc()
-        return []
+async def _checks_ran(host, repo: Repo, commit: str, runs: list[dict]) -> list[dict]:
+    """Retain the original observations even if a separate details request fails or misses a job."""
+    details = []
+    if asked := getattr(host, "checks_ran", None):
+        try:
+            details = list(await asked(repo, commit) or [])
+        except Exception:  # noqa: BLE001 - the checks' outcome is already known
+            traceback.print_exc()
+    kept = []
+    for run in runs:
+        match = next(
+            (r for r in details if r["name"] == run["name"] and r.get("conclusion") == run.get("conclusion")), None
+        )
+        if match:
+            details.remove(match)
+        kept.append({"commit": commit} | run | (match or {}))
+    return kept
 
 
 async def _size(engine: Engine, change: sqlite3.Row) -> tuple[int, int, int] | None:
@@ -367,7 +419,7 @@ def _parked(conn: sqlite3.Connection, ticket_id: int) -> sqlite3.Row | None:
     ).fetchone()
 
 
-def _stop(engine: Engine, change: sqlite3.Row, reason: str) -> None:
+def _stop(engine: Engine, change: sqlite3.Row, reason: str, *, closed_by: str | None = None) -> None:
     """The change cannot go further by itself: end its session and ask the owner."""
     ticket_id = change["ticket_id"]
     with engine.store.write() as conn:
@@ -381,7 +433,11 @@ def _stop(engine: Engine, change: sqlite3.Row, reason: str) -> None:
                 (reason, now(), session["id"]),
             )
         work.set_state(conn, ticket_id, "needs_owner")
-        work.comment(conn, ticket_id, "factory", "Factory", f"{reason} Press Start to have an agent look at it.")
+        if closed_by is not None:
+            conn.execute("UPDATE changes SET closed_by = ? WHERE id = ?", (closed_by, change["id"]))
+            work.comment(conn, ticket_id, "factory", "Factory", reason)
+        else:
+            work.comment(conn, ticket_id, "factory", "Factory", f"{reason} Press Start to have an agent look at it.")
         notify.about(conn, "stopped", ticket_id, reason)
 
 

@@ -44,6 +44,7 @@ from factory import (
     settings,
     work,
 )
+from factory.agents import prices
 from factory.agents.base import (
     AllowanceRead,
     Ended,
@@ -432,14 +433,22 @@ def _hold(conn: sqlite3.Connection, session: sqlite3.Row, resets_at: str | None,
     notify.about(conn, "limit", session["ticket_id"], words)
 
 
+def _save_usage(conn: sqlite3.Connection, turn_id: int, used: Usage) -> None:
+    turn = conn.execute(
+        "UPDATE turns SET input_tokens = ?, output_tokens = ?, cached_tokens = ?, cache_write_tokens = ?, "
+        "cost_usd = ? WHERE id = ? RETURNING model, model_seen, input_tokens, output_tokens, "
+        "cached_tokens, cache_write_tokens, cost_usd",
+        (used.input_tokens, used.output_tokens, used.cached_tokens, used.cache_write_tokens, used.cost_usd, turn_id),
+    ).fetchone()
+    if turn:
+        conn.execute("UPDATE turns SET estimated_usd = ? WHERE id = ?", (prices.estimate(turn), turn_id))
+
+
 def _used(store: Store, turn_id: int, used: Usage) -> None:
     """Keep what a turn has used so far, while it runs. A turn cut off by a restart of the Engine keeps
     these, and its end (`_finish`) puts the program's own figures for the whole turn in their place."""
     with store.write() as conn:
-        conn.execute(
-            "UPDATE turns SET input_tokens = ?, output_tokens = ?, cached_tokens = ? WHERE id = ?",
-            (used.input_tokens, used.output_tokens, used.cached_tokens, turn_id),
-        )
+        _save_usage(conn, turn_id, used)
 
 
 def _finish(
@@ -452,11 +461,7 @@ def _finish(
 ) -> None:
     with store.write() as conn:
         if ended.usage is not None and turn_id is not None:  # what the turn used, however it ended
-            used = ended.usage
-            conn.execute(
-                "UPDATE turns SET input_tokens = ?, output_tokens = ?, cached_tokens = ?, cost_usd = ? WHERE id = ?",
-                (used.input_tokens, used.output_tokens, used.cached_tokens, used.cost_usd, turn_id),
-            )
+            _save_usage(conn, turn_id, ended.usage)
         session = conn.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
         if session["state"] != "working":
             return  # the owner closed the ticket while the turn ran

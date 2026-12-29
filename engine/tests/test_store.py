@@ -133,7 +133,10 @@ def test_the_seventh_migration_carries_over_what_a_store_already_holds(tmp_path)
         conn.execute("INSERT INTO projects (name, ideas, created_at) VALUES ('shop', 1, ?)", (at,))
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute("INSERT INTO projects (name, created_at) VALUES ('SHOP', ?)", (at,))
-    assert project == {"id": 1, "name": "Shop", "floor": "x/**", "ideas": 0, "created_at": at, "removed_at": None}
+    assert project == {
+        "id": 1, "name": "Shop", "floor": "x/**", "ideas": 0, "created_at": at, "removed_at": None,
+        "earlier_names": "[]",
+    }
     assert tuple(repo) == (1, None)  # whether issues are taken is the repository's now
     assert tuple(ticket) == ("claude", "opus", None) and tuple(session) == ("opus", None, None)
     assert kept == {"slots": 2, "default_pick": {"agent": "claude", "model": None, "level": None}}

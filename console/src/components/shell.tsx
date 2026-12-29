@@ -28,6 +28,7 @@ import { useRequest } from "../lib/use-request";
 import { cn } from "../lib/utils";
 import { useLoaded, type Loaded } from "../lib/use-loaded";
 import { readVersion, REFRESH_VERSION, useVersion, versionLabel } from "../lib/version";
+import { ConfirmationSlot } from "./confirmation";
 import { Jump, type Place } from "./jump";
 import { PAUSED_BAR, PausedBar, PausedOutline } from "./paused";
 import { SETUP_ABOUT, SETUP_FIRST, SETUP_PROVIDERS, setupPages } from "./setup-pages";
@@ -262,6 +263,7 @@ function Frame({ homeOverview, brand, title, crumbs, heading = true, views, acti
         </p>
         {signOut.error && <div className="px-4 pt-3"><Alert variant="destructive">{signOut.error}</Alert></div>}
         <main className="min-w-0 flex-1 px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] md:pb-8">
+          <ConfirmationSlot frame className="mb-3 max-w-160" />
           {form ? <div className="max-w-160">{children}</div> : children}
         </main>
       </div>
