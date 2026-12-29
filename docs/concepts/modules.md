@@ -72,7 +72,7 @@ only when both the Console and the Engine include it and its switch is on.
 
 Actions that belong to a module, such as the Ideas pages' Reply or Shelve, confirm themselves in
 the same green box as the core pages do. A module only passes its words to the Console's shared
-request helper.
+request helper. On an idea's page, **Reply** on a round also puts the cursor in its reply box.
 
 The Engine looks up an agent, code host, ticket source or notification channel by name.
 One GitHub App connection provides two roles. The code host handles branches, pull requests
