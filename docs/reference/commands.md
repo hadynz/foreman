@@ -22,6 +22,19 @@ Print the ticket and every comment on it.
 factory ticket show
 ```
 
+## `factory ticket picture`
+
+Save one picture the owner pasted on the ticket, to look at: the numbers are in `ticket show`.
+
+```
+factory ticket picture --to FILE number
+```
+
+| Word or flag | What it is |
+| --- | --- |
+| `number` | The picture's number, as `factory ticket show` lists it |
+| `--to FILE` | Where to save it, in your working copy |
+
 ## `factory ticket draft`
 
 File one piece of work, other than this ticket's own, as a draft ticket the owner can start.

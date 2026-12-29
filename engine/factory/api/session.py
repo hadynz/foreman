@@ -73,6 +73,11 @@ def mount(web: FastAPI, engine: Engine) -> Callable[[Request], sqlite3.Row]:
     async def ticket(request: Request):
         return {"ticket": sessions.ticket(store, session_of(request))}
 
+    @web.get("/session-api/picture/{picture_id}")
+    async def picture(picture_id: int, request: Request):
+        """One picture the owner pasted on this session's ticket."""
+        return sessions.picture(store, session_of(request), picture_id)
+
     @web.post("/session-api/ask")
     async def ask(body: AskBody, request: Request):
         sessions.ask(store, session_of(request), body.question, body.preview_id)

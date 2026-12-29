@@ -94,6 +94,7 @@ def _ticket_show(_: argparse.Namespace) -> None:
     if ticket.get("prototype_first"):
         print("This ticket asks for a prototype, and the owner's answer, before any code.\n")
     print(f"What is wanted:\n{ticket['wanted']}\n")
+    _pictures(ticket.get("pictures"), "The owner pasted these pictures with the ticket")
     print(f"What done looks like:\n{ticket['done_when'] or '(not stated)'}\n")
     if ticket.get("open_tickets"):
         print("Other open tickets of this project, newest first:")
@@ -111,6 +112,27 @@ def _ticket_show(_: argparse.Namespace) -> None:
         if comment.get("preview_id") is not None:
             revision = f"Prototype revision {comment['preview_rev']} (ID {comment['preview_id']})\n"
         print(f"\n[{comment['created_at']}] {comment['who']} ({comment['author']}):\n{revision}{comment['body']}")
+        _pictures(comment.get("pictures"), "The owner pasted these pictures with it")
+
+
+def _pictures(pictures: list[dict] | None, intro: str) -> None:
+    """The pictures the owner pasted, each with the number that `factory ticket picture` takes."""
+    if not pictures:
+        return
+    print(f"{intro}. Save one to look at with `factory ticket picture <number> --to <file>`:")
+    for picture in pictures:
+        print(f"- {picture['id']}: {picture['name']} ({picture['media_type']}, {picture['size'] // 1024} KB)")
+    print()
+
+
+def _ticket_picture(args: argparse.Namespace) -> None:
+    found = _call("GET", f"/session-api/picture/{args.number}")
+    try:
+        with open(args.to, "wb") as file:
+            file.write(base64.b64decode(found["data"]))
+    except OSError as problem:
+        sys.exit(f"factory: could not write {args.to}: {problem.strerror}. Give a path in your working copy.")
+    print(f"Saved {found['name']} to {args.to}. Do not commit it.")
 
 
 def _settled(idea: dict) -> None:
@@ -484,8 +506,14 @@ def parser() -> argparse.ArgumentParser:
     help_.set_defaults(run=_session_help)
 
     ticket = commands.add_parser("ticket", help="read the ticket you are working on")
-    ticket_commands = ticket.add_subparsers(dest="ticket_command", required=True, metavar="show|draft")
+    ticket_commands = ticket.add_subparsers(dest="ticket_command", required=True, metavar="show|picture|draft")
     ticket_commands.add_parser("show", help="print the ticket and every comment on it").set_defaults(run=_ticket_show)
+    picture = ticket_commands.add_parser(
+        "picture", help="save one picture the owner pasted on the ticket, to look at: the numbers are in `ticket show`"
+    )
+    picture.add_argument("number", type=int, help="the picture's number, as `factory ticket show` lists it")
+    picture.add_argument("--to", required=True, metavar="FILE", help="where to save it, in your working copy")
+    picture.set_defaults(run=_ticket_picture)
     draft = ticket_commands.add_parser(
         "draft", help="file one piece of work, other than this ticket's own, as a draft ticket the owner can start"
     )

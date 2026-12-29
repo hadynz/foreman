@@ -196,7 +196,8 @@ Select a running ticket to see its agent and any model and reasoning level the a
 reported for this turn. Choose
 **Open ticket** to compare those reports with the settings Foreman requested.
 If the agent's question comes with a prototype, choose **Try prototype** on the card to open the
-ticket with that revision full screen.
+ticket with that revision full screen. The box where you answer takes pasted pictures, shown at
+its top ([Pictures in your words](tickets.md#pictures-in-your-words)).
 
 The ticket total includes input and output across its sessions. Cached input already counts
 toward input. Choose **Open ticket** and see **Activity** for the breakdown. A partial total excludes

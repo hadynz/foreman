@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from collections.abc import Sequence
 
 from factory import picks, work
 from factory.auth import Refused
@@ -146,7 +147,7 @@ def _answer_words(question: str, answer: dict) -> str:
 
 def answer_round(
     conn: sqlite3.Connection, round_id: int, option: str | None, words: str, owner: str,
-    adjustments: object = None, preview_id: int | None = None,
+    adjustments: object = None, preview_id: int | None = None, pictures: Sequence[int] = (),
 ) -> int:
     """The owner's answer to the newest round: an option, their own words, or both. Returns the ticket.
 
@@ -176,7 +177,10 @@ def answer_round(
     if adjustments:
         answer["adjustments"] = adjustments
     conn.execute("UPDATE rounds SET answer = ?, answered_at = ? WHERE id = ?", (json.dumps(answer), now(), round_id))
-    work.owner_said(conn, row["ticket_id"], owner, _answer_words(round_["question"], answer), adjustments, preview_id)
+    work.owner_said(
+        conn, row["ticket_id"], owner, _answer_words(round_["question"], answer), adjustments, preview_id,
+        pictures=pictures,
+    )
     return row["ticket_id"]
 
 

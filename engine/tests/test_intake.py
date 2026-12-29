@@ -1947,6 +1947,97 @@ def test_owner_policy_is_checked_again_after_network_reads(factory, monkeypatch)
     assert factory.rows("SELECT refresh_issues FROM repos") == [{"refresh_issues": 1}]
 
 
+# --- pictures the owner pasted ------------------------------------------------------------------
+
+
+class Uploads:
+    """The code host's uploads, standing in: each picture gets an address, and a refusing host gets none."""
+
+    def __init__(self, refuse: bool = False) -> None:
+        self.sent: list[str] = []
+        self.refuse = refuse
+
+    def uploads(self, engine, connection_id, repo):
+        outer = self
+
+        class Batch:
+            def accepts(self, media_type, size):
+                return True
+
+            async def send(self, name, media_type, path):
+                if outer.refuse:
+                    return None
+                outer.sent.append(name)
+                return f"https://github.com/user-attachments/assets/{len(outer.sent)}"
+
+        return Batch()
+
+
+def _pasted(factory, ticket_id: int | None = None, comment: str | None = None, name: str = "shot.png") -> int:
+    from factory import owner_pictures
+
+    data = b"\x89PNG\r\n\x1a\n" + b"\0" * 20
+    with factory.store.write() as conn:
+        picture = owner_pictures.add(conn, factory.engine.data_dir / "owner-pictures", name, data)
+    return picture["id"]
+
+
+def test_a_picture_pasted_in_a_console_ticket_is_in_the_issue_made_for_it(factory):
+    host = Uploads()
+    factory.github.uploads = host.uploads
+    project_id = factory.project()
+    picture = _pasted(factory)
+    with factory.store.write() as conn:
+        work.add_ticket(conn, project_id, "Match it", "Make it look like this:", "", "Sam", False, pictures=[picture])
+    factory.show()
+    body = factory.github.issues["sam/demo"][1]["body"]
+    assert body.startswith("Make it look like this:\n\n![shot.png](https://github.com/user-attachments/assets/1)\n\n---")
+    assert host.sent == ["shot.png"]
+    factory.show()  # shown again, it is not uploaded again
+    assert host.sent == ["shot.png"]
+    factory.poll()  # and the issue's text with the picture in it is not read back as an edit by someone else
+    assert factory.tickets()[0]["wanted"] == "Make it look like this:"
+
+
+def test_a_picture_pasted_in_a_comment_goes_with_the_comment_to_the_issue(factory):
+    host = Uploads()
+    factory.github.uploads = host.uploads
+    project_id = factory.project()
+    ticket_id = factory.ticket(project_id, 12)
+    picture = _pasted(factory)
+    with factory.store.write() as conn:
+        work.owner_said(conn, ticket_id, "Sam", "Use this blue.", pictures=[picture])
+    factory.show()
+    [(_, _, body)] = factory.github.sent("POST", "/comments")
+    assert body == {
+        "body": "**Sam** said in the Console:\n\nUse this blue.\n\n![shot.png](https://github.com/user-attachments/assets/1)"
+    }
+
+
+def test_a_refused_upload_still_posts_the_words_and_says_where_the_picture_is(factory):
+    factory.github.uploads = Uploads(refuse=True).uploads
+    project_id = factory.project()
+    ticket_id = factory.ticket(project_id, 12)
+    picture = _pasted(factory)
+    with factory.store.write() as conn:
+        work.owner_said(conn, ticket_id, "Sam", "Use this blue.", pictures=[picture])
+    factory.show()
+    [(_, _, body)] = factory.github.sent("POST", "/comments")
+    assert body["body"].startswith("**Sam** said in the Console:\n\nUse this blue.\n\n*1 picture pasted in the Console")
+    assert "![" not in body["body"]
+
+
+def test_a_code_host_that_takes_no_uploads_still_gets_the_words(factory):
+    project_id = factory.project()
+    ticket_id = factory.ticket(project_id, 12)
+    picture = _pasted(factory)
+    with factory.store.write() as conn:
+        work.owner_said(conn, ticket_id, "Sam", "Use this blue.", pictures=[picture])
+    factory.show()
+    [(_, _, body)] = factory.github.sent("POST", "/comments")
+    assert "Use this blue." in body["body"] and "on the ticket in the Console" in body["body"]
+
+
 def test_a_closed_issue_checks_who_closed_the_pull_request_after_checks_stopped(factory):
     from unittest.mock import AsyncMock
 

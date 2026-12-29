@@ -35,6 +35,7 @@ class RoundAnswerBody(BaseModel):
     option: str | None = None
     words: str = ""
     adjustments: dict | None = None  # settings the owner changed while trying the round's prototype
+    pictures: list[StrictInt] = []  # ids of pictures pasted into the answer (`POST /api/pictures`)
 
 
 class WordsBody(BaseModel):
@@ -162,7 +163,7 @@ def mount(web: FastAPI, engine: Engine, require_owner, session_of) -> None:
     async def answer_round(round_id: int, body: RoundAnswerBody, owner: Owner = signed_in):
         with store.write() as conn:
             ticket_id = discovery.answer_round(
-                conn, round_id, body.option, body.words, owner.name, body.adjustments, body.preview_id
+                conn, round_id, body.option, body.words, owner.name, body.adjustments, body.preview_id, body.pictures
             )
         engine.poke()
         return _view(ticket_id)

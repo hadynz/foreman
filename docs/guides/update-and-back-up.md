@@ -241,7 +241,8 @@ each thing takes.
 
 Files in a working copy that were never committed go with it. Nothing else needs a working copy
 once its session is over: a follow-up gets a new one, a session that ended is never picked up
-again, and evidence is kept apart.
+again, and evidence is kept apart. So are the pictures you paste into text boxes: they are kept
+with the ticket in the data folder (`owner-pictures`) and are part of a backup.
 
 **Images.** The cleanup removes only images the factory can prove are its own:
 

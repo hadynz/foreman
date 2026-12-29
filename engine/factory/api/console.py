@@ -24,6 +24,7 @@ from factory import (
     intake,
     modules,
     notify,
+    owner_pictures,
     picks,
     record,
     routing_report,
@@ -99,6 +100,7 @@ class TicketBody(BaseModel):
     priority: bool = False
     kind: str = "ship"
     prototype_first: bool = False  # a ship ticket: a prototype, and the owner's answer, before any code
+    pictures: list[StrictInt] = []  # ids of pictures pasted into the text (`POST /api/pictures`)
 
 
 class ApproveBody(BaseModel):
@@ -127,6 +129,7 @@ class CommentBody(BaseModel):
     preview_id: StrictInt | None = None
     body: str = ""  # may be empty when `adjustments` says it all
     adjustments: dict | None = None  # plain names and values, at most 4 KB
+    pictures: list[StrictInt] = []  # ids of pictures pasted into the comment (`POST /api/pictures`)
 
 
 class ImportBody(BaseModel):
@@ -336,6 +339,22 @@ def mount(web: FastAPI, engine: Engine, require_owner: Callable[..., Owner]) -> 
             found = evidence.file(conn, evidence_id)
         # Agents made these files, so a browser must never run one: no scripts, no guessing its type.
         safe = {"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox; default-src 'none'"}
+        return FileResponse(found["path"], media_type=found["media_type"], filename=found["name"], headers=safe,
+                            content_disposition_type="inline")
+
+    @web.post("/api/pictures")
+    async def add_picture(request: Request, name: str = "picture", owner: Owner = signed_in):
+        """Keep one picture pasted into a text box: the request's body is the file. Send its id with the text."""
+        data = await request.body()
+        with store.write() as conn:
+            return {"picture": owner_pictures.add(conn, engine.data_dir / "owner-pictures", name, data)}
+
+    @web.get("/api/pictures/{picture_id}")
+    async def picture_file(picture_id: int, owner: Owner = signed_in):
+        with store.read() as conn:
+            found = owner_pictures.file(conn, picture_id)
+        safe = {"X-Content-Type-Options": "nosniff", "Content-Security-Policy": "sandbox; default-src 'none'",
+                "Cache-Control": "private, max-age=3600"}
         return FileResponse(found["path"], media_type=found["media_type"], filename=found["name"], headers=safe,
                             content_disposition_type="inline")
 
@@ -766,6 +785,7 @@ def mount(web: FastAPI, engine: Engine, require_owner: Callable[..., Owner]) -> 
                 kind=kind,
                 prototype_first=body.prototype_first and kind == "ship",
                 repo_id=body.repo_id,
+                pictures=body.pictures,
             )
         engine.poke()
         with store.read() as conn:
@@ -794,7 +814,9 @@ def mount(web: FastAPI, engine: Engine, require_owner: Callable[..., Owner]) -> 
     @web.post("/api/tickets/{ticket_id}/comments")
     async def add_comment(ticket_id: int, body: CommentBody, owner: Owner = signed_in):
         with store.write() as conn:
-            work.owner_said(conn, ticket_id, owner.name, body.body, body.adjustments, body.preview_id)
+            work.owner_said(
+                conn, ticket_id, owner.name, body.body, body.adjustments, body.preview_id, pictures=body.pictures
+            )
         engine.poke()
         with store.read() as conn:
             return {"ticket": work.ticket_view(conn, ticket_id, engine)}

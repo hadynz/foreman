@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 
 from factory import (
@@ -29,6 +29,7 @@ from factory import (
     modules,
     outbound,
     outbox,
+    owner_pictures,
     picks,
     providers,
     routing,
@@ -605,11 +606,14 @@ def add_ticket(
     repo_id: int | None = None,
     repo: str | None = None,
     filed_by: str | None = None,
+    pictures: Sequence[int] = (),
 ) -> int:
     """A new ticket. `pick` is one `picks.checked` has passed, or None to route by difficulty.
     `prototype_first` asks its session for a prototype, and the owner's answer, before any code.
     `issue` is the number of the issue it was read from. A ticket written here, whose repository's
     issues are taken, has an issue made for it (`to_issue`) and keeps its own key.
+
+    `pictures` are the owner's pasted pictures (`owner_pictures`), tied to the ticket's text.
 
     `filed_by` says who wrote it when that is not `owner`: a session that filed it as a draft. It is
     what the ticket's first move, and so the run report and the record, name as who made it.
@@ -686,6 +690,7 @@ def add_ticket(
     own = f"{'R' if kind == 'review' else 'T'}-{ticket_id}"
     conn.execute("UPDATE tickets SET key = ? WHERE id = ?", (key or own, ticket_id))
     _phase(conn, ticket_id, state, filed_by or owner)
+    owner_pictures.tie(conn, pictures, ticket_id)
     to_issue(conn, ticket_id, "issue_create")
     return ticket_id
 
@@ -1003,9 +1008,16 @@ def pull_first(change: Mapping | None) -> str:
     )
 
 
+def _pictures_note(count: int) -> str:
+    return (
+        f"\n\n(The owner attached {count} picture{'s' if count != 1 else ''}. "
+        "`factory ticket show` lists them, and `factory ticket picture <number> --to <file>` saves one to look at.)"
+    )
+
+
 def owner_said(
     conn: sqlite3.Connection, ticket_id: int, owner: str, body: str, adjustments: object = None,
-    preview_id: int | None = None, *, answering: bool = True,
+    preview_id: int | None = None, *, answering: bool = True, pictures: Sequence[int] = (),
 ) -> bool:
     """Record the owner's words on a ticket. If an agent was waiting for them, its session is queued
     to carry on with them, and True is returned.
@@ -1029,6 +1041,9 @@ def owner_said(
     elif answering and waiting and waiting["state"] == "needs_owner":
         preview_id = waiting["question_preview_id"]
     comment_id = comment(conn, ticket_id, "owner", owner, body, preview_id=preview_id)
+    owner_pictures.tie(conn, pictures, ticket_id, comment_id)
+    if pictures:
+        body += _pictures_note(len(pictures))
     if adjustments:
         conn.execute("UPDATE ticket_comments SET adjustments = ? WHERE id = ?", (json.dumps(adjustments), comment_id))
     if not waiting:
@@ -1305,6 +1320,10 @@ def ticket_view(conn: sqlite3.Connection, ticket_id: int, engine=None) -> dict:
             (ticket_id,),
         )
     ]
+    pictures = owner_pictures.grouped(conn, ticket_id)
+    ticket["pictures"] = pictures.get(None, [])
+    for said in ticket["comments"]:
+        said["pictures"] = pictures.get(said["id"], [])
     ticket["sessions"] = [
         dict(r)
         for r in conn.execute(

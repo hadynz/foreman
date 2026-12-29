@@ -742,6 +742,7 @@ main:has(> .home-views > .bench) > :not(.home-views) {
 .bench-preview form {
   margin-top: 9px;
 }
+.bench-preview form > .bc-reply { position: relative; }
 .bench-preview form > .bc-reply > textarea {
   display: block;
   width: 100%;

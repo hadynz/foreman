@@ -7,6 +7,7 @@ import { titleFor } from "../lib/creation";
 import { installed } from "../lib/modules";
 import { Link } from "../lib/router";
 import { useLoaded } from "../lib/use-loaded";
+import { PasteError, PictureStrip, usePasteImages } from "../components/pictures";
 import { useDraft, type Mode, type Range } from "./drafts";
 import { chooseProject, destination, Destination, editLabel, EditLine, TicketReview, type RoutingProps } from "./ticket-review";
 import { CardFooter, CardFrame } from "./card";
@@ -68,6 +69,7 @@ export function Composer({ signed, projects, projectId, opened, ready, onCreated
   const [inside, setInside] = React.useState(false);
   const entry = React.useRef<HTMLDivElement>(null);
   const field = React.useRef<HTMLTextAreaElement>(null);
+  const paste = usePasteImages(draft.pictures, (change) => setDraft((d) => ({ ...d, pictures: change(d.pictures) })), request.busy);
   const focusField = React.useRef(false);
   const panel = React.useRef<HTMLDivElement>(null);
   const previousStep = React.useRef(draft.step);
@@ -181,12 +183,14 @@ export function Composer({ signed, projects, projectId, opened, ready, onCreated
               <LayersIcon size={15} aria-hidden /> Project
             </button>
           </div>}
-          <div className="bc-input">
+          <div className="bc-input" data-pictures={draft.pictures.length || paste.uploading ? "" : undefined}>
+            <PictureStrip className="bc-pictures" pictures={draft.pictures} uploading={paste.uploading} disabled={busy}
+                          onRemove={(gone) => setDraft((d) => ({ ...d, pictures: d.pictures.filter((p) => p.id !== gone.id) }))} />
             <textarea id="bench-field" ref={field} rows={1} aria-label="Describe your work" autoComplete="off"
                       placeholder={sheet ? SAYS[mode].example(mode === "idea" ? openedProject?.name : project?.name)
                         : mode === "idea" ? openedProject ? `What would you like to explore in ${openedProject.name}?` : "What would you like to explore?"
                         : project ? `What should we build in ${project.name}?` : "What should we build?"}
-                      onFocus={() => setTyping(true)} onBlur={() => setTyping(false)}
+                      onFocus={() => setTyping(true)} onBlur={() => setTyping(false)} onPaste={paste.onPaste}
                       value={draft.wanted} onChange={(e) => {
                         const wanted = e.target.value;
                         setDraft({ ...draft, mode, wanted, selection: rangeOf(e.target) });
@@ -213,6 +217,7 @@ export function Composer({ signed, projects, projectId, opened, ready, onCreated
             </button>
           </div>
         </div>
+        <PasteError paste={paste} />
         {tooLong && <p role="alert">Use at most 20,000 characters in your description.</p>}
       </div>
     );

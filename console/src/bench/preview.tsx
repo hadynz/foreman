@@ -4,6 +4,7 @@ import { api, ticketPath, type Evidence, type Ticket, type TicketRow, type Needs
 import { Link } from "../lib/router";
 import { BenchCard, type CardControls } from "./card";
 import { needLabels } from "./decisions";
+import { ids, PasteError, ReplyPictures, usePasteImages } from "../components/pictures";
 import { useBenchReply } from "./reply";
 import { ReplySheet } from "./sheet";
 import * as React from "react";
@@ -116,6 +117,7 @@ export function Preview({
     reload();
     onChanged();
   });
+  const paste = usePasteImages(answer.pictures, answer.setPictures, answer.busy);
   const blocked =
     stale || !!error || !data || answer.busy || !!result || !!(decision && !need) || !!(choice && answer.sent);
   const ticket = data ?? row;
@@ -265,7 +267,7 @@ export function Preview({
               onSubmit={(e) => {
                 e.preventDefault();
                 if (answer.body.trim())
-                  act(() => api.comment(row.id, answer.body), changing ? "Changes requested." : "Answer sent.");
+                  act(() => api.comment(row.id, answer.body, undefined, undefined, ids(answer.pictures)), changing ? "Changes requested." : "Answer sent.");
               }}
             >
               <ReplySheet
@@ -275,6 +277,7 @@ export function Preview({
                 hint={changing ? "The agent changes its work and shows you again." : "Your answer resumes the agent’s work."}
                 send={<button type="submit" className="bc-send" disabled={blocked || !answer.body.trim()}>Send</button>}
               >
+                <ReplyPictures reply={answer} paste={paste} className="pf-strip" />
                 <textarea
                   onKeyDown={submitShortcut}
                   aria-label={changing ? "Requested changes" : "Your answer"}
@@ -283,7 +286,9 @@ export function Preview({
                   readOnly={answer.busy}
                   value={answer.body}
                   onChange={(e) => answer.edit(e.target.value)}
+                  {...paste.box}
                 />
+                <PasteError paste={paste} />
               </ReplySheet>
             </form>
           )}

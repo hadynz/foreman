@@ -26,7 +26,8 @@ what each one does, whether it is on and what it needs. Four switches let you ch
 
 You can ship a ticket without a second machine, a browser, an ideas repository or a daily
 review. Turn off the parts you do not use to put their pages and commands away. You can still
-attach files as evidence, run repository checks and approve changes.
+attach files as evidence, paste pictures into your tickets and comments, run repository checks and
+approve changes.
 
 ## How it works
 

@@ -83,7 +83,8 @@ explanation.
 
 - For a decision, compare the options and the recommendation. Tap an option to select it,
   or tap it again to clear it. Add a note or answer entirely in your own words. Only
-  **Send answer** sends the decision.
+  **Send answer** sends the decision. You can paste pictures into the answer box, as into any
+  box that takes your words: [Pictures in your words](tickets.md#pictures-in-your-words).
 - For a finding, use **Send reply** to continue exploring. When ready, choose **Make a plan**,
   check the destination and confirm that planning should start. You decide which draft tickets to start.
 - **Try prototype** opens the revision for this round. Close it to return to the card.

@@ -36,6 +36,12 @@
 }
 
 .bench .bc-input:focus-within { border-color: var(--tone); }
+/* Pictures pasted into the words sit at the top of the box, inside its border: the box wraps, and they take the
+   first row. On a phone they are the row above the words. */
+.bench .bc-input[data-pictures] { flex-wrap: wrap; border-radius: 22px; padding-top: 8px; }
+.bench .bc-input .bc-pictures { flex: 0 0 100%; order: -1; padding-right: 8px; }
+/* The cross stays small on a picture, whatever the entry says of its buttons: its touch area is wider than it looks. */
+.bench .bc-entry .bc-pictures button[aria-label^="Remove"] { min-width: 20px; min-height: 20px; }
 .bench .bc-modes {
   position: relative;
   isolation: isolate;
@@ -297,7 +303,7 @@
     min-height: 0;
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto auto;
     align-items: center;
     gap: 0 6px;
   }
@@ -305,7 +311,7 @@
   .bench .bc-entry[data-focused] .bc-sheetbar { grid-area: 1 / 1 / 2 / 4; }
   .bench .bc-entry[data-focused] .bc-label { grid-area: 2 / 1 / 3 / 4; padding: 12px 16px 2px; }
   .bench .bc-entry[data-focused] .bc-field textarea {
-    grid-area: 3 / 1 / 4 / 4;
+    grid-area: 4 / 1 / 5 / 4;
     height: 100%;
     max-height: none;
     field-sizing: fixed;
@@ -315,16 +321,17 @@
     font-size: 17px;
     line-height: 1.5;
   }
+  .bench .bc-entry[data-focused] .bc-pictures { grid-area: 3 / 1 / 4 / 4; margin: 0; padding: 4px 16px 6px; }
   .bench .bc-entry[data-focused] .bc-hint-line {
     display: block;
-    grid-area: 4 / 1 / 5 / 4;
+    grid-area: 5 / 1 / 6 / 4;
     padding: 8px 16px 0;
     border-top: 1px solid var(--bn-border);
     background: var(--bn-sheet-bar);
     color: var(--bn-muted);
     font-size: 13px;
   }
-  .bench .bc-entry[data-focused] :is(.bc-modes, .bc-clear, .bc-go) { grid-row: 5; margin: 8px 0 10px; }
+  .bench .bc-entry[data-focused] :is(.bc-modes, .bc-clear, .bc-go) { grid-row: 6; margin: 8px 0 10px; }
   .bench .bc-entry[data-focused] .bc-modes {
     grid-column: 1;
     justify-self: start;
@@ -346,7 +353,7 @@
   /* The dock: the hint's band carries on behind the buttons. */
   .bench .bc-entry[data-focused] .bc-field::after {
     content: "";
-    grid-area: 5 / 1 / 6 / 4;
+    grid-area: 6 / 1 / 7 / 4;
     align-self: stretch;
     z-index: -1;
     background: var(--bn-sheet-bar);
@@ -467,7 +474,11 @@
     resize: none;
     outline: none;
   }
-  .bench .bc-reply[data-open] .sketch-reply { flex: 1; min-height: 0; display: flex; border: 0; border-radius: 0; background: none; padding: 0; }
+  .bench .bc-reply[data-open] .sketch-reply { flex: 1; min-height: 0; display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; border: 0; border-radius: 0; background: none; padding: 0; }
+  /* The sheet has no box border: the pictures are the row above the words. */
+  .bench .bc-reply[data-open] .pf-strip { position: static; margin: 8px 16px 0; flex: none; }
+  .bench .bc-reply[data-open] textarea[data-pictures] { padding-top: 6px !important; }
+  .bench .bc-reply[data-open] .sketch-pictures { margin: 8px 16px 0; padding: 0; flex: none; }
   .bench .bc-reply[data-open] .sketch-reply > button { display: none; }
   .bench .bc-reply[data-open] .bc-dock {
     display: flex;

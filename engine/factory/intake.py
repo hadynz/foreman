@@ -70,7 +70,7 @@ from typing import TYPE_CHECKING, Any
 
 import httpx
 
-from factory import delivery, hooks, modules, outbox, picks, providers, work
+from factory import delivery, hooks, modules, outbox, owner_pictures, picks, providers, work
 from factory.auth import Refused
 from factory.connectors.base import Actor, CodeHostError, Issue, IssueComment, IssueError, IssueGone, TicketSource
 from factory.outbox import Drop
@@ -433,10 +433,12 @@ def _tail(origin: str) -> str:
     return f"\n\n---\n*{origin}*" if origin else ""
 
 
-def _body(ticket: Mapping, origin: str) -> str:
-    """An issue's text for a ticket: what is wanted, what done looks like, and where it came from."""
+def _body(ticket: Mapping, origin: str, pictures: str = "") -> str:
+    """An issue's text for a ticket: what is wanted, the pictures pasted with it, what done looks like,
+    and where it came from. `pictures` is the text that shows them (`owner_pictures.shown`)."""
+    shown = f"\n\n{pictures}" if pictures else ""
     done_when = f"\n\n## Done when\n\n{ticket['done_when']}" if ticket["done_when"] else ""
-    return f"{ticket['wanted']}{done_when}{_tail(origin)}"
+    return f"{ticket['wanted']}{shown}{done_when}{_tail(origin)}"
 
 
 def _pick_labels(ticket: Mapping) -> list[str]:
@@ -1297,6 +1299,8 @@ async def _show(engine: Engine, memory: _Memory, client: TicketSource, job: _Job
                         heading += f" · [Open in the Console]({url})"
             text = f"{heading}\n\n{text}"
         if comment["who"] == "owner":  # said in the Console: posted by the factory, marked as the owner's
+            if pictures := await owner_pictures.shown(engine, repo_id, job.ticket_id, comment["id"]):
+                text = f"{text}\n\n{pictures}"
             text = f"**{comment['author']}** said in the Console:\n\n{text}"
         made = await client.post_comment(job.number, text)
         with engine.store.write() as conn:
@@ -1425,7 +1429,8 @@ async def _write_create(engine: Engine, memory: _Memory, asked: dict) -> None:
         raise Drop("The ticket has an issue already.")
     if ticket["state"] in work.FINISHED:
         raise Drop("The ticket was finished before its issue was made.")
-    title, body = ticket["title"], _body(ticket, origin)
+    pictures = await owner_pictures.shown(engine, ticket["repo_id"], ticket["id"], None)
+    title, body = ticket["title"], _body(ticket, origin, pictures)
     owners = [name for name in _settings_labels(ticket) if len(name) <= client.label_limit]
     state = STATE_LABELS.get(ticket["state"])
     labels = ["foreman", *owners] + ([state] if state else [])
@@ -1452,7 +1457,7 @@ async def _write_create(engine: Engine, memory: _Memory, asked: dict) -> None:
             work.to_issue(conn, ticket["id"], "issue_state")
         if _settings_labels(after) != _settings_labels(ticket):
             work.to_issue(conn, ticket["id"], "issue_settings", SETTINGS)
-        if (after["title"], _body(after, origin)) != (title, body):
+        if (after["title"], _body(after, origin, pictures)) != (title, body):
             work.to_issue(conn, ticket["id"], "issue_text")
         if after["state"] == "closed":
             work.to_issue(conn, ticket["id"], "issue_close")
@@ -1545,7 +1550,8 @@ async def _write_settings(engine: Engine, memory: _Memory, asked: dict) -> None:
 async def _write_text(engine: Engine, memory: _Memory, asked: dict) -> None:
     """Write a ticket's title and text, as edited in the Console, to its issue."""
     ticket, _, client, origin = _target(engine, asked["ticket_id"])
-    title, body = ticket["title"], _body(ticket, origin)
+    pictures = await owner_pictures.shown(engine, ticket["repo_id"], ticket["id"], None)
+    title, body = ticket["title"], _body(ticket, origin, pictures)
     await client.edit(ticket["issue"], title, body)
     with engine.store.write() as conn:
         _remember(conn, ticket["id"], _digest(title, body))

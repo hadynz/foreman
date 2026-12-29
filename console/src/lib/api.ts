@@ -158,8 +158,11 @@ export type Preview = {
   selected: number; shared: number; posted: number; has_thumbnail: number; issue: number | null;
 };
 /** `adjustments` came with the owner's words. The Engine also writes them out at the end of `body`. */
+/** A picture the owner pasted into a text box. `url` is where the Console shows it from. */
+export type Picture = { id: number; name: string; media_type: string; size: number; url: string };
 export type Comment = {
   id: number; who: "owner" | "agent" | "factory"; author: string; body: string; created_at: string;
+  pictures?: Picture[];
   adjustments?: Adjustments | null;
   preview_id?: number | null; preview_rev?: number | null;
 };
@@ -213,6 +216,7 @@ export type TicketCost = {
 export type Ticket = TicketRow & TicketChoice & {
   cost?: TicketCost;
   url: string;                 // the ticket's issue on its source, or empty
+  pictures?: Picture[];        // the pictures pasted with its text
   round: number;               // 2 or more: it was followed up
   routing: Routing;            // preview for the next turn
   effective_pick: Picked | null;
@@ -250,6 +254,7 @@ export type NewTicket = Partial<TicketChoice> & {
   title: string; wanted: string; done_when: string; start: boolean; approval: boolean; kind?: "ship" | "idea";
   priority?: boolean;
   prototype_first?: boolean;   // a ship ticket only
+  pictures?: number[];         // ids of the pictures pasted into its text (`api.uploadPicture`)
 };
 export type TicketSettings = Partial<TicketChoice & { approval: boolean; priority: boolean; prototype_first: boolean }>;
 
@@ -736,8 +741,26 @@ export const api = {
   ticket: (id: number) => request<{ ticket: Ticket }>("GET", `/api/tickets/${id}`),
   startTicket: (id: number) => request<{ ticket: Ticket }>("POST", `/api/tickets/${id}/start`),
   /** `body` may be empty when `adjustments` are given. */
-  comment: (id: number, body: string, adjustments?: Adjustments, preview_id?: number) =>
-    request<{ ticket: Ticket }>("POST", `/api/tickets/${id}/comments`, { body, adjustments, preview_id }),
+  comment: (id: number, body: string, adjustments?: Adjustments, preview_id?: number, pictures?: number[]) =>
+    request<{ ticket: Ticket }>("POST", `/api/tickets/${id}/comments`, { body, adjustments, preview_id, pictures: pictures?.length ? pictures : undefined }),
+  /** Keep one pasted picture; send its id with the text it belongs to. */
+  uploadPicture: async (file: File): Promise<Picture> => {
+    let response: Response;
+    try {
+      response = await fetch(`/api/pictures?name=${encodeURIComponent(file.name || "picture")}`, {
+        method: "POST", headers: { "X-Factory-Request": "1", "Content-Type": file.type || "application/octet-stream" },
+        credentials: "same-origin", body: file,
+      });
+    } catch {
+      throw new ApiError(0, "unreachable", "The factory did not answer. Check your connection and try again.");
+    }
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data?.picture) {
+      throw new ApiError(response.status, data?.error?.code ?? "unexpected_answer",
+        data?.error?.message ?? `The picture was not saved (${response.status}). Try again.`);
+    }
+    return data.picture as Picture;
+  },
   /** Approve and merge the change. `commit` is its `head_commit` as shown to the owner; if the change has moved
       since, the Engine refuses with `change_moved`. */
   approveTicket: (id: number, commit: string) =>
@@ -755,8 +778,9 @@ export const api = {
   answerChoice: (id: number, answer: string | null) =>
     request<{ ticket: Ticket }>("POST", `/api/choices/${id}`, { answer }),
   /** `option` is an option's id, or null to answer in words alone. Only the newest round can be answered. */
-  answerRound: (id: number, option: string | null, words: string, adjustments?: Adjustments, preview_id?: number) =>
-    request<{ ticket: Ticket }>("POST", `/api/rounds/${id}/answer`, { option, words, adjustments, preview_id }),
+  answerRound: (id: number, option: string | null, words: string, adjustments?: Adjustments, preview_id?: number,
+                pictures?: number[]) =>
+    request<{ ticket: Ticket }>("POST", `/api/rounds/${id}/answer`, { option, words, adjustments, preview_id, pictures: pictures?.length ? pictures : undefined }),
   shelve: (id: number) => request<{ ticket: Ticket }>("POST", `/api/tickets/${id}/shelve`),
   resume: (id: number, words: string, adjustments?: Adjustments, preview_id?: number) =>
     request<{ ticket: Ticket }>("POST", `/api/tickets/${id}/resume`, { words, adjustments, preview_id }),
