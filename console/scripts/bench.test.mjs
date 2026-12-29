@@ -1299,7 +1299,13 @@ test("the draft card stays in the dock through placement, edits and review", asy
   await button("Apply").click();
   await button("Auto-merge").click();
   await button("More options").click();
-  await card.getByRole("checkbox", { name: "Priority" }).check();
+  const priority = card.getByRole("checkbox", { name: "Priority" });
+  await priority.check();
+  // The tick shows while the pointer is still on the box, not only once it leaves (T-84).
+  assert.ok(await priority.evaluate(el => {
+    const tick = getComputedStyle(el.querySelector("svg")).stroke;
+    return el.matches(":hover") && tick !== getComputedStyle(el).backgroundColor;
+  }), "the Priority tick stands out from its box while hovered");
   await button("Fewer options").click();
   await button("Change destination").click();
   await button("Choose trail").click();

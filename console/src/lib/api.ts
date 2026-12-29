@@ -213,7 +213,11 @@ export type TicketCost = {
   output_tokens:number; cached_tokens:number;
 };
 
+export type FollowUpContext = {
+  key: string; title: string; wanted: string; done_when: string; comments: Pick<Comment, "who" | "body">[];
+};
 export type Ticket = TicketRow & TicketChoice & {
+  follow_up_context: FollowUpContext | null;
   cost?: TicketCost;
   url: string;                 // the ticket's issue on its source, or empty
   pictures?: Picture[];        // the pictures pasted with its text
@@ -250,6 +254,7 @@ export type Phase = {
     repository. `repo_id` says which repository of the project the ticket or idea works in, and may be left out when
     the project has one. */
 export type NewTicket = Partial<TicketChoice> & {
+  follow_up_from?: number;
   project_id?: number; repo_id?: number;
   title: string; wanted: string; done_when: string; start: boolean; approval: boolean; kind?: "ship" | "idea";
   priority?: boolean;
@@ -485,6 +490,7 @@ export type Settings = {
   job_minutes: number;         // the longest a job on a connected machine may run, 1 to 1440
   model_routing: Record<Difficulty, ModelRoute>;
   classify_tickets: boolean;
+  version_auto_update: boolean;
   after_merge_minutes: number; // how long after a merge the factory watches what runs on the main branch, 5 to 1440
   review_on: boolean;          // the daily run review; off unless the owner turns it on
   review_hour: number;         // the hour of the day it runs, 0 to 23, on the factory's clock
@@ -642,7 +648,7 @@ export type Version = {
   check: { enabled: boolean; at: string | null; successful_at?: string | null; ok: boolean | null; message: string };
   newer: NewerVersion | null;
   update: {
-    can: boolean; why_not: string; running: boolean; working_sessions: number;
+    automatic: boolean; supported: boolean; can: boolean; why_not: string; running: boolean; working_sessions: number;
     last: { at: string; from: string; to: string; ok: boolean; message: string } | null;
   };
 };

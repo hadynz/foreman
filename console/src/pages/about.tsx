@@ -4,7 +4,7 @@ import { VersionGroup } from "../components/version";
 
 export function About({ signed }: { signed: Signed }) {
   return (
-    <Setup page="About" lead="The version of Foreman that is running, and whether a newer one is available.">
+    <Setup page="About">
       <VersionGroup signed={signed} />
     </Setup>
   );

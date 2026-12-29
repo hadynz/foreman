@@ -185,9 +185,9 @@ An open page of the Console updates by itself. The Engine sends the page a **hin
 message that names what changed. The page then loads that part again. A hint never carries the
 change itself.
 
-Every 15 minutes the Engine checks for a newer version. The Console marks the running version
-in the sidebar, or on a phone in the menu, when an update is available. Select it to open
-**Settings → About**.
+By default, the Engine checks for a newer version every 15 minutes. Select **Update available**
+in the sidebar or phone menu to open **Settings → About**. You can update manually or turn
+on automatic installs, which wait until no sessions are working.
 [Update and back up](../guides/update-and-back-up.md) says how to update.
 
 ### Finding your way around the Console

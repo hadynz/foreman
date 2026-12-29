@@ -187,8 +187,8 @@ recording of the web pages it is serving. It holds nothing of the factory's.
 change. It is used for nothing else.
 
 **Follow-up**
-: A small change to a ticket whose change already merged. The owner reopens the ticket and says
-what to change.
+: Work that follows a finished ticket. The owner can reopen it for a correction or create a
+linked ticket for related work. The linked ticket gets a copy of the original request and discussion.
 
 **Idea**
 : Something the owner might pursue. It belongs to a project, or to the ideas repository. Either way

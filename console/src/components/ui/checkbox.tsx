@@ -13,7 +13,9 @@ function Checkbox({ className, ...props }: React.ComponentProps<typeof CheckboxP
                               "data-[state=checked]:border-action data-[state=checked]:bg-action data-[state=checked]:text-action-foreground",
                               className)}
                             {...props}>
-      <CheckboxPrimitive.Indicator data-slot="checkbox-indicator" className="flex items-center justify-center text-current">
+      {/* The tick has its own colour, not the box's: a page that colours a button's text on hover (the Bench does) would
+          otherwise paint it the same colour as the box, and it would vanish until the pointer left (T-84). */}
+      <CheckboxPrimitive.Indicator data-slot="checkbox-indicator" className="flex items-center justify-center text-action-foreground">
         <CheckIcon className="size-4 sm:size-3" />
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>

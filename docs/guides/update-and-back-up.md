@@ -24,8 +24,9 @@ Everything the factory knows is in one place: its data volume, or the folder you
 copy of it.
 
 The Console shows the running **version** and the short commit SHA of the build, for example
-`v0.1.0 · 336ad9c`, in the sidebar or in the menu on a phone. An up arrow beside the version
-means an update is available. Select the version to open **Settings → About**.
+`v0.1.0 · 336ad9c`, in the sidebar or in the menu on a phone. When a newer build is available,
+**Update available** appears above the version. Select either link to open **Settings → About**.
+Select **Foreman** to see how this version was installed and when it was built.
 
 The commands below use the default names: the container `factory` and the volume `factory-data`.
 
@@ -36,14 +37,14 @@ after updating.
 ## See whether a newer version exists
 
 Every 15 minutes the Engine checks for a newer build in the registry that holds the
-[published images](publish-the-images.md). **Settings → About** shows the last check, the
-newer build and up to ten commit subjects. The Engine reads at most 50 commits and says
+[published images](publish-the-images.md). **Settings → About** shows the last check and the
+newer build. Expand **What’s new** to see up to ten commit subjects. The Engine reads at most 50 commits and says
 when more changes are available.
 
 - The Engine asks without signing in, and sends nothing about your install: not its version, not
   its address, nothing but a general client name.
-- Select the pulse icon beside **Newer version** to check for updates immediately, even after a failed check.
-- Turn off **Check automatically for updates** (`version_check`) to check only when you choose.
+- Select the pulse icon beside the update status to check for updates immediately, even after a failed check.
+- Turn off **Check for updates** (`version_check`) to check only when you choose.
 - A factory built from a clone looks too. It learns that a newer version exists, and is updated
   on the server.
 
@@ -56,6 +57,22 @@ deploy/update.sh check
 It prints the version that runs and the commits that are newer, and changes nothing. For a
 factory built from a clone it asks the clone's own repository (`git fetch`). For one installed
 from published images it asks the registry, as the Engine does.
+
+## Install automatically
+
+**Install automatically** (`version_auto_update`) starts off on every factory, including after
+an upgrade. You can turn it on in **Settings → About** if you installed from published images
+and the Engine can use Docker. Keep **Check for updates** on. To stop automatic checks,
+turn off automatic installs first.
+
+When a scheduled or manual check finds an update, Foreman waits until no sessions are working.
+Then it holds queued turns while it updates and restarts. If an update is already available
+when you switch this on, it can start right away. Turn it off while waiting to cancel the wait.
+You can still choose **Update now** to interrupt active turns after confirming.
+
+A failed check never triggers an automatic install. If installation fails, Foreman shows the
+error in **About** and leaves that build for you to retry manually. The next new build is
+eligible for automatic installation.
 
 ## Update with one command
 
@@ -96,18 +113,15 @@ After the second line the script exits with 1. The factory is running again as i
 
 ## Update from the Console
 
-A factory installed from published images has a button for it, under **Settings → About**, beside the
-newer version. The page says how many sessions are working right now, because their turns are
-cut off. Press **Update now**. The Console is away for about a minute and loads itself again when
-the new version answers.
+When a new build is available, open **Settings → About** and select **Update**. If Foreman
+is waiting to install automatically, the button says **Update now**. Review the warning about
+working sessions and confirm with **Update now**. The Console is away for about a minute
+and reloads when the new version answers.
 
-The button is off, with the reason beside it, when:
-
-- the factory was built from a clone. Update it on the server, with `deploy/update.sh`;
-- the Engine was given no Docker socket it can use;
-- an update is already running;
-- nothing is newer;
-- an earlier update left a container on the server. See "What can go wrong".
+While an update runs the page shows its progress. If an update is available but the button
+is disabled, the page explains why. Factories built from a clone or without access to Docker
+need `deploy/update.sh` on the server. An unfinished update may also leave a container behind.
+See “What can go wrong” below.
 
 No agent can look for a version or start an update. There is no `factory` command for either.
 
@@ -118,6 +132,10 @@ reasoning level. Their reported level stays unknown because earlier versions did
 Runs of checks recorded before the factory told apart checks that never started stay as they were
 recorded: the run report shows them as failed, not as checks that could not run.
 
+You can [follow up](../concepts/tickets.md#after-a-ticket-is-done) on tickets that were already
+done before the update. Foreman saves the original context in the store when you create a
+linked ticket. Existing drafts and earlier follow-ups keep their own text unchanged.
+
 The run report can estimate older unpriced turns from their recorded model and tokens.
 Past names, missing logs, unobserved check details and cache writes that were never saved
 cannot be recovered by the update.
@@ -127,7 +145,7 @@ keeps its place in the feed of recent changes. Issues marked `ready` need one as
 If the GitHub connection has multiple trusted owners, choose **My GitHub login** under
 **Settings → Modules → GitHub → Advanced**. See [sharing a backlog](../concepts/tickets.md#sharing-a-backlog).
 
-Both ways run the same steps, in a short-lived helper container started from the new Engine
+Manual and automatic updates use the same steps in a short-lived helper container started from the new Engine
 image, called `factory-update`:
 
 1. It reads the running container: its ports, its volume or folder, the socket, its restart
@@ -287,8 +305,8 @@ store, the credentials you gave the factory, its SSH key, and the working copies
 
 ## What can go wrong
 
-- **An update ends a running turn.** Stopping turns safely before an update is not built yet.
-  Update when little is working, or pause the queue first, in the Console under Settings, General.
+- **A manual update ends a running turn.** Wait for work to finish or pause the queue first
+  under **Settings → General**. Automatic installs wait for working sessions to finish.
 - **After an update from published images, a waiting session's container is made afresh at its
   next turn.** Each version publishes a new workbench image, and a session's container follows
   the workbench image. What the agent had installed in its home folder goes with the old

@@ -39,8 +39,9 @@ test("an action says on the page that it worked, in the same green box everywher
 
   // A follow-up says it was sent, under the button that sent it; the next action replaces the words.
   await page.getByRole("button", { name: "Follow up" }).first().click();
+  await page.getByRole("menuitem", { name: /Reopen this ticket/ }).click();
   await page.getByLabel("Say what to change").fill("The link still goes nowhere.");
-  await page.locator("#ticket-follow-up").getByRole("button", { name: "Follow up" }).click();
+  await page.locator("#ticket-follow-up").getByRole("button", { name: "Reopen ticket" }).click();
   await box.getByText("Follow-up sent. The ticket is open again.").waitFor();
   assert.equal(await box.count(), 1);
   await shot(page, "confirmation-2-follow-up");

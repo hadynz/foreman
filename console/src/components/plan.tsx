@@ -15,7 +15,7 @@ export function Relations({ ticket, signed }: { ticket: Ticket; signed: Signed }
   const { parent, depends_on } = ticket;
   return (
     <>
-      {parent && ticketEnabled(signed.meta.modules, parent.kind) && (
+      {parent && !ticket.follow_up_context && ticketEnabled(signed.meta.modules, parent.kind) && (
         <Fact name={parent.kind === "idea" ? "From the idea" : parent.kind === "review" ? "Suggested by" : parent.kind === "plan" ? "Part of" : "Filed from"}>
           <Link to={ticketPath(parent.kind, parent.id)} className="text-primary underline">
             {parent.kind === "idea" ? parent.title : <><span className="font-mono">{parent.key}</span> {parent.title}</>}

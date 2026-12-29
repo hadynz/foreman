@@ -113,6 +113,9 @@ holds no slot, so one waiting ticket never blocks the others.
    starts a browser beside the session for it. [Evidence](evidence.md) says how. Pictures you pasted
    into the ticket or a comment are listed by `factory ticket show`, and `factory ticket picture`
    saves one in the working copy for the agent to look at.
+   For a [follow-up filed as a new ticket](tickets.md#after-a-ticket-is-done), `factory ticket show`
+   quotes the earlier request, completion criteria and discussion, including the final report,
+   as background before the current request. The new session has its own thread and branch.
 9. **While it waits, the session holds no slot.** It waits on you, on its checks, on a
    [connected machine's](connected-machines.md) turn, or on its repository's image being built.
    With the same account, the next turn can reuse the container.

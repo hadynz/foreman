@@ -47,7 +47,9 @@ def draft_ticket(
     elif project:
         raise Refused("not_a_review", NO_NAMING, 409)
     if plan["kind"] != "plan":  # a plan files as many as its work needs
-        filed = conn.execute("SELECT count(*) FROM tickets WHERE parent_id = ?", (plan["id"],)).fetchone()[0]
+        filed = conn.execute(
+            "SELECT count(*) FROM tickets WHERE parent_id = ? AND follow_up_context IS NULL", (plan["id"],)
+        ).fetchone()[0]
         if filed >= MOST_SUGGESTIONS:
             who, where = ("A run review", "findings") if plan["kind"] == "review" else ("A ticket", "report")
             message = f"{who} files at most {MOST_SUGGESTIONS} draft tickets. Put the rest in your {where}."

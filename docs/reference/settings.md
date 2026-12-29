@@ -22,6 +22,7 @@ A change takes effect at once, unless the setting says otherwise. Every change i
 | `session_cpus` | The most processors a session's container may use. It may be a fraction. | `0` | 0 for no limit, or a number of processors from 0.1, such as 2 or 1.5 | Settings, Limits |
 | `session_processes` | The most processes and threads a session's container may have at once. | `4096` | A whole number from 64 | Settings, Limits |
 | `version_check` | Whether the factory checks the registry every 15 minutes for a newer version. It sends nothing about your install. Turned off, it asks only when you tell it to. | on | True or false | Settings → About |
+| `version_auto_update` | Install new published versions when no sessions are working. Requires automatic checks. Off by default, including after an upgrade. | off | True or false | Settings → About |
 | `image_build_minutes` | How long one build of a repository's image may take before it is stopped. A setup script that installs a great deal may need more. | `20` | A whole number of minutes from 1 to 240 | Settings, Limits |
 | `cleanup_on` | Whether the cleanup runs by itself once a day. Turned off, it runs only when you start it. | on | True or false | Settings, Storage |
 | `cleanup_hour` | The hour of the day the daily cleanup runs, on the factory's clock. | `4` | A whole number from 0 to 23, the hour of the day on the factory's clock | Settings, Storage |
