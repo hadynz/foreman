@@ -102,6 +102,30 @@ test("a ticket's card on the Bench shows its pictures and opens the ticket", asy
   await page.waitForURL("**/tickets/" + ticket.id);
 });
 
+test("the latest picture opens its comparison and Back returns to that preview", async t => {
+  const { page, engine, ticket, shown } = await owner(t, { width: 390, height: 844 });
+  const common = { ticket_round: 1, scenario: "Reading progress", source: "browser" };
+  shown.evidence = [
+    { ...item(1, "list.png", "No progress", "image/png"), review: { ...common, role: "before" } },
+    { ...item(2, "list.png", "Percentages", "image/png"), review: { ...common, role: "after", before_id: 1 } },
+    item(3, "order.txt", "Same order", "text/plain"),
+  ];
+  await page.goto(engine.base + "/tickets/" + ticket.id);
+  const preview = page.getByRole("button", { name: "Compare · Reading progress" });
+  await preview.click();
+  const viewer = page.getByRole("dialog");
+  await viewer.getByText("1 of 1").waitFor();
+  await viewer.getByRole("slider").waitFor();
+  await page.goBack();
+  await viewer.waitFor({ state: "hidden" });
+  await page.waitForFunction(() => document.activeElement.getAttribute("aria-label") === "Compare · Reading progress");
+  await page.getByRole("button", { name: "View all evidence" }).click();
+  const list = page.getByRole("list", { name: "Evidence" });
+  await list.getByRole("link", { name: "order.txt" }).waitFor();
+  assert.equal(await list.getByRole("listitem").count(), 2);
+  await page.locator("#ticket-evidence > summary").getByText("3", { exact: true }).waitFor();
+});
+
 // Stand in for the ticket answers from the Engine. The Engine tests exercise the actual push and update from main.
 const A = "a17c9e21".repeat(5), B = "b493fe12".repeat(5), C = "c81d2534".repeat(5);
 const reuseReason = "Only the test setup changed. The refresh and book order stayed the same.";
@@ -190,7 +214,7 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }], ["deskto
       step = next;
       await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
     };
-    const preview = page.getByRole("button", { name: "Reading progress on a phone." });
+    const preview = page.getByRole("region", { name: "Latest update" }).getByRole("button", { name: /^Compare · Comparison #1 and #/ });
     const dialog = page.getByRole("dialog");
     const list = page.getByRole("list", { name: "Evidence" });
     const update = page.getByRole("region", { name: "Latest update" });
@@ -208,13 +232,16 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }], ["deskto
     assert.match(await preview.innerText(), /a17c9e21\s+Reviewing b493fe12/);
     await shot(page, `b-${name}`);
     await preview.click();
-    await dialog.getByText("3 of 3").waitFor();
-    await dialog.locator("img").last().click();
+    // The recording and the comparison are two entries. B adds a third entry,
+    // without replacing A, its baseline, or the divider position.
+    await dialog.getByText("2 of 2").waitFor();
+    const divider = dialog.getByRole("slider", { name: "Picture divider" });
+    await divider.press("Home");
     await refresh(3);
-    await dialog.getByText("3 of 4").waitFor();
-    assert.match(await dialog.getByTestId("evidence-label").innerText(), /Different revision/);
-    const dots = await dialog.locator("i").first().boundingBox();
-    assert.ok(dots.y + dots.height <= (await dialog.getByTestId("evidence-label").boundingBox()).y);
+    await dialog.getByText("2 of 3").waitFor();
+    assert.equal(await divider.getAttribute("aria-valuenow"), "0");
+    await dialog.getByText("Different revision").waitFor();
+    assert.deepEqual(await dialog.getByRole("link").evaluateAll(links => links.map(a => a.pathname)), ["/api/evidence/1", "/api/evidence/3"]);
     await page.keyboard.press("Escape");
     await preview.getByText("Matches b493fe12").waitFor();
     await page.getByRole("button", { name: "View all evidence" }).click();

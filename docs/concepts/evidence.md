@@ -4,10 +4,13 @@ terms:
   - Evidence
   - Assessment
   - Baseline
+  - Comparison
   - Freshness
   - Evidence browser
   - Upload token
 covers:
+  - console/src/components/evidence-comparison.tsx
+  - console/src/lib/evidence.ts
   - engine/factory/modules/github/uploads.py
   - engine/factory/evidence.py
   - engine/factory/sessions.py
@@ -40,9 +43,10 @@ You see evidence in two places:
   ticket's card on the Bench
 - in the text of the ticket's pull request, under the heading Evidence.
 
-On the ticket, open **Evidence**. Tap a picture or press **Full screen** on a recording to open it at the size of the
-screen. Swipe sideways (or press the arrow keys) to move between pictures, tap the picture to show
-or hide its caption, and close it with the cross or Escape.
+On the ticket, open **Evidence**. Choose **Compare** to see a linked pair. For a single file,
+tap a picture or press **Full screen** on a recording. Swipe sideways from a single file or use
+the arrow keys to move through the gallery. Tap a single picture to show or hide its caption.
+Back, Escape and the cross return you to the item you opened.
 
 The **evidence browser** is a browser the factory starts beside a session, so that its agent can
 take a picture or a recording of the web pages it is serving.
@@ -122,11 +126,35 @@ with `factory evidence list`, including after a restart. They stay out of the pu
 issue sync and script API responses. The original file, its name and its caption still follow
 the rules below.
 
+### Compare two files
+
+A **comparison** shows one After with the Before the agent linked to it. The name comes
+from the scenario, or the two file IDs if there is no scenario. For example, if the agent
+links pictures from A and B to the same picture from main, you see two comparisons.
+The Evidence count is three files. Without a link the files stay separate, even if their
+names and captions match.
+
+Choose **Compare** on the ticket. Each side has its own caption and **Original** link.
+Source labels describe what the agent reported at capture. Use the arrows at the top
+to move to another gallery entry.
+
+- **Pictures.** Equal-sized pictures open with a divider. Drag anywhere on the picture.
+  With the divider focused, use the arrow keys to move it, or Home and End to reach
+  the edges. **Before** and **After** show each side in place. **Divider** remembers
+  where you left the line. If the layouts don't line up, use **View separately** on
+  a phone or **Both** on a larger screen. Different sizes open separately automatically.
+- **Recordings.** Play, pause or seek both together. If the lengths differ, a recording
+  can't play or the two drift apart, the viewer explains why and gives each its own
+  controls. Leaving the comparison stops both.
+- **Output.** Read plain text above and below on a phone or side by side on a larger
+  screen. The viewer displays markup literally. Use the original links for text over
+  128 KiB and other file types.
+
 ### Which revision a result shows
 
 **Freshness** tells you how the agent's reported capture relates to the revision you are
 reviewing. Read the label under the preview or open **View all evidence**. In the full-screen
-viewer, tap the picture for its caption. The short versions identify commits. Foreman compares
+viewer, tap a single picture for its caption. A comparison shows both captions and labels. The short versions identify commits. Foreman compares
 the full IDs. The labels describe After files and verification output independently of checks.
 
 | Label | What it tells you |

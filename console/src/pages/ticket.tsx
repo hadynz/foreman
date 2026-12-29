@@ -37,7 +37,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
          DropdownMenuTrigger } from "../components/ui/dropdown-menu";
 import { ConfirmationSlot, useConfirm } from "../components/confirmation";
 import { EvidenceVersion } from "../components/evidence-version";
-import { EvidenceViewer, isViewable } from "../components/evidence-viewer";
+import { useEvidenceViewer } from "../components/evidence-viewer";
+import { type Comparison, comparisonKind, evidenceEntries, isViewable, sourceLabel } from "../lib/evidence";
 import { CheckField, Field, TextField } from "../components/fields";
 import { Fact, Facts, Fold, Panel, PanelSection, PanelTitle, SectionHeader, Tag } from "../components/ui/list";
 import { ModuleOff } from "./modules";
@@ -752,18 +753,23 @@ function CheckSummary({ change }: { change: Change }) {
 }
 
 function EvidencePreview({ items, revision }: { items: Evidence[]; revision?: string }) {
-  const seen = items.filter(isShown);
-  const latest = seen.at(-1);
   const description = React.useId();
-  // Files arrive in ID order. Keep the viewer on the file it opened, even as the preview advances.
-  const [viewing, view] = React.useState<number | null>(null);
-  if (!latest) {
-    const output = items.filter((item) => item.freshness).at(-1);
+  const { gallery } = evidenceEntries(items);
+  const index = gallery.map(entry => isViewable(entry.item)).lastIndexOf(true);
+  const { open, viewer } = useEvidenceViewer(gallery, revision);
+  if (index < 0) {
+    const output = items.filter(item => item.freshness).at(-1);
+    const pair = gallery.at(-1)?.comparison;
+    if (pair && (!output || pair.sides[1].id === output.id)) {
+      return <><ComparisonCard pair={pair} onOpen={trigger => open(gallery.length - 1, trigger)} />{viewer}</>;
+    }
     return output ? <EvidenceLink item={output} /> : null;
   }
+  const { item: latest, comparison } = gallery[index];
   return (
     <>
-      <button type="button" onClick={() => view(seen.length - 1)} aria-label={latest.caption || latest.name} aria-describedby={description}
+      <button type="button" onClick={e => open(index, e.currentTarget)}
+              aria-label={comparison ? "Compare · " + comparison.title : latest.caption || latest.name} aria-describedby={description}
               className="relative block w-full overflow-hidden rounded-lg border border-border text-left hover:bg-background">
         {latest.media_type.startsWith("image/")
           ? <img src={latest.url} alt="" className="h-28 w-full bg-background object-contain sm:h-44" />
@@ -771,11 +777,13 @@ function EvidencePreview({ items, revision }: { items: Evidence[]; revision?: st
         <span className="absolute top-2 right-2 rounded-md bg-card p-1.5 shadow-sm"><ExpandIcon className="size-4" /></span>
         <span className="flex min-h-11 items-center gap-2 px-3 py-2 text-sm">
           <PaperclipIcon className="size-4 shrink-0 text-primary" />
-          <span className="line-clamp-2 break-words">{latest.caption || latest.name}</span>
+          <span className="line-clamp-2 break-words">{comparison ? "Compare · " + comparison.title : latest.caption || latest.name}</span>
         </span>
-        <span id={description}><EvidenceVersion item={latest} className="block px-3 pb-2" /></span>
+        <span id={description}>
+          {(!comparison || latest.freshness) && <EvidenceVersion item={latest} className="block px-3 pb-2" />}
+        </span>
       </button>
-      {viewing !== null && <EvidenceViewer items={seen} start={viewing} revision={revision} onClose={() => view(null)} />}
+      {viewer}
     </>
   );
 }
@@ -994,57 +1002,87 @@ function EvidenceLink({ item }: { item: Evidence }) {
     <Panel className="divide-y-0 px-3 py-2 text-sm">
       <a href={item.url} target="_blank" rel="noreferrer" className="text-primary underline break-all">{item.name}</a>
       {item.caption && <p className="mt-0.5 break-words text-muted-foreground">{item.caption}</p>}
+      {sourceLabel(item) && <p className="break-words text-muted-foreground">{sourceLabel(item)}</p>}
       <EvidenceVersion item={item} className="mt-1 block" />
     </Panel>
   );
 }
 
-/** What the agent attached to back its claim: pictures and recordings side by side, each opening at its full size,
-    then files of output as links. `request` is the pull request's address: when pictures are missing there, it says so. */
+function ComparisonCard({ pair, onOpen }: { pair: Comparison; onOpen: (trigger: HTMLElement) => void }) {
+  const kind = comparisonKind(pair);
+  const sources = pair.sides.map(sourceLabel);
+  return (
+    <button type="button" onClick={e => onOpen(e.currentTarget)}
+            className="block w-full overflow-hidden rounded-lg border border-border bg-card text-left hover:border-primary">
+      {kind === "Pictures" && <span className="grid grid-cols-2 divide-x divide-border bg-muted">
+        {pair.sides.map((file, i) => (
+          <span key={file.id} className="flex min-w-0 flex-col gap-1 p-2">
+            <span className="max-w-full self-start truncate rounded bg-[#171717] px-2 py-0.5 text-xs text-[#fff]">
+              {[pair.labels[i], sources[i]].filter(Boolean).join(" · ")}
+            </span>
+            <img src={file.url} alt={file.caption || file.name} className="h-32 w-full object-contain sm:h-40" />
+          </span>
+        ))}
+      </span>}
+      <span className="block px-3 py-2.5 [overflow-wrap:anywhere]">
+        <span className="flex items-center justify-between gap-2">
+          <strong className="font-semibold">{pair.title}</strong>
+          <span className="flex shrink-0 items-center text-sm font-medium text-primary">Compare<ChevronRightIcon className="size-4" /></span>
+        </span>
+        <span className="block text-sm text-muted-foreground">
+          {kind}{sources.some(Boolean) && " · " + sources.map((value, i) => value || pair.labels[i]).join(" → ")}
+        </span>
+        {pair.sides[1].freshness && <EvidenceVersion item={pair.sides[1]} className="mt-1 block" />}
+      </span>
+    </button>
+  );
+}
+
+/** Count original files, even when one Before appears in several comparisons. */
 export function EvidenceSection({ items, request, compact, revision }: {
   items: Evidence[]; request?: string; compact?: boolean; revision?: string;
 }) {
-  const seen = items.filter(isShown);
-  const files = items.filter((item) => !isShown(item));
-  const [viewing, view] = React.useState<number | null>(null); // the index in `seen` the full-screen viewer is on
+  const { gallery, files } = evidenceEntries(items);
+  const { open, viewer } = useEvidenceViewer(gallery, revision);
   return (
     <>
       {!compact && <SectionHeader title="Evidence" count={items.length} />}
       <ul role="list" aria-label="Evidence" className={cn("grid min-w-0 gap-3", !compact && "sm:grid-cols-2")}>
-        {seen.map((item, i) => (
-          <li key={item.id}>
-            <Panel className="relative overflow-hidden">
-              {item.media_type.startsWith("image/") ? (
-                <a href={item.url} target="_blank" rel="noreferrer" aria-label={`Open ${item.name} at its full size`}
-                   onClick={(e) => {
-                     if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; // a new tab still opens the file itself
-                     e.preventDefault();
-                     view(i);
-                   }}>
-                  <img src={item.url} alt={item.caption || item.name} className="block h-72 w-full bg-muted object-contain" />
-                </a>
-              ) : (
-                <>
-                  <video src={item.url} controls preload="metadata" className="block h-72 w-full bg-muted object-contain" />
-                  <button type="button" aria-label={`View ${item.name} full screen`} onClick={() => view(i)}
-                          className="absolute top-2 right-2 rounded-md bg-[rgb(0_0_0/0.6)] px-2 py-1 text-xs text-[#fff]">Full screen</button>
-                </>
-              )}
-              <div className="px-3 py-2 text-sm break-words text-muted-foreground">
-                <p>{item.caption || item.name}</p>
-                <EvidenceVersion item={item} className="mt-1 block" />
-              </div>
-            </Panel>
+        {gallery.map(({ item, comparison }, i) => (
+          <li key={item.id} className="min-w-0">
+            {comparison ? <ComparisonCard pair={comparison} onOpen={trigger => open(i, trigger)} /> : (
+              <Panel className="relative overflow-hidden">
+                {item.media_type.startsWith("image/") ? (
+                  <a href={item.url} target="_blank" rel="noreferrer" aria-label={`Open ${item.name} at its full size`}
+                     onClick={(e) => {
+                       if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; // a new tab still opens the file itself
+                       e.preventDefault();
+                       open(i, e.currentTarget);
+                     }}>
+                    <img src={item.url} alt={item.caption || item.name} className="block h-72 w-full bg-muted object-contain" />
+                  </a>
+                ) : (
+                  <>
+                    <video src={item.url} controls preload="metadata" className="block h-72 w-full bg-muted object-contain" />
+                    <button type="button" aria-label={`View ${item.name} full screen`} onClick={e => open(i, e.currentTarget)}
+                            className="absolute top-2 right-2 rounded-md bg-[rgb(0_0_0/0.6)] px-2 py-1 text-xs text-[#fff]">Full screen</button>
+                  </>
+                )}
+                <p className="px-3 py-2 text-sm break-words text-muted-foreground">{item.caption || item.name}</p>
+                {sourceLabel(item) && <p className="px-3 pb-2 text-sm break-words text-muted-foreground">{sourceLabel(item)}</p>}
+                <EvidenceVersion item={item} className="block px-3 pb-2" />
+              </Panel>
+            )}
           </li>
         ))}
-        {files.map((item) => (
-          <li key={item.id} className={cn(!compact && "sm:col-span-2")}>
+        {files.map(({ item }) => (
+          <li key={item.id} className={compact ? undefined : "sm:col-span-2"}>
             <EvidenceLink item={item} />
           </li>
         ))}
       </ul>
-      {viewing !== null && <EvidenceViewer items={seen} start={viewing} revision={revision} onClose={() => view(null)} />}
-      {request && seen.some((item) => !item.on_change) && (
+      {viewer}
+      {request && items.some((item) => isViewable(item) && !item.on_change) && (
         <p className="mt-2 text-sm text-muted-foreground">
           The <a href={request} target="_blank" rel="noreferrer" className="underline">pull request</a> lists these but does
           not show every picture. GitHub takes pictures only with an upload token, which you set
@@ -1054,5 +1092,3 @@ export function EvidenceSection({ items, request, compact, revision }: {
     </>
   );
 }
-
-const isShown = isViewable;

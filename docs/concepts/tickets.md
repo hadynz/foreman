@@ -376,6 +376,8 @@ Evidence is what an agent attaches to back its claim about its work: an image, a
 recording, or the output of a command, each with a caption. You see it on the ticket's page, and
 listed in the pull request. Evidence is the agent's claim, not proof. The checks decide pass or
 fail. [Evidence](evidence.md) explains how a picture is taken and how it gets to the pull request.
+Choose **Compare** to [see linked files together](evidence.md#compare-two-files).
+The count includes each attachment once, even when two results share a Before.
 A new round keeps earlier files in the list. Comparisons use a baseline from the same round.
 A separate follow-up ticket has its own attachments.
 

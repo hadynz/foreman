@@ -221,7 +221,9 @@ Write these in the agents file:
 - how to set up a fresh copy of the repository;
 - how to run its checks;
 - how to run what it builds and capture the result, including which version is running
-  when a [picture or recording](../concepts/evidence.md#recording-a-capture) is taken.
+  when a [picture or recording](../concepts/evidence.md#recording-a-capture) is taken. For a
+  [comparison](../concepts/evidence.md#compare-two-files), give the agent the same sample data,
+  window size and steps to use on both versions.
 - where its specs are kept, if it has a place for them;
 - which steps belong on a connected machine, and the commands to run there.
 
