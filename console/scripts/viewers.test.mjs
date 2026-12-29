@@ -49,6 +49,8 @@ test("evidence opens full screen, swipes between pictures, and shows its caption
   assert.equal(await caption.isVisible(), false);
   await viewer.locator("img").nth(1).click();
   await caption.getByText("After: the tabs have their own space.").waitFor();
+  const dots = await viewer.locator("i").first().boundingBox();
+  assert.ok(dots.y + dots.height <= (await viewer.getByTestId("evidence-label").boundingBox()).y);
   await shot(page, "viewer-evidence");
   await viewer.locator("img").nth(1).click();
   await caption.waitFor({ state: "hidden" });
@@ -149,4 +151,217 @@ test("the question opens its own revision, even with a newer prototype and no th
   await page.goto(engine.base + "/tickets/" + ticket.id + "?focus=activity");
   await page.getByRole("list", { name: "Activity" }).waitFor();
   assert.ok(await page.locator("#ticket-activity > summary").evaluate((el) => document.activeElement === el));
+});
+
+function reviewed(id, caption, scenario, external, before_id, media = "image/png") {
+  return {
+    ...item(id, "same." + media.split("/")[1], caption, media),
+    review: { ticket_round: 1, role: before_id ? "after" : "before", scenario, source: "external", external, before_id },
+  };
+}
+
+const phone = { width: 390, height: 844 };
+async function comparisonPage(t, evidence, viewport = phone) {
+  const { engine, page, ticket } = await ticketPage(t, viewport, ticket => {
+    ticket.title = "Reading list";
+    ticket.evidence = evidence;
+  });
+  const open = async () => {
+    await page.goto(engine.base + "/tickets/" + ticket.id);
+    await page.locator("#ticket-evidence > summary").click();
+  };
+  const list = page.getByRole("list", { name: "Evidence" });
+  const viewer = page.getByRole("dialog");
+  const button = name => viewer.getByRole("button", { name, exact: true });
+  return { page, open, list, viewer, button };
+}
+
+for (const viewport of [phone, { width: 1280, height: 900 }]) {
+  test(`explicit pairs share a baseline and keep the divider, focus and scroll position at ${viewport.width}px`, async t => {
+    const scenario = "Reading list on phone";
+    const { page, open, list, viewer, button } = await comparisonPage(t, [
+      reviewed(1, "Revision 1 has no progress.", scenario, "main"),
+      reviewed(2, "First fix", scenario, "A", 1),
+      item(3, "same.png", "Before: older unlabelled file", "image/png"),
+      { ...item(4, "new.png", "New feature", "image/png"), review: { ticket_round: 1, role: "after" } },
+      reviewed(5, "Progress in percentages.", scenario, "B", 1),
+      reviewed(6, "Landscape", scenario, "C", 1),
+      reviewed(7, "Unavailable", scenario, "D", 1),
+    ], viewport);
+    await page.route("**/api/evidence/*", route => {
+      const id = route.request().url().split("/").pop();
+      if (id === "7") return route.fulfill({ status: 404 });
+      const svg = picture(id, "#375443");
+      return route.fulfill({ contentType: "image/svg+xml", body: id === "6" ? svg.replace('width="390"', 'width="980"') : svg });
+    });
+    await open();
+    assert.equal(await list.getByRole("listitem").count(), 6);
+    assert.equal(await list.getByRole("button", { name: /Compare/ }).count(), 4);
+    const entry = list.getByRole("button", { name: /main → B/ });
+    await entry.scrollIntoViewIfNeeded();
+    const scroll = () => page.locator("[data-page-scroll]").evaluate(el => el.scrollTop);
+    const top = await scroll();
+    await entry.click();
+    const slider = viewer.getByRole("slider", { name: "Picture divider" });
+    assert.equal(await slider.getAttribute("aria-valuenow"), "50");
+    await viewer.getByText("4 of 6").waitFor();
+    assert.deepEqual(await viewer.getByRole("link").evaluateAll(links => links.map(a => a.pathname)), ["/api/evidence/1", "/api/evidence/5"]);
+    await viewer.getByText("Revision 1 has no progress.").waitFor();
+    await viewer.getByText("Progress in percentages.").waitFor();
+    const { x, y, width, height } = await slider.boundingBox();
+    const middle = y + height / 3;
+    if (viewport === phone) {
+      const cdp = await page.context().newCDPSession(page);
+      const touch = (type, fraction) => cdp.send("Input.dispatchTouchEvent", {
+        type, touchPoints: type === "touchEnd" ? [] : [{ x: x + width * fraction, y: middle }],
+      });
+      await touch("touchStart", 0.9);
+      await touch("touchMove", 0.25);
+      await touch("touchEnd");
+    } else {
+      await page.mouse.move(x + width * 0.9, middle);
+      await page.mouse.down();
+      await page.mouse.move(x + width / 4, middle);
+      await page.mouse.up();
+    }
+    assert.equal(await slider.getAttribute("aria-valuenow"), "25");
+    for (const mode of ["After", "Before", "Divider"]) await button(mode).click();
+    assert.equal(await slider.getAttribute("aria-valuenow"), "25");
+    for (const [key, value] of [["Home", "0"], ["ArrowRight", "1"], ["End", "100"], ["ArrowLeft", "99"]]) {
+      await slider.press(key);
+      assert.equal(await slider.getAttribute("aria-valuenow"), value);
+    }
+    await viewer.getByText("4 of 6").waitFor();
+    await button(viewport === phone ? "View separately" : "Both").click();
+    assert.equal(await viewer.locator("figure img").count(), 2);
+    assert.equal(await slider.count(), 0);
+    await button("Next").click();
+    await viewer.getByText(/different dimensions/).waitFor();
+    assert.equal(await slider.count(), 0);
+    await button("Next").click();
+    await viewer.getByText("Picture unavailable").waitFor();
+    assert.equal(await viewer.getByRole("link").count(), 2);
+    await page.goBack();
+    await viewer.waitFor({ state: "hidden" });
+    await page.waitForFunction(() => document.activeElement.textContent.includes("main → B") && document.activeElement.tagName === "BUTTON");
+    assert.equal(await scroll(), top);
+    await list.getByRole("link", { name: "Open new.png at its full size" }).click();
+    await viewer.getByText("3 of 6").waitFor();
+    assert.equal(await slider.count(), 0);
+    if (viewport === phone) {
+      const cdp = await page.context().newCDPSession(page);
+      for (const [type, x] of [["touchStart", 50], ["touchMove", 160], ["touchMove", 325], ["touchEnd"]]) {
+        await cdp.send("Input.dispatchTouchEvent", { type, touchPoints: x ? [{ x, y: 400 }] : [] });
+      }
+    } else {
+      await page.keyboard.press("ArrowLeft");
+    }
+    await viewer.getByText("2 of 6").waitFor();
+    await button("Close the viewer").click();
+    await viewer.waitFor({ state: "hidden" });
+  });
+}
+
+test("text-only comparisons display literal output and retain individual originals", async t => {
+  const { page, open, list, viewer } = await comparisonPage(t, [
+    reviewed(1, "Order changed", "Book order", "main", undefined, "text/plain"),
+    reviewed(2, "All three positions match", "Book order", "B", 1, "text/plain"),
+  ]);
+  const untrusted = '<img src="missing" onerror="window.executed=true"><script>window.executed=true</script>';
+  await page.route("**/api/evidence/*", route => route.fulfill({
+    contentType: "text/plain", body: route.request().url().endsWith("/1") ? untrusted : "The Glass Sea\nNight Train\nA Field of Stars",
+  }));
+  await open();
+  await list.getByRole("button", { name: /Book order/ }).click();
+  await viewer.getByText(untrusted).waitFor();
+  await viewer.getByText(/The Glass Sea/).waitFor();
+  assert.equal(await viewer.locator("img,script,iframe").count(), 0);
+  assert.equal(await page.evaluate(() => window.executed), undefined);
+  assert.deepEqual(await viewer.getByRole("link").evaluateAll(links => links.map(a => a.pathname)), ["/api/evidence/1", "/api/evidence/2"]);
+});
+
+// A small silent PCM track gives Chromium a real media clock, play promises and seek events
+// without depending on a video encoder or timing the creation of a recording.
+function silentTrack(seconds) {
+  const samples = 8000 * seconds;
+  const bytes = Buffer.alloc(44 + samples, 128);
+  bytes.write("RIFF");
+  bytes.writeUInt32LE(36 + samples, 4);
+  bytes.write("WAVEfmt ", 8);
+  bytes.writeUInt32LE(16, 16);
+  bytes.writeUInt16LE(1, 20);
+  bytes.writeUInt16LE(1, 22);
+  bytes.writeUInt32LE(8000, 24);
+  bytes.writeUInt32LE(8000, 28);
+  bytes.writeUInt16LE(1, 32);
+  bytes.writeUInt16LE(8, 34);
+  bytes.write("data", 36);
+  bytes.writeUInt32LE(samples, 40);
+  return bytes;
+}
+
+test("recordings share transport, stop on close and explain separate playback", async t => {
+  const { page, open, list, viewer, button } = await comparisonPage(t, [
+    reviewed(1, "Wrong order", "Refresh", "main", undefined, "video/webm"),
+    reviewed(2, "Order retained", "Refresh", "A", 1, "video/webm"),
+    reviewed(3, "Longer", "Refresh", "B", 1, "video/webm"),
+    reviewed(4, "Unavailable", "Refresh", "C", 1, "video/webm"),
+  ]);
+  await page.route("**/api/evidence/*", route => {
+    const id = route.request().url().split("/").pop();
+    if (id === "4") return route.fulfill({ status: 404 });
+    const body = silentTrack(id === "3" ? 12 : 8);
+    const range = route.request().headers().range;
+    if (!range) return route.fulfill({ contentType: "audio/wav", body });
+    const start = Number(range.match(/bytes=(\d+)/)[1]);
+    return route.fulfill({
+      status: 206, contentType: "audio/wav", body: body.subarray(start),
+      headers: { "Accept-Ranges": "bytes", "Content-Range": `bytes ${start}-${body.length - 1}/${body.length}` },
+    });
+  });
+  await open();
+  const entry = list.getByRole("button", { name: /main → A/ });
+  await entry.click();
+  const players = viewer.locator("video");
+  const seek = viewer.getByRole("slider", { name: "Seek both recordings" });
+  await button("Play both").click();
+  await page.waitForFunction(() => {
+    const playing = document.querySelectorAll('[role="dialog"] video');
+    return playing.length === 2 && [...playing].every(v => v.currentTime > 0);
+  });
+  assert.ok(await page.locator("video").evaluateAll(all => all.filter(v => !v.closest('[role="dialog"]')).every(v => v.paused)));
+  await button("Pause both").click();
+  assert.deepEqual(await players.evaluateAll(all => all.map(v => v.paused)), [true, true]);
+  await seek.press("Home");
+  await seek.press("ArrowRight");
+  await viewer.getByText("1 of 3").waitFor();
+  await seek.click();
+  await page.waitForFunction(() => {
+    const pair = document.querySelectorAll('[role="dialog"] video');
+    return pair.length === 2 && [...pair].every(v => !v.seeking && v.currentTime === 4);
+  });
+  await button("Play both").click();
+  const handles = await players.elementHandles();
+  await page.keyboard.press("Escape");
+  await viewer.waitFor({ state: "hidden" });
+  for (const handle of handles) assert.ok(await handle.evaluate(video => video.paused));
+  await entry.click();
+  await seek.waitFor();
+  await players.evaluateAll(all => all.forEach(v => { v.play = () => Promise.reject(new Error("Unavailable")); }));
+  await button("Play both").click();
+  await viewer.getByText(/couldn’t play together/).waitFor();
+  assert.equal(await viewer.locator("video[controls]").count(), 2);
+  await button("Next").click();
+  await button("Previous").click();
+  await seek.waitFor();
+  await players.last().evaluate(video => { video.currentTime = 3; });
+  await viewer.getByText(/out of sync/).waitFor();
+  assert.equal(await viewer.locator("video[controls]").count(), 2);
+  await button("Next").click();
+  await viewer.getByText(/different lengths/).waitFor();
+  assert.equal(await viewer.locator("video[controls]").count(), 2);
+  await button("Next").click();
+  await viewer.getByText(/After couldn’t play/).waitFor();
+  assert.equal(await viewer.locator("video[controls]").count(), 2);
+  assert.equal(await viewer.getByRole("link").count(), 2);
 });

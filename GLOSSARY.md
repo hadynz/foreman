@@ -189,6 +189,14 @@ with its supporting files, explanation and gaps.
 : The Before file an agent explicitly links to an After file for comparison. Several results
 can share one baseline.
 
+**Comparison**
+: One After and its linked Before, shown together on the ticket. Each file keeps its own
+caption and original link.
+
+**Freshness**
+: How the version an agent reports capturing relates to the revision under review in this
+ticket round. A clean capture of that exact revision is a match.
+
 **Evidence browser**
 : A browser the factory starts beside a session, so that its agent can take a picture or a
 recording of the web pages it is serving. It holds nothing of the factory's.

@@ -4,11 +4,21 @@ terms:
   - Evidence
   - Assessment
   - Baseline
+  - Comparison
+  - Freshness
   - Evidence browser
   - Upload token
 covers:
+  - console/src/components/evidence-comparison.tsx
+  - console/src/lib/evidence.ts
   - engine/factory/modules/github/uploads.py
   - engine/factory/evidence.py
+  - engine/factory/sessions.py
+  - engine/factory/stream.py
+  - console/src/pages/ticket.tsx
+  - console/src/components/evidence-version.tsx
+  - console/src/components/evidence-viewer.tsx
+  - console/src/lib/api.ts
   - engine/factory/criteria.py
   - engine/factory/cli.py
   - engine/factory/api/session.py
@@ -33,9 +43,10 @@ You see evidence in two places:
   ticket's card on the Bench
 - in the text of the ticket's pull request, under the heading Evidence.
 
-On the ticket, open **Evidence**. Tap a picture or press **Full screen** on a recording to open it at the size of the
-screen. Swipe sideways (or press the arrow keys) to move between pictures, tap the picture to show
-or hide its caption, and close it with the cross or Escape.
+On the ticket, open **Evidence**. Choose **Compare** to see a linked pair. For a single file,
+tap a picture or press **Full screen** on a recording. Swipe sideways from a single file or use
+the arrow keys to move through the gallery. Tap a single picture to show or hide its caption.
+Back, Escape and the cross return you to the item you opened.
 
 The **evidence browser** is a browser the factory starts beside a session, so that its agent can
 take a picture or a recording of the web pages it is serving.
@@ -115,6 +126,68 @@ with `factory evidence list`, including after a restart. They stay out of the pu
 issue sync and script API responses. The original file, its name and its caption still follow
 the rules below.
 
+### Compare two files
+
+A **comparison** shows one After with the Before the agent linked to it. The name comes
+from the scenario, or the two file IDs if there is no scenario. For example, if the agent
+links pictures from A and B to the same picture from main, you see two comparisons.
+The Evidence count is three files. Without a link the files stay separate, even if their
+names and captions match.
+
+Choose **Compare** on the ticket. Each side has its own caption and **Original** link.
+Source labels describe what the agent reported at capture. Use the arrows at the top
+to move to another gallery entry.
+
+- **Pictures.** Equal-sized pictures open with a divider. Drag anywhere on the picture.
+  With the divider focused, use the arrow keys to move it, or Home and End to reach
+  the edges. **Before** and **After** show each side in place. **Divider** remembers
+  where you left the line. If the layouts don't line up, use **View separately** on
+  a phone or **Both** on a larger screen. Different sizes open separately automatically.
+- **Recordings.** Play, pause or seek both together. If the lengths differ, a recording
+  can't play or the two drift apart, the viewer explains why and gives each its own
+  controls. Leaving the comparison stops both.
+- **Output.** Read plain text above and below on a phone or side by side on a larger
+  screen. The viewer displays markup literally. Use the original links for text over
+  128 KiB and other file types.
+
+### Which revision a result shows
+
+**Freshness** tells you how the agent's reported capture relates to the revision you are
+reviewing. Read the label under the preview or open **View all evidence**. In the full-screen
+viewer, tap a single picture for its caption. A comparison shows both captions and labels. The short versions identify commits. Foreman compares
+the full IDs. The labels describe After files and verification output independently of checks.
+
+| Label | What it tells you |
+| --- | --- |
+| No change open yet | You can see what the agent captured. There is no revision to compare it with in this round. |
+| Matches | The agent reported a clean working copy at exactly the revision shown. A check can still fail. |
+| Different revision | The file came from another commit. Both versions are shown. |
+| Changed working copy | The agent ran with edits. A base version only tells you where those edits started. |
+| Unknown origin | The agent supplied no usable capture version. |
+| Agent confirmed reuse | The agent explained why a clean capture from a different commit still applies. Read the reason beside the two versions. |
+| Captured in an earlier round | The file belongs to previous work on this ticket, even if the version is the same. |
+
+A Before or prototype is a reference. Files without a role stay **Unclassified**.
+When the agent pushes or Foreman merges main into the branch, the open ticket flags the new
+revision. An open viewer stays on the same file. Previous reuse ends, and its explanation
+stays in the history. A completed ticket keeps its final reviewed revision. Reopening starts
+a round without a target until its own change opens. A separate follow-up starts empty.
+
+### Explaining reuse
+
+Suppose a recording showed three books staying in order on refresh. The next commit changed
+only the test setup. After the push, the agent can check the full target ID and explain why
+the recording still applies. Here the recording has ID 19.
+
+```sh
+factory evidence list --review
+factory evidence reuse 19 --target b493fe12b493fe12b493fe12b493fe12b493fe12 --reason "Only the test setup changed. Refresh still uses the same book order."
+```
+
+The explanation stays private. It changes no approval, starts no work and sends no file or
+caption to the code host. The agent can read the history after resuming. If the change moved,
+the request is refused. Review the new revision before explaining reuse again.
+
 ### Recording a capture
 
 Use the version and time at capture, even if the attachment follows a push. For example, with
@@ -160,6 +233,17 @@ as before, including `url` (`/api/evidence/{id}`) and **on_change**, and adds th
 It contains the supplied fields with **reported_by** set to `agent` when present. The Engine adds
 **ticket_round**, **change_id** once known, and **preview_rev** for an accessible prototype. With
 Ideas off, both prototype fields are omitted. Older rows have no review record.
+
+The Console and `GET /session-api/evidence?review=true` include `freshness` for results.
+It holds `source` (the clean commit or null), `target` (this round's head or null), `reason`
+and `status` (**no_target**, `match`, `different`, `changed`, `unknown`, `reused` or **earlier_round**).
+A file's optional `reuse` list keeps its explanations with the target, agent and time.
+
+`POST /session-api/evidence/reuse` accepts **evidence_id**, **target_commit** and `reason`.
+The running turn, ticket round, branch, repository, open change and exact head must still
+agree when the explanation is saved. Only a clean After or verification file in this work at
+a different commit qualifies. An identical retry keeps the first record. Changing its reason
+is refused.
 
 Migration 038 keeps the following keys together. Citing a file in an assessment leaves
 its capture details and any separate record of reuse alone.
