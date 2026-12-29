@@ -849,3 +849,111 @@ def test_local_test_time_matches_tools_and_counts_concurrent_commands_once(store
     assert "Time running tests in sessions: 35s" in report
     assert "Local tests: 20s (pytest 15s, pnpm test 10s)" in report
     assert "Local tests: 15s (node --test 15s)" in report
+
+
+def test_review_history_gives_observations_and_only_later_starts_in_the_same_repo(store, monkeypatch):
+    monkeypatch.setattr(reviews, "_since", lambda: "2026-12-23T00:00:00Z")
+    monkeypatch.setattr(reviews, "now", lambda: "2026-12-26T00:00:00Z")
+    earlier = _seed_two_sessions(store)  # started at 10:01, resumed at 11:30
+    with store.write() as conn:
+        project = conn.execute("SELECT project_id FROM tickets WHERE id = ?", (earlier,)).fetchone()[0]
+
+        def make(title, wanted, parent=None):
+            return work.add_ticket(
+                conn, project, title, wanted, "Private acceptance text", "Factory", False, parent_id=parent
+            )
+
+        review = make("Review", "Private findings")
+        conn.execute("UPDATE tickets SET kind = 'review', key = 'R-2' WHERE id = ?", (review,))
+        bundle = make("Small fixes from the review", """## What we saw
+- **Check retries:** 3 of 12 runs
+- Local test time: 18m 40s across 8 tickets
+Private notes: 2/5
+```
+Failures: 7/8
+```
+## Expected effect
+Check retries: 0 of 12 runs
+""", review)
+        legacy = make("Older fix", "Private description", review)
+        later = make("Later ticket", "Private description")
+        equal = make("Same second", "Private description")
+        other = make("Other repository", "Private description")
+        repo = work.add_repo(conn, project, 1, "another", "main")
+        conn.execute("UPDATE tickets SET repo_id = ? WHERE id = ?", (repo, other))
+        conn.execute("UPDATE tickets SET created_at = '2026-12-21T09:00:00Z' WHERE id >= ?", (review,))
+        conn.execute("UPDATE tickets SET state = 'done' WHERE id IN (?, ?)", (legacy, bundle))
+        conn.execute("UPDATE tickets SET created_at = '2026-10-01T00:00:00Z' WHERE id = ?", (bundle,))
+        conn.execute("DELETE FROM ticket_phases WHERE ticket_id >= ?", (review,))
+        for ticket, state, when in (
+            (bundle, "done", "09:00:00"), (bundle, "working", "09:30:00"), (bundle, "done", "11:00:00"),
+            (later, "working", "11:00:01"), (equal, "working", "11:00:00"), (other, "working", "12:00:00"),
+        ):
+            conn.execute(
+                "INSERT INTO ticket_phases (ticket_id, at, state, by) VALUES (?, ?, ?, 'Factory')",
+                (ticket, f"2026-12-25T{when}Z", state),
+            )
+        history = reviews.report(conn).split("## What earlier reviews suggested")[1]
+        current = reviews.report(conn, review).split("## What earlier reviews suggested")[1]
+        assert "Small fixes from the review" not in current
+    assert "from R-2, now done" in history
+    assert "Completed 2026-12-25T11:00:00Z" in history
+    assert f"Later starts in this report (same repository): T-{later}\n" in history
+    assert "Check retries — baseline 3 of 12 runs" in history
+    assert "Local test time — baseline 18m 40s across 8 tickets" in history
+    assert "Older fix\n  - Completed at an unknown time\n  - Measure and baseline unknown" in history
+    assert all(text not in history for text in ("Private", "0 of 12", "7/8", "2/5", "What we saw", "Expected effect"))
+
+
+def test_working_coverage_uses_exact_intervals_and_keeps_untimed_turns_unknown(store, monkeypatch):
+    monkeypatch.setattr(reviews, "_since", lambda: "2026-12-23T00:00:00Z")
+    _seed_two_sessions(store)
+    with store.write() as conn:
+        # Two visits to Working. The first turn extends into the owner wait, the second overlaps a third.
+        conn.execute("UPDATE turns SET ended_at = '2026-12-25T10:31:05Z', waited_seconds = 75 WHERE session_id = 1")
+        conn.execute("UPDATE turns SET started_at = '2026-12-25T11:31:12Z' WHERE session_id = 2")
+        conn.execute(
+            "INSERT INTO turns(session_id, n, message, started_at, ended_at) "
+            "VALUES (2, 2, 'Private turn', '2026-12-25T11:59:10Z', '2026-12-25T12:00:00Z')"
+        )
+        report = reviews.report(conn)
+        assert "Working elapsed 59m = 57m 48s in recorded turns + 1m 12s uncovered" in report
+        assert "Turns outside Working 1m 5s" in report
+        assert "Overlap counted once for coverage 50s" in report
+        assert "its sessions waited 1m 15s" in report
+        assert "Turns: 3, working for 58m 28s" in report
+        assert "Private turn" not in report
+
+        conn.execute("UPDATE turns SET ended_at = NULL WHERE n = 2")
+        report = reviews.report(conn)
+        assert "Working elapsed 59m. Turn coverage and uncovered time unknown (incomplete turn timing)" in report
+        assert report.count("working time unknown (") == 3  # report, ticket and affected session
+        assert "57m 38s in 2 timed turns" in report
+        assert "0s uncovered" not in report
+
+        conn.execute("DELETE FROM turns")
+        assert "uncovered time unknown (no turns recorded)" in reviews.report(conn)
+
+
+def test_review_measures_keep_counts_separate_from_targets_and_private_text():
+    from factory.modules.reviews import measures
+
+    observed = """**What we saw:**
+1. 3 retries in 12 runs (T-1, T-2)
+2. 2 of 10 checks failed.
+3. 24 later starts over 34h 31m
+- Owner wait: 0s
+- Private name: 8/12
+**Expected effect:**
+Measure: Retries: 0 of 12 runs
+- Check time: 5m over 8 tickets"""
+    labelled = "Measure: Test time\nBaseline: 7m 4s / 11 tickets\nMeasure: Restarts"
+    assert measures.summary(observed, labelled) == [
+        "Retries — baseline 3 in 12 runs",
+        "Failed checks — baseline 2 of 10 checks",
+        "Later starts — baseline 24 over 34h 31m",
+        "Owner wait — baseline 0s (denominator unknown)",
+        "Test time — baseline 7m 4s / 11 tickets",
+        "Restarts — baseline unknown",
+    ]
+    assert measures.summary("Private ticket text", "Target: 0 of 12") == ["Measure and baseline unknown"]

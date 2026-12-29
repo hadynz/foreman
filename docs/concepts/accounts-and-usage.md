@@ -240,6 +240,11 @@ turns without usage reports. Pending and unavailable mean the count is unknown.
 3. **The factory writes it a report** of facts, from the store alone. For each ticket worked on
    in the last three days, it gives:
    - its phases as a timeline, each with its time, and the time spent in each
+   - how much of **Working** fell inside recorded turns, and how much was uncovered.
+     Both use the whole ticket, to the second. Overlapping turns cover the same time only once.
+     Turn work adds each turn separately and subtracts recorded machine waits. The report
+     shows overlap and time outside Working separately. Uncovered time has no assumed cause
+     and adds nothing to turn work. An unfinished turn leaves the total and coverage unknown
    - each wait on you, with the question or words that started it, shortened, and how it ended:
      answered, closed, or still waiting
    - each session, with its pick, when it started and ended, its turns, working time and tokens,
@@ -263,6 +268,17 @@ turns without usage reports. Pending and unavailable mean the count is unknown.
    - waits for a connected machine, usage-limit holds and restarts, given as 0 where there were
      none
    - each turn that ended without a question or a report, with the agent's last words
+
+   The report also lists suggestions filed or completed in the last 30 days. For a finished
+   suggestion it gives the latest move to Done and lists later starts in the same repository
+   from this report. A start is a ticket's first move to Working. Resuming a ticket that was
+   already underway does not count.
+
+   A suggestion can have several starting values. For example, under **What we saw**,
+   separate lines can say `Check retries: 3 of 12 runs` and `Local test time: 18m 40s across 8 tickets`.
+   A named **Measure** can also have a **Baseline** on the next line. The history carries
+   only short, recognized factory terms and numeric readings. It leaves missing or unclear
+   measures, starting values and denominators unknown. A target alone supplies no starting value.
 
    What was not kept is said to be not recorded, so it is never shown as 0. A change merged
    before this version has no size, and a run of checks before it has no time, commit or trigger for each
