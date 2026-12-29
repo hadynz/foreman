@@ -175,3 +175,8 @@ details[open] > summary::before {
     }
   }
 }
+
+/* Pictures pasted into a text box sit at the top of the box, inside its border. The strip is laid over the box's top
+   (`pf-strip`), and the textarea makes room for it while it has pictures (`data-pictures`, from `usePasteImages`). */
+.pf-strip { position: absolute; top: 6px; left: 6px; right: 6px; z-index: 1; }
+textarea[data-pictures] { padding-top: 66px !important; }

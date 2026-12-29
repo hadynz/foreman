@@ -22,7 +22,7 @@ import { TicketActivityPanel } from "../components/ticket-activity";
 import { Confetti } from "../components/confetti";
 import { BuildWaitLine, TrialBuildPanel } from "../components/image";
 import { Markdown } from "../components/markdown";
-import { PictureGallery, PictureStrip, usePasteImages } from "../components/pictures";
+import { PasteError, PictureGallery, PictureStrip, usePasteImages } from "../components/pictures";
 import { RoutingExplanation } from "../components/routing-explanation";
 import { TicketPicker } from "../components/pick";
 import { PlanTickets, Relations } from "../components/plan";
@@ -598,9 +598,10 @@ export function Say({ label, hint, button, busyButton, primary, adjusting, onSay
             });
           }}>
       <TextField label={label} hint={hint} value={body} onChange={(e) => setBody(e.target.value)} required={!staged}
-                 rows={3} onPaste={paste.onPaste} />
-      <PictureStrip pictures={pictures} uploading={paste.uploading} error={paste.error} onDismiss={paste.dismiss}
-                    disabled={send.busy} onRemove={(gone) => setPictures((now) => now.filter((p) => p.id !== gone.id))} />
+                 rows={3} {...paste.box}
+                 above={<PictureStrip className="pf-strip" pictures={pictures} uploading={paste.uploading} disabled={send.busy}
+                                      onRemove={(gone) => setPictures((now) => now.filter((p) => p.id !== gone.id))} />} />
+      <PasteError paste={paste} />
       <StagedAdjustments adjusting={adjusting} />
       {send.error && <Alert variant="destructive">{send.error}</Alert>}
       <Button type="submit" variant={primary ? "default" : "outline"} size="lg" className="w-full sm:w-auto" busy={send.busy}>

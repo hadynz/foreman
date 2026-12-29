@@ -46,12 +46,19 @@ export function Field({ label, note, hint, ...props }: React.ComponentProps<type
 }
 
 /** A text area with its label above it. */
-export function TextField({ label, note, hint, ...props }: React.ComponentProps<typeof Textarea> & Labelled) {
+export function TextField({ label, note, hint, above, ...props }: React.ComponentProps<typeof Textarea> & Labelled & {
+  above?: React.ReactNode; // laid over the top of the box, inside its border: pictures pasted into it
+}) {
   const id = React.useId();
   return (
     <div>
       <FieldLabel htmlFor={id} label={label} note={note} />
-      <Textarea id={id} aria-describedby={hint ? `${id}-hint` : undefined} {...props} />
+      {above !== undefined ? (
+        <div className="relative">
+          {above}
+          <Textarea id={id} aria-describedby={hint ? `${id}-hint` : undefined} {...props} />
+        </div>
+      ) : <Textarea id={id} aria-describedby={hint ? `${id}-hint` : undefined} {...props} />}
       {hint && <FieldHint id={`${id}-hint`}>{hint}</FieldHint>}
     </div>
   );

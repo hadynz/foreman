@@ -59,7 +59,9 @@ export function usePasteImages(
       }
     }
   };
-  return { onPaste, uploading, error, dismiss: () => setError(null) };
+  // For a box that makes room for the pictures at its top: `data-pictures` turns that room on (index.css).
+  const box = { onPaste, "data-pictures": pictures.length || uploading ? "" : undefined };
+  return { onPaste, box, uploading, error, dismiss: () => setError(null) };
 }
 
 /** One picture opened large on black. A click anywhere, the cross or Escape closes it. */
@@ -90,12 +92,12 @@ function Thumb({ picture, onOpen, onRemove, disabled }: {
   return (
     <li className="relative" data-testid="picture">
       <button type="button" onClick={onOpen} aria-label={`Open ${picture.name}`} title={picture.name}
-              className="block size-16 overflow-hidden rounded-md border border-border bg-muted outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
+              className="block h-12 w-28 overflow-hidden rounded-md border border-border bg-muted outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50">
         <img src={picture.url} alt={picture.name} className="size-full object-cover" draggable={false} />
       </button>
       {onRemove && (
         <button type="button" onClick={onRemove} disabled={disabled} aria-label={`Remove ${picture.name}`} title="Remove"
-                className="absolute -top-2 -right-2 flex size-6 after:absolute after:-inset-2 after:content-[''] items-center justify-center rounded-full border border-border bg-background text-foreground shadow-sm outline-none hover:bg-muted focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50">
+                className="absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-background/90 text-foreground shadow-sm outline-none after:absolute after:-inset-2 after:content-[''] hover:bg-background focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50">
           <XIcon className="size-3.5" aria-hidden />
         </button>
       )}
@@ -103,34 +105,38 @@ function Thumb({ picture, onOpen, onRemove, disabled }: {
   );
 }
 
-/** The pictures pasted into a box so far, with a cross on each, a line while one is on its way, and a refusal. */
-export function PictureStrip({ pictures, onRemove, uploading = 0, error, onDismiss, disabled, className }: {
-  pictures: Picture[]; onRemove: (picture: Picture) => void; uploading?: number; error?: string | null;
-  onDismiss?: () => void; disabled?: boolean; className?: string;
+/** The pictures pasted into a box so far, each a wide, low rectangle with a cross on it, and a tile while one is on
+    its way. It belongs inside the box's border, at its top. `className` places it: `pf-strip` lays it over the top
+    of a box that has made room (a textarea given `box` from `usePasteImages`); with none it takes its own row. */
+export function PictureStrip({ pictures, onRemove, uploading = 0, disabled, className }: {
+  pictures: Picture[]; onRemove: (picture: Picture) => void; uploading?: number; disabled?: boolean; className?: string;
 }) {
   const [open, setOpen] = React.useState<Picture | null>(null);
-  if (!pictures.length && !uploading && !error) return null;
+  if (!pictures.length && !uploading) return null;
   return (
-    <div className={cn("space-y-1", className)} data-testid="pictures">
-      {(pictures.length > 0 || uploading > 0) && (
-        <ul className="m-0 flex list-none flex-wrap gap-3 p-0 pt-2" aria-label="Pasted pictures">
-          {pictures.map((picture) => (
-            <Thumb key={picture.id} picture={picture} disabled={disabled}
-                   onOpen={() => setOpen(picture)} onRemove={() => onRemove(picture)} />
-          ))}
-          {uploading > 0 && (
-            <li className="flex size-16 items-center justify-center rounded-md border border-dashed border-border text-xs text-muted-foreground"
-                role="status">Saving…</li>
-          )}
-        </ul>
-      )}
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}{onDismiss && <> <button type="button" className="underline" onClick={onDismiss}>Dismiss</button></>}
-        </p>
-      )}
+    <div className={className} data-testid="pictures">
+      <ul className="m-0 flex list-none flex-wrap gap-2 p-0" aria-label="Pasted pictures">
+        {pictures.map((picture) => (
+          <Thumb key={picture.id} picture={picture} disabled={disabled}
+                 onOpen={() => setOpen(picture)} onRemove={() => onRemove(picture)} />
+        ))}
+        {uploading > 0 && (
+          <li className="flex h-12 w-28 items-center justify-center rounded-md border border-dashed border-border text-xs text-muted-foreground"
+              role="status">Saving…</li>
+        )}
+      </ul>
       {open && <PictureOverlay picture={open} onClose={() => setOpen(null)} />}
     </div>
+  );
+}
+
+/** Why a pasted picture was refused, under the box. Nothing when there is nothing to say. */
+export function PasteError({ paste }: { paste: ReturnType<typeof usePasteImages> }) {
+  if (!paste.error) return null;
+  return (
+    <p role="alert" className="mt-1 text-sm text-destructive">
+      {paste.error} <button type="button" className="underline" onClick={paste.dismiss}>Dismiss</button>
+    </p>
   );
 }
 
@@ -151,14 +157,13 @@ export function PictureGallery({ pictures, className }: { pictures?: Picture[]; 
 /** The ids of pictures, to send with the text they were pasted into. */
 export const ids = (pictures: Picture[]) => pictures.map((p) => p.id);
 
-/** The strip under a box whose pictures live in a Bench reply (`useBenchReply`). */
-export function ReplyPictures({ reply, paste }: {
+/** The pictures of a Bench reply (`useBenchReply`), for the top of its box. */
+export function ReplyPictures({ reply, paste, className }: {
   reply: { pictures: Picture[]; busy: boolean; setPictures: (change: (now: Picture[]) => Picture[]) => void };
-  paste: ReturnType<typeof usePasteImages>;
+  paste: ReturnType<typeof usePasteImages>; className?: string;
 }) {
   return (
-    <PictureStrip pictures={reply.pictures} uploading={paste.uploading} error={paste.error} onDismiss={paste.dismiss}
-                  disabled={reply.busy}
+    <PictureStrip pictures={reply.pictures} uploading={paste.uploading} disabled={reply.busy} className={className}
                   onRemove={(gone) => reply.setPictures((now) => now.filter((p) => p.id !== gone.id))} />
   );
 }

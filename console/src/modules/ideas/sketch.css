@@ -9,6 +9,12 @@
   margin-bottom: 5px;
 }
 
+/* Pictures pasted into the reply take the first row of its box, inside the border. */
+.sketch-reply:has(.sketch-pictures) { flex-wrap: wrap; border-radius: 20px; padding-top: 8px; }
+.sketch-reply .sketch-pictures { flex: 0 0 100%; }
+.sketch-reply .sketch-pictures button { border-radius: 6px; box-shadow: none; background: var(--bn-sunk); color: var(--bn-fg); }
+.sketch-reply .sketch-pictures button[aria-label^="Remove"] { border-radius: 50%; background: var(--bn-card); }
+
 .sketch-reply:focus-within {
   border-color: var(--bn-mint);
 }

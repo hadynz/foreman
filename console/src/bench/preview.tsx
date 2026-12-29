@@ -4,7 +4,7 @@ import { api, ticketPath, type Evidence, type Ticket, type TicketRow, type Needs
 import { Link } from "../lib/router";
 import { BenchCard, type CardControls } from "./card";
 import { needLabels } from "./decisions";
-import { ids, ReplyPictures, usePasteImages } from "../components/pictures";
+import { ids, PasteError, ReplyPictures, usePasteImages } from "../components/pictures";
 import { useBenchReply } from "./reply";
 import { ReplySheet } from "./sheet";
 import * as React from "react";
@@ -277,6 +277,7 @@ export function Preview({
                 hint={changing ? "The agent changes its work and shows you again." : "Your answer resumes the agent’s work."}
                 send={<button type="submit" className="bc-send" disabled={blocked || !answer.body.trim()}>Send</button>}
               >
+                <ReplyPictures reply={answer} paste={paste} className="pf-strip" />
                 <textarea
                   onKeyDown={submitShortcut}
                   aria-label={changing ? "Requested changes" : "Your answer"}
@@ -285,9 +286,9 @@ export function Preview({
                   readOnly={answer.busy}
                   value={answer.body}
                   onChange={(e) => answer.edit(e.target.value)}
-                  onPaste={paste.onPaste}
+                  {...paste.box}
                 />
-                <ReplyPictures reply={answer} paste={paste} />
+                <PasteError paste={paste} />
               </ReplySheet>
             </form>
           )}

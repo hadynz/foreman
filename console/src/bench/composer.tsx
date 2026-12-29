@@ -7,7 +7,7 @@ import { titleFor } from "../lib/creation";
 import { installed } from "../lib/modules";
 import { Link } from "../lib/router";
 import { useLoaded } from "../lib/use-loaded";
-import { PictureStrip, usePasteImages } from "../components/pictures";
+import { PasteError, PictureStrip, usePasteImages } from "../components/pictures";
 import { useDraft, type Mode, type Range } from "./drafts";
 import { chooseProject, destination, Destination, editLabel, EditLine, TicketReview, type RoutingProps } from "./ticket-review";
 import { CardFooter, CardFrame } from "./card";
@@ -183,10 +183,9 @@ export function Composer({ signed, projects, projectId, opened, ready, onCreated
               <LayersIcon size={15} aria-hidden /> Project
             </button>
           </div>}
-          <PictureStrip className="bc-pictures" pictures={draft.pictures} uploading={paste.uploading} error={paste.error}
-                        onDismiss={paste.dismiss} disabled={busy}
-                        onRemove={(gone) => setDraft((d) => ({ ...d, pictures: d.pictures.filter((p) => p.id !== gone.id) }))} />
-          <div className="bc-input">
+          <div className="bc-input" data-pictures={draft.pictures.length || paste.uploading ? "" : undefined}>
+            <PictureStrip className="bc-pictures" pictures={draft.pictures} uploading={paste.uploading} disabled={busy}
+                          onRemove={(gone) => setDraft((d) => ({ ...d, pictures: d.pictures.filter((p) => p.id !== gone.id) }))} />
             <textarea id="bench-field" ref={field} rows={1} aria-label="Describe your work" autoComplete="off"
                       placeholder={sheet ? SAYS[mode].example(mode === "idea" ? openedProject?.name : project?.name)
                         : mode === "idea" ? openedProject ? `What would you like to explore in ${openedProject.name}?` : "What would you like to explore?"
@@ -218,6 +217,7 @@ export function Composer({ signed, projects, projectId, opened, ready, onCreated
             </button>
           </div>
         </div>
+        <PasteError paste={paste} />
         {tooLong && <p role="alert">Use at most 20,000 characters in your description.</p>}
       </div>
     );

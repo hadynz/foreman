@@ -7,7 +7,7 @@ import { PHONE, ReplySheet, useViewportFit } from "../../bench/sheet";
 import { ticketStateSays } from "../../components/ticket-state";
 import { adjustmentSays, useAdjustments } from "../../components/adjustments";
 import { Markdown } from "../../components/markdown";
-import { ids, ReplyPictures, usePasteImages } from "../../components/pictures";
+import { ids, PasteError, ReplyPictures, usePasteImages } from "../../components/pictures";
 import { api, ApiError, ticketPath, type Adjustments, type Round } from "../../lib/api";
 import { Link } from "../../lib/router";
 import { useMedia } from "../../lib/use-media";
@@ -86,6 +86,7 @@ export function BenchSketch(props: BenchSketchProps) {
             send={<button type="submit" className="bc-send" disabled={disabled || !reply.body.trim()}>Send</button>}
           >
             <div className="sketch-reply">
+              <ReplyPictures reply={reply} paste={paste} className="sketch-pictures" />
               <textarea
                 aria-label="Reply to the agent"
                 placeholder="Reply to the agent"
@@ -101,7 +102,7 @@ export function BenchSketch(props: BenchSketchProps) {
                 <ArrowUpIcon size={20} />
               </button>
             </div>
-            <ReplyPictures reply={reply} paste={paste} />
+            <PasteError paste={paste} />
           </ReplySheet>
           <small id={hint}>A reply can resume the agent’s work.</small>
         </form>
@@ -231,11 +232,14 @@ function RoundCard({
                 })}
               </div>
             )}
-            <textarea aria-label={decision ? "Your answer" : "Reply to the agent"} rows={2}
-                      placeholder={reply.option ? "Add a note (optional)" : decision ? "Or answer in your own words" : "Reply to the agent"}
-                      value={reply.body} readOnly={reply.busy} onKeyDown={submitShortcut}
-                      onChange={(e) => reply.edit(e.target.value)} onPaste={paste.onPaste} />
-            <ReplyPictures reply={reply} paste={paste} />
+            <div className="relative">
+              <ReplyPictures reply={reply} paste={paste} className="pf-strip" />
+              <textarea aria-label={decision ? "Your answer" : "Reply to the agent"} rows={2}
+                        placeholder={reply.option ? "Add a note (optional)" : decision ? "Or answer in your own words" : "Reply to the agent"}
+                        value={reply.body} readOnly={reply.busy} onKeyDown={submitShortcut}
+                        onChange={(e) => reply.edit(e.target.value)} {...paste.box} />
+            </div>
+            <PasteError paste={paste} />
             {stale && <p role="status">Waiting for current details before sending.</p>}
             {reply.error && <p role="alert">{reply.error}</p>}
           </>}

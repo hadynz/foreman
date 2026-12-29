@@ -5,6 +5,16 @@ import { test } from "node:test";
 import { chromium } from "playwright";
 import { shot, startEngine } from "./harness.mjs";
 
+/** The previews sit at the top of the box, inside its border, and are wide and low. */
+async function assertInside(preview, box, what) {
+  const inner = await preview.first().boundingBox();
+  const outer = await box.boundingBox();
+  assert.ok(inner.x >= outer.x && inner.x + inner.width <= outer.x + outer.width, what + ": inside the box, sideways");
+  assert.ok(inner.y >= outer.y && inner.y + inner.height <= outer.y + outer.height, what + ": inside the box, down");
+  assert.ok(inner.y - outer.y < 20, what + ": at the top of the box");
+  assert.ok(inner.width >= 2 * inner.height && inner.height <= 56, what + ": a wide, low rectangle");
+}
+
 /** Paste a picture into the box the way a browser does: a paste event whose clipboard holds one image file. */
 async function pastePicture(page, box, colour, name) {
   await box.evaluate(async (el, [colour, name]) => {
@@ -49,6 +59,7 @@ test("pictures pasted into the Bench box, a comment and a reply are previewed, r
   assert.equal(await box.inputValue(), "Make the shop banner look like this picture.", "the file's name is not typed into the box");
   await pastePicture(page, box, "#d1242f", "footer.png");
   await page.waitForFunction(() => document.querySelectorAll("[data-testid=picture]").length === 2);
+  await assertInside(pictures, page.locator(".bc-input"), "the Bench box");
   await shot(page, "pictures-bench-pasted");
 
   // A click on a picture opens it large; a click on the dark closes it. Escape closes it too.
@@ -99,6 +110,7 @@ test("pictures pasted into the Bench box, a comment and a reply are previewed, r
   await pastePicture(page, comment, "#2da44e", "footer-green.png");
   await page.getByTestId("picture").first().waitFor();
   await shot(page, "pictures-comment-pasted");
+  await assertInside(page.locator("form").filter({ has: comment }).getByTestId("picture"), comment, "the comment box");
   await page.getByRole("button", { name: "Comment", exact: true }).click();
   const said = page.getByRole("listitem").filter({ hasText: "Here is the footer as well." });
   await said.getByRole("button", { name: "Open footer-green.png" }).waitFor();
@@ -141,6 +153,7 @@ test("on a phone the pictures have their own row above the hint, and still open 
   await page.waitForFunction(() => document.querySelectorAll("[data-testid=picture]").length === 2);
   const strip = await page.getByTestId("pictures").boundingBox();
   assert.ok(strip.y > 0 && strip.y + strip.height < 844, "the pictures are on the screen");
+  assert.ok(strip.y < (await box.boundingBox()).y, "the pictures are above the words");
   await shot(page, "pictures-phone-pasted");
   await page.getByRole("button", { name: "Open banner.png" }).tap();
   await page.locator("[data-slot=picture-overlay]").waitFor();
@@ -177,6 +190,7 @@ test("an answer to the agent's question, written on the Bench card, takes pictur
   await answer.fill("This green, please.");
   await pastePicture(page, answer, "#2da44e", "green.png");
   await page.getByTestId("picture").first().waitFor();
+  await assertInside(page.getByTestId("picture"), answer, "the answer box");
   await shot(page, "pictures-bench-answer");
   await page.getByRole("button", { name: "Answer", exact: true }).click();
   await engine.until("the answer is on the ticket", async () => (await read()).comments.some((c) => c.who === "owner" && c.pictures?.length === 1));
