@@ -427,6 +427,18 @@ export type ActivityItem = {
 /** One of the Engine's days, newest first. `timezone` is the zone that day is counted in. */
 export type ActivityDay = { day: string; timezone: string; project_id: number | null; items: ActivityItem[] };
 
+export type VelocityBucket = { date: string; merges: number; seconds: number };
+export type VelocityReport = VelocityBucket & {
+  start: string; end: string; today: string; current: boolean; timezone: string; as_of: string; previous: string; next: string;
+  before: { merges: number; seconds: number }; buckets: VelocityBucket[];
+  median: number | null; average: number; turns: number; tickets: number;
+  projects: { id: number; name: string; merges: number }[];
+  agents: { name: string; seconds: number; turns: number; tickets: number }[];
+  changes: { id: number; title: string; number: string; project: string; time: string; seconds: number }[];
+  worked: { id: number; key: string; kind: TicketKind; title: string; project: string | null;
+            agents: string[]; turns: number; seconds: number }[];
+};
+
 /** Outcomes belong to the starting route, even when another model finished the ticket. */
 export type RoutingStats = {
   tickets: number; done: number; retried: number; tokens: number | null; missing_usage: number;
@@ -914,6 +926,7 @@ export const api = {
     const asked = query.toString();
     return request<ActivityDay>("GET", `/api/activity${asked ? `?${asked}` : ""}`);
   },
+  velocity: (query: string) => request<VelocityReport>("GET", `/api/velocity?${query}`),
   routingReport: (query: string) => request<RoutingAnswer>("GET", `/api/routing-report?${query}`),
   reviews: () => request<ReviewsAnswer>("GET", "/api/reviews"),
   /** Run a review now, whether or not the daily one is on. */

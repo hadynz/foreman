@@ -14,6 +14,8 @@ covers:
   - console/src/components/account-limits.tsx
   - engine/factory/agents/
   - engine/factory/record.py
+  - engine/factory/velocity.py
+  - console/src/pages/velocity.tsx
   - engine/factory/routing_report.py
   - console/src/pages/routing-report.tsx
   - engine/factory/modules/reviews/
@@ -151,6 +153,28 @@ one, it is the server's time zone. The cost API counts each turn on the day it s
 
 An assessment is separate from a session turn. Foreman keeps any usage the provider
 reports for it with the routing decision. The turn totals cover the work itself.
+
+### Velocity
+
+Open **Activity & reports → Velocity** to see this week across all projects. Pick one project
+to narrow the report. Use the arrows to move back and forward, or choose **Day**, **Week**,
+**Month** or **Year**. Select a month in the year, then a date on the calendar, to see the
+work behind a total. The weekly bars also open individual days.
+
+- **PRs merged** counts each factory pull request on the day it merged. A follow-up that
+  merges another pull request counts again. The daily average includes days with no merges.
+  The median is the middle time from opening a pull request to merging it. Open a day to see
+  its pull requests, newest first, and select one to go to the ticket.
+- **Agent time** shows work even on days with no merges. Each turn counts on the day it
+  started, with time waiting for connected machines taken out. Work in parallel adds up, so
+  the total can exceed 24 hours in a day. A ticket worked on by two agents counts for each
+  agent and once in the overall ticket count. Open a day to see which tickets they worked on.
+
+Expand **Factory time** for the exact dates. Days run from one local midnight to the next in
+the factory's time zone, including when the clocks change. Weeks start on Monday. An unfinished
+period compares merges and turns started by the same local time in the previous period.
+If the previous month was shorter, the comparison stops at its end. The average includes
+today so far and leaves out future days.
 
 ### Routing report
 

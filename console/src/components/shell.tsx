@@ -4,7 +4,7 @@
 import * as React from "react";
 import foremanMark from "../foreman.svg?no-inline";
 import {
-  ActivityIcon, CheckIcon, CircleArrowUpIcon, BotIcon, ChevronRightIcon, ChevronDownIcon,
+  ActivityIcon, ChartNoAxesColumnIcon, CheckIcon, CircleArrowUpIcon, BotIcon, ChevronRightIcon, ChevronDownIcon,
   EllipsisVerticalIcon, GitMergeIcon, HouseIcon, KanbanIcon, TicketIcon, FolderIcon, ChartColumnIcon, MenuIcon, PlusIcon, RouteIcon, SettingsIcon,
   XIcon, type LucideIcon,
 } from "lucide-react";
@@ -57,6 +57,10 @@ const AFTER_MERGE: Page = {
   words: "merged main branch runs passed failed",
 };
 const ACTIVITY: Page = { to: "/activity", under: "/activity", label: "Activity", icon: ActivityIcon };
+const VELOCITY: Page = {
+  to: "/velocity", under: "/velocity", label: "Velocity", icon: ChartNoAxesColumnIcon,
+  words: "merged pull requests PRs agent time throughput day week month year",
+};
 const ROUTING: Page = {
   to: "/routing", under: "/routing", label: "Routing report", icon: ChartColumnIcon, words: "report outcomes difficulty provider model tokens retries",
 };
@@ -68,7 +72,7 @@ function navigation() {
   const pages = (group: string) => installed.flatMap(({ page }) => page?.group === group ? [page] : []);
   const work = [HOME, TICKETS, BY_STAGE, ...pages("Work")];
   const factory = [PROJECTS, AGENTS, MODEL_ROUTING];
-  const reports = [ACTIVITY, ...pages("Runs"), AFTER_MERGE, ROUTING, ...pages("Record")];
+  const reports = [ACTIVITY, VELOCITY, ...pages("Runs"), AFTER_MERGE, ROUTING, ...pages("Record")];
   const create = [
     { to: "/tickets/new", label: "New ticket", menuLabel: "New ticket", icon: TicketIcon },
     ...installed.flatMap(({ create }) => create ? [create] : []),
