@@ -104,18 +104,106 @@ factory ask [--preview PREVIEW] [--not-blocking] [--option WORDS] question
 | `--not-blocking` | Leave the owner a choice without waiting for it: carry on and finish your work |
 | `--option WORDS` | With --not-blocking: one option to pick (repeat for each) |
 
+## `factory criteria list`
+
+Read the criteria, assessments, round and target revision.
+
+```
+factory criteria list [--json]
+```
+
+| Word or flag | What it is |
+| --- | --- |
+| `--json` | Include source references and complete history as JSON |
+
+## `factory criteria propose`
+
+Propose one item quoting the ticket or an owner comment.
+
+```
+factory criteria propose --wording WORDING --source SOURCE --quote QUOTE --round ROUND --target TARGET
+```
+
+| Word or flag | What it is |
+| --- | --- |
+| `--wording WORDING` | The proposed criterion |
+| `--source SOURCE` | Use wanted, done_when or comment:ID from criteria list --json |
+| `--quote QUOTE` | Exact words from that source |
+| `--round ROUND` | Ticket round from criteria list |
+| `--target TARGET` | Full target commit from criteria list, or none |
+
+## `factory criteria report`
+
+Record a private assessment of one criterion version.
+
+```
+factory criteria report --id ID --version VERSION --result {demonstrated,partly_demonstrated,unverified} --explanation EXPLANATION [--gaps GAPS] [--file ID] [--not-applicable REASON] --round ROUND --target TARGET
+```
+
+| Word or flag | What it is |
+| --- | --- |
+| `--id ID` | Criterion ID |
+| `--version VERSION` | Wording version |
+| `--result {demonstrated,partly_demonstrated,unverified}` | What was demonstrated for this version |
+| `--explanation EXPLANATION` | What the agent saw or could not verify |
+| `--gaps GAPS` | What remains to check |
+| `--file ID` | Evidence ID, repeatable |
+| `--not-applicable REASON` | Why evidence does not apply |
+| `--round ROUND` | Ticket round from criteria list |
+| `--target TARGET` | Full target commit from criteria list, or none |
+
 ## `factory evidence add`
 
-Attach one file to the ticket: a screenshot, a recording, output.
+Attach one file to the ticket and return its evidence ID.
 
 ```
-factory evidence add [--caption WORDS] file
+factory evidence add [--caption WORDS] [--capture FILE] [--role {prototype,before,after,verification,unspecified}] [--scenario SCENARIO] [--source {browser,machine,external,unknown}] [--machine MACHINE] [--external EXTERNAL] [--state {clean,changed,unknown}] [--commit SHA] [--base SHA] [--captured-at TIME] [--preview ID] [--before ID] file
 ```
+
+Record the source, time and version when taking the file. Supply those facts here even if you have pushed since. Omit unknown facts. Only the name, caption and usual uploads go to the code host.
 
 | Word or flag | What it is |
 | --- | --- |
 | `file` | An image, a recording, or a text file of output |
 | `--caption WORDS` | One sentence: what it shows and what you conclude from it |
+| `--capture FILE` | Use the matching JSON record saved at capture time |
+| `--role {prototype,before,after,verification,unspecified}` | What this shows (verification means command or check output) |
+| `--scenario SCENARIO` | Name the same scenario on both sides of a comparison |
+| `--source {browser,machine,external,unknown}` | Where the file came from (browser means the evidence browser) |
+| `--machine MACHINE` | Name of the connected machine, required for source machine |
+| `--external EXTERNAL` | Describe the run, required for source external |
+| `--state {clean,changed,unknown}` | Working copy at capture |
+| `--commit SHA` | Full commit ID, required for clean only |
+| `--base SHA` | Optional full base ID for changed only |
+| `--captured-at TIME` | Capture time in ISO 8601 with a time zone |
+| `--preview ID` | Prototype ID on this ticket |
+| `--before ID` | Baseline evidence ID for an after |
+
+## `factory evidence list`
+
+Read this ticket's evidence IDs, capture facts and links.
+
+```
+factory evidence list [--review]
+```
+
+| Word or flag | What it is |
+| --- | --- |
+| `--review` | Include revision comparisons and reuse history |
+
+## `factory evidence reuse`
+
+Explain why a clean result still applies to one revision.
+
+```
+factory evidence reuse --target SHA --reason REASON ID
+```
+
+| Word or flag | What it is |
+| --- | --- |
+| `ID` | An after or verification file in this ticket round |
+| `--target SHA` | Full current change commit ID |
+| `--reason REASON` | Why the earlier capture still applies, kept private |
 
 ## `factory report`
 
@@ -237,7 +325,7 @@ factory machines
 Save a picture of a connected machine's desktop, as it is now, into your working copy.
 
 ```
-factory desktop screenshot [--on MACHINE] [--needs OFFERS] [--to FILE]
+factory desktop screenshot [--on MACHINE] [--needs OFFERS] [--to FILE] [--capture FILE] [--clean SHA | --changed [BASE]]
 ```
 
 | Word or flag | What it is |
@@ -245,6 +333,9 @@ factory desktop screenshot [--on MACHINE] [--needs OFFERS] [--to FILE]
 | `--on MACHINE` | The machine's name (`factory machines` lists them) |
 | `--needs OFFERS` | Or: any machine that offers all of these |
 | `--to FILE` | Where to save it (default: desktop-<machine>.png, where you are) |
+| `--capture FILE` | Save the source, time and file digest in a new JSON file for factory evidence add --capture |
+| `--clean SHA` | Record a clean commit in --capture (full ID) |
+| `--changed [BASE]` | Record a changed copy in --capture, optionally with its full base ID |
 
 Refused when the session's ticket is an idea to explore: `factory desktop screenshot`. *An exploration uses no connected machine, whether its idea belongs to a project or not. Say in your round what a step on one would show.*
 
@@ -255,7 +346,7 @@ Refused when the session's ticket is a run review: `factory desktop screenshot`.
 Save a picture of a web page you are serving, into your working copy.
 
 ```
-factory screenshot [--size SIZE] [--full-page] [--wait-until {load,domcontentloaded,networkidle,commit}] [--wait-for SELECTOR] [--to FILE] address
+factory screenshot [--size SIZE] [--full-page] [--wait-until {load,domcontentloaded,networkidle,commit}] [--wait-for SELECTOR] [--to FILE] [--capture FILE] [--clean SHA | --changed [BASE]] address
 ```
 
 Open one address in the session's evidence browser and save a picture of it as a PNG. The browser shares your session's network, so `localhost` is the server you started. The sizes: phone is 390x844, tablet 820x1180, desktop 1440x900.
@@ -268,6 +359,9 @@ Open one address in the session's evidence browser and save a picture of it as a
 | `--wait-until {load,domcontentloaded,networkidle,commit}` | When the page counts as open (default load) |
 | `--wait-for SELECTOR` | Then wait until something matching this is shown |
 | `--to FILE` | Where to save it (default: screenshot.png, where you are) |
+| `--capture FILE` | Save the source, time and file digest in a new JSON file for factory evidence add --capture |
+| `--clean SHA` | Record a clean commit in --capture (full ID) |
+| `--changed [BASE]` | Record a changed copy in --capture, optionally with its full base ID |
 
 Refused when the session's ticket is a run review: `factory screenshot`. *A run review reads the factory's record and runs nothing: there is nothing for a browser to show.*
 
@@ -276,7 +370,7 @@ Refused when the session's ticket is a run review: `factory screenshot`. *A run 
 Save a recording of a short flow through the web pages you are serving, into your working copy.
 
 ```
-factory record [--step STEP] [--steps-file FILE] [--size SIZE] [--to FILE]
+factory record [--step STEP] [--steps-file FILE] [--size SIZE] [--to FILE] [--capture FILE] [--clean SHA | --changed [BASE]]
 ```
 
 Run a few steps in the session's evidence browser and save a recording of them as a WebM. The steps, in order: `open <address>`, `click <selector>`, `type <selector> <text>`, `press <key>`, `hover <selector>`, `wait <seconds>`, `wait-for <selector>`. The first is `open`. Put quotes round a selector or a text that holds a space. At most 40 steps and 80 seconds; a step has 10 seconds, an `open` 30. When a step fails the command exits 1 and says which, and what was recorded up to there is still saved.
@@ -287,6 +381,9 @@ Run a few steps in the session's evidence browser and save a recording of them a
 | `--steps-file FILE` | Or: a file with one step on each line |
 | `--size SIZE` | Phone, tablet or desktop, or a width and height such as 1280x720 (default desktop) |
 | `--to FILE` | Where to save it (default: recording.webm, where you are) |
+| `--capture FILE` | Save the source, time and file digest in a new JSON file for factory evidence add --capture |
+| `--clean SHA` | Record a clean commit in --capture (full ID) |
+| `--changed [BASE]` | Record a changed copy in --capture, optionally with its full base ID |
 
 Refused when the session's ticket is a run review: `factory record`. *A run review reads the factory's record and runs nothing: there is nothing for a browser to show.*
 

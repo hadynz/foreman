@@ -19,9 +19,11 @@ from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import io
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -32,6 +34,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Iterable
+from datetime import UTC, datetime
 
 JOB_FAILED, NOT_OVER = 3, 75  # exit codes of a job that failed, and of one that is not over yet
 WAIT = 110  # seconds `factory run` waits unless told otherwise: under the two minutes many agent programs allow a call
@@ -223,6 +226,29 @@ def _preview_publish(args: argparse.Namespace) -> None:
     print(_call("POST", "/session-api/preview", body)["message"])
 
 
+def _save_capture(args: argparse.Namespace, data: bytes, source: str, machine: str | None = None) -> None:
+    """An optional local record, explicitly supplied again on add. Never guess from a filename."""
+    path = args.capture
+    if not path:
+        return
+    record = {
+        "source": source, "captured_at": datetime.now(UTC).isoformat(), "sha256": hashlib.sha256(data).hexdigest(),
+    }
+    if args.clean is not None:
+        record.update(state="clean", commit_id=args.clean)
+    if args.changed is not None:
+        record.update(state="changed")
+        if args.changed:
+            record["base_commit"] = args.changed
+    if machine:
+        record["machine"] = machine
+    try:
+        with open(path, "x", encoding="utf-8") as file:
+            json.dump(record, file)
+    except OSError as problem:
+        sys.exit(f"factory: saved the evidence but could not create {path}: {problem.strerror}. Use a new file.")
+
+
 def _evidence_add(args: argparse.Namespace) -> None:
     try:
         with open(args.file, "rb") as file:
@@ -230,7 +256,92 @@ def _evidence_add(args: argparse.Namespace) -> None:
     except OSError as problem:
         sys.exit(f"factory: could not read {args.file}: {problem.strerror}. Give the path of a file you made.")
     body = {"name": os.path.basename(args.file), "caption": args.caption, "data": base64.b64encode(data).decode()}
-    print(_call("POST", "/session-api/evidence", body)["message"])
+    for key in ("role", "scenario", "source", "machine", "external", "state", "commit_id", "base_commit",
+                "captured_at", "preview_id", "before_id"):
+        if (value := getattr(args, key)) is not None:
+            body[key] = value
+    if args.capture:
+        try:
+            record = json.loads(_read(args.capture, "the capture record"))
+        except ValueError:
+            sys.exit("factory: give a JSON capture record.")
+        if not isinstance(record, dict) or record.pop("sha256", None) != hashlib.sha256(data).hexdigest():
+            sys.exit("factory: the capture record does not match this file.")
+        for key, value in record.items():
+            if key not in ("source", "machine", "external", "state", "commit_id", "base_commit", "captured_at"):
+                sys.exit("factory: unexpected field in the capture record.")
+            if key in body and body[key] != value:
+                sys.exit(f"factory: {key} conflicts with the capture record.")
+            body[key] = value
+    answer = _call("POST", "/session-api/evidence", body)
+    print(answer["message"])
+    if "id" in answer:
+        print(f"Evidence ID: {answer['id']}")
+
+
+def _evidence_list(args: argparse.Namespace) -> None:
+    answer = _call("GET", "/session-api/evidence" + ("?review=true" if args.review else ""))
+    print(f"Current ticket round: {answer['ticket_round']}")
+    if not answer["evidence"]:
+        print("No evidence attached.")
+    for item in answer["evidence"]:
+        print(f"ID {item['id']}  {item['name']}  {item['caption']}".rstrip())
+        if review := item.get("review"):
+            print("  " + json.dumps(review, ensure_ascii=False))
+        if freshness := item.get("freshness"):
+            print("  Freshness: " + json.dumps(freshness, ensure_ascii=False))
+        for reuse in item.get("reuse", []):
+            print("  Reuse: " + json.dumps(reuse, ensure_ascii=False))
+
+
+def _evidence_reuse(args: argparse.Namespace) -> None:
+    body = {"evidence_id": args.id, "target_commit": args.target, "reason": args.reason}
+    print(_call("POST", "/session-api/evidence/reuse", body)["message"])
+
+
+def _criteria_list(args: argparse.Namespace) -> None:
+    view = _call("GET", "/session-api/criteria")
+    if args.json:
+        print(json.dumps(view, ensure_ascii=False, indent=2))
+        return
+    print(f"Round {view['ticket_round']}  Target: {view['target_commit'] or 'none'}")
+    print("What done looks like:", view["done_when"] or "(not stated)")
+    if not view["criteria"]:
+        print("No criteria listed.")
+    captures = {f["id"]: f.get("review", {}) for f in view["files"]}
+    for item in view["criteria"]:
+        print(f"ID {item['id']} v{item['version']} ({item['authority']})  {item['wording']}")
+        print(f"  {item['source_ref']}: {item['source_words']}")
+        report = item["assessment"]
+        if not report:
+            print("  Unassessed for this version.")
+            continue
+        print(f"  {report['result']}: {report['explanation']}")
+        for file_id in report["file_ids"]:
+            capture = captures[file_id]
+            source = capture.get("commit_id") or capture.get("state", "unknown")
+            print(f"  Evidence ID {file_id}  Captured on: {source}")
+        if report["gaps"]:
+            print("  Gaps:", report["gaps"])
+        if report["not_applicable_reason"]:
+            print("  Evidence does not apply:", report["not_applicable_reason"])
+    for report in view["history"]:
+        print(f"Earlier report for ID {report['criterion_id']} v{report['version']}, round {report['ticket_round']}, "
+              f"target {report['target_commit'] or 'none'}: {report['result']} ({report['reason']})")
+    print("Use --json for source references and full history. See factory evidence list for capture versions.")
+
+
+def _criteria_write(args: argparse.Namespace) -> None:
+    body = {"ticket_round": args.round, "target_commit": None if args.target == "none" else args.target}
+    if args.criteria_command == "propose":
+        body.update(wording=args.wording, source_ref=args.source, source_words=args.quote)
+        item = _call("POST", "/session-api/criteria/propose", body)
+        print(f"Criterion ID {item['id']} v{item['version']}")
+    else:
+        body.update(criterion_id=args.id, version=args.version, result=args.result, explanation=args.explanation,
+                    gaps=args.gaps, not_applicable_reason=args.not_applicable, file_ids=args.file)
+        report = _call("POST", "/session-api/criteria/report", body)
+        print(f"Assessment ID {report['id']}")
 
 
 def _report(args: argparse.Namespace) -> None:
@@ -434,17 +545,20 @@ def _desktop_screenshot(args: argparse.Namespace) -> None:
             file.write(picture)
     except OSError as problem:
         sys.exit(f"factory: could not write {path}: {problem.strerror}. Give --to a path inside your working copy.")
+    _save_capture(args, picture, "machine", machine)
     print(f"Saved a picture of the desktop of {machine} as {path}. {note or ''}".rstrip())
 
 
 # --- the evidence browser: a picture or a recording of the web pages a session is serving ----------
 
 
-def _keep(path: str, data: str, what: str) -> None:
+def _keep(path: str, data: str, what: str, args: argparse.Namespace) -> None:
     """Write what the Engine took out of the browser where the agent said."""
     try:
         with open(path, "wb") as file:
-            file.write(base64.b64decode(data))
+            contents = base64.b64decode(data)
+            file.write(contents)
+        _save_capture(args, contents, "browser")
     except OSError as problem:
         sys.exit(f"factory: could not write {path}: {problem.strerror}. Give --to a path inside your working copy.")
     except ValueError:
@@ -456,7 +570,7 @@ def _screenshot(args: argparse.Namespace) -> None:
     asked |= {"wait_until": args.wait_until, "wait_for": args.wait_for}
     taken = _call("POST", "/session-api/browser/screenshot", asked)
     path = args.to or "screenshot.png"
-    _keep(path, taken["data"], "picture")
+    _keep(path, taken["data"], "picture", args)
     print(f"Saved a picture of {taken['address']} ({taken['size']}) as {path}. {taken['note']}".rstrip())
 
 
@@ -470,7 +584,7 @@ def _record(args: argparse.Namespace) -> None:
         sys.exit(f"factory: a recording needs steps: {example}, or --steps-file.")
     taken = _call("POST", "/session-api/browser/record", {"steps": steps, "size": args.size})
     path = args.to or "recording.webm"
-    _keep(path, taken["data"], "recording")
+    _keep(path, taken["data"], "recording", args)
     if taken["failed"]:
         sys.exit(f"factory: {taken['failed']} What was recorded up to there is saved as {path}.")
     print(f"Saved a recording of {len(steps)} steps ({taken['size']}) as {path}. {taken['note']}".rstrip())
@@ -579,14 +693,64 @@ def parser() -> argparse.ArgumentParser:
     )
     ask.set_defaults(run=_ask)
 
+    criteria = commands.add_parser("criteria", help="review this ticket's private acceptance criteria")
+    actions = criteria.add_subparsers(dest="criteria_command", required=True, metavar="list|propose|report")
+    read = actions.add_parser("list", help="read the criteria, assessments, round and target revision")
+    read.add_argument("--json", action="store_true", help="include source references and complete history as JSON")
+    read.set_defaults(run=_criteria_list)
+    propose = actions.add_parser("propose", help="propose one item quoting the ticket or an owner comment")
+    propose.add_argument("--wording", required=True, help="the proposed criterion")
+    propose.add_argument("--source", required=True,
+                         help="use wanted, done_when or comment:ID from criteria list --json")
+    propose.add_argument("--quote", required=True, help="exact words from that source")
+    assess = actions.add_parser("report", help="record a private assessment of one criterion version")
+    assess.add_argument("--id", type=int, required=True, help="criterion ID")
+    assess.add_argument("--version", type=int, required=True, help="wording version")
+    assess.add_argument("--result", required=True, choices=("demonstrated", "partly_demonstrated", "unverified"),
+                        help="what was demonstrated for this version")
+    assess.add_argument("--explanation", required=True, help="what the agent saw or could not verify")
+    assess.add_argument("--gaps", default="", help="what remains to check")
+    assess.add_argument("--file", action="append", type=int, default=[], metavar="ID", help="evidence ID, repeatable")
+    assess.add_argument("--not-applicable", metavar="REASON", help="why evidence does not apply")
+    for action in (propose, assess):
+        action.add_argument("--round", type=int, required=True, help="ticket round from criteria list")
+        action.add_argument("--target", required=True, help="full target commit from criteria list, or none")
+        action.set_defaults(run=_criteria_write)
+
     evidence = commands.add_parser("evidence", help="attach what backs your claim: a screenshot, a recording, output")
-    evidence_commands = evidence.add_subparsers(dest="evidence_command", required=True, metavar="add")
-    add = evidence_commands.add_parser("add", help="attach one file to the ticket: a screenshot, a recording, output")
+    evidence_commands = evidence.add_subparsers(dest="evidence_command", required=True, metavar="add|list|reuse")
+    add = evidence_commands.add_parser(
+        "add", help="attach one file to the ticket and return its evidence ID",
+        description="Record the source, time and version when taking the file. Supply those facts here even if "
+        "you have pushed since. Omit unknown facts. Only the name, caption and usual uploads go to the code host.",
+    )
     add.add_argument("file", help="an image, a recording, or a text file of output")
     add.add_argument(
         "--caption", default="", metavar="WORDS", help="one sentence: what it shows and what you conclude from it"
     )
+    add.add_argument("--capture", metavar="FILE", help="use the matching JSON record saved at capture time")
+    add.add_argument("--role", choices=("prototype", "before", "after", "verification", "unspecified"),
+                     help="what this shows (verification means command or check output)")
+    add.add_argument("--scenario", help="name the same scenario on both sides of a comparison")
+    add.add_argument("--source", choices=("browser", "machine", "external", "unknown"),
+                     help="where the file came from (browser means the evidence browser)")
+    add.add_argument("--machine", help="name of the connected machine, required for source machine")
+    add.add_argument("--external", help="describe the run, required for source external")
+    add.add_argument("--state", choices=("clean", "changed", "unknown"), help="working copy at capture")
+    add.add_argument("--commit", dest="commit_id", metavar="SHA", help="full commit ID, required for clean only")
+    add.add_argument("--base", dest="base_commit", metavar="SHA", help="optional full base ID for changed only")
+    add.add_argument("--captured-at", metavar="TIME", help="capture time in ISO 8601 with a time zone")
+    add.add_argument("--preview", dest="preview_id", type=int, metavar="ID", help="prototype ID on this ticket")
+    add.add_argument("--before", dest="before_id", type=int, metavar="ID", help="baseline evidence ID for an after")
     add.set_defaults(run=_evidence_add)
+    listing = evidence_commands.add_parser("list", help="read this ticket's evidence IDs, capture facts and links")
+    listing.add_argument("--review", action="store_true", help="include revision comparisons and reuse history")
+    listing.set_defaults(run=_evidence_list)
+    reuse = evidence_commands.add_parser("reuse", help="explain why a clean result still applies to one revision")
+    reuse.add_argument("id", type=int, metavar="ID", help="an after or verification file in this ticket round")
+    reuse.add_argument("--target", required=True, metavar="SHA", help="full current change commit ID")
+    reuse.add_argument("--reason", required=True, help="why the earlier capture still applies, kept private")
+    reuse.set_defaults(run=_evidence_reuse)
 
     report = commands.add_parser(
         "report", help="tell the owner how the work is going, or with --done that it is finished"
@@ -709,6 +873,16 @@ def parser() -> argparse.ArgumentParser:
     flow.add_argument("--size", default="desktop", metavar="SIZE", help=size_help)
     flow.add_argument("--to", metavar="FILE", help="where to save it (default: recording.webm, where you are)")
     flow.set_defaults(run=_record)
+    for capture in (picture, flow, shot):
+        capture.add_argument(
+            "--capture", metavar="FILE",
+            help="save the source, time and file digest in a new JSON file for factory evidence add --capture",
+        )
+
+        version = capture.add_mutually_exclusive_group()
+        version.add_argument("--clean", metavar="SHA", help="record a clean commit in --capture (full ID)")
+        version.add_argument("--changed", nargs="?", const="", metavar="BASE",
+                              help="record a changed copy in --capture, optionally with its full base ID")
 
     own = commands.add_parser(
         "browser",
@@ -724,6 +898,13 @@ def parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> None:
     args = parser().parse_args(argv)
+    if hasattr(args, "clean") and (args.clean is not None or args.changed is not None):
+        if not args.capture:
+            sys.exit("factory: give --capture FILE to save the version with the capture.")
+        commit = args.clean if args.clean is not None else args.changed
+        if commit or args.clean is not None:
+            if not re.fullmatch(r"[0-9a-fA-F]{40}(?:[0-9a-fA-F]{24})?", commit) or not commit.strip("0"):
+                sys.exit("factory: give a full Git commit ID (40 or 64 hexadecimal digits).")
     args.run(args)
 
 

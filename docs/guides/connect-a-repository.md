@@ -184,6 +184,8 @@ Check the setting before making a private repository public.
 
 This setting controls incoming issues. With sync on, Console tickets and comments can
 still appear on GitHub. Keep private information out of tickets for public repositories.
+The optional [criteria list](../concepts/tickets.md#acceptance-criteria) and assessments
+stay private. If an issue edit removes quoted words, check the affected criteria again.
 The separate ideas repository has its own sync switch. Keep it private.
 
 ### Add safety-floor patterns for a project
@@ -218,7 +220,10 @@ Write these in the agents file:
 
 - how to set up a fresh copy of the repository;
 - how to run its checks;
-- how to run what it builds, and how to capture what that does;
+- how to run what it builds and capture the result, including which version is running
+  when a [picture or recording](../concepts/evidence.md#recording-a-capture) is taken. For a
+  [comparison](../concepts/evidence.md#compare-two-files), give the agent the same sample data,
+  window size and steps to use on both versions.
 - where its specs are kept, if it has a place for them;
 - which steps belong on a connected machine, and the commands to run there.
 

@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING
 from factory import (
     after_merge,
     builds,
+    criteria,
     drafts,
     evidence,
     gate,
@@ -143,7 +144,8 @@ def for_key(store: Store, key: str | None) -> sqlite3.Row | None:
         return None
     with store.read() as conn:
         return conn.execute(
-            "SELECT s.*, t.key AS ticket_key FROM sessions s JOIN tickets t ON t.id = s.ticket_id "
+            "SELECT s.*, t.key AS ticket_key, t.round AS ticket_round FROM sessions s "
+            "JOIN tickets t ON t.id = s.ticket_id "
             "WHERE s.key_hash = ? AND s.state = 'working'",
             (key_hash(key),),
         ).fetchone()
@@ -709,21 +711,52 @@ def leave_choice(store: Store, session: sqlite3.Row, question: str, options: lis
         notify.about(conn, "choice", session["ticket_id"], question.strip())
 
 
-def add_evidence(engine: Engine, session: sqlite3.Row, name: str, caption: str, data_b64: str) -> None:
+def list_criteria(store: Store, session: sqlite3.Row) -> dict:
+    with store.read() as conn:
+        conn.execute("BEGIN")  # target, wording and reports as of one revision
+        return criteria.listing(conn, session["ticket_id"])
+
+
+def submit_criterion(store: Store, session: sqlite3.Row, body: criteria.Proposal | criteria.Report) -> dict:
+    with store.write() as conn:
+        return criteria.submit(conn, session, body)
+
+
+def list_evidence(store: Store, session: sqlite3.Row, *, review: bool = False) -> dict:
+    fields = ("id", "name", "caption", "media_type", "review")
+    if review:
+        fields += ("freshness", "reuse")
+    with store.read() as conn:
+        items = evidence.listing(conn, session["ticket_id"])
+    return {
+        "ticket_round": session["ticket_round"],
+        "evidence": [
+            {key: item[key] for key in fields if key in item}
+            for item in items
+        ],
+    }
+
+
+def add_evidence(
+    engine: Engine, session: sqlite3.Row, name: str, caption: str, data_b64: str,
+    details: evidence.Details | None = None,
+) -> int:
     try:
         data = base64.b64decode(data_b64, validate=True)
     except (binascii.Error, ValueError) as problem:
         raise Refused("bad_file", "The file did not arrive whole. Send it again.") from problem
     with engine.store.write() as conn:
-        evidence_id = evidence.add(conn, engine.data_dir / "evidence", session, name, caption, data)
+        evidence_id = evidence.add(conn, engine.data_dir / "evidence", session, name, caption, data, details)
         change = conn.execute(
-            "SELECT id FROM changes WHERE ticket_id = ? AND merged_at IS NULL ORDER BY id DESC LIMIT 1",
-            (session["ticket_id"],),
+            "SELECT c.id FROM evidence_details d JOIN evidence_work w USING (ticket_id, ticket_round) "
+            "JOIN changes c ON c.id = w.change_id WHERE d.evidence_id = ? AND c.merged_at IS NULL",
+            (evidence_id,),
         ).fetchone()
         if change:  # the change is open already: its text is sent again, with this in its list of evidence
             write = {"change_id": change["id"]}
             outbox.enqueue(conn, "change_text", write, f"change_text:{change['id']}:e{evidence_id}")
     engine.poke()
+    return evidence_id
 
 
 async def open_change(engine: Engine, session: sqlite3.Row, title: str, body: str) -> dict:
@@ -783,6 +816,9 @@ async def open_change(engine: Engine, session: sqlite3.Row, title: str, body: st
         else:
             write = {
                 "ticket_id": session["ticket_id"],
+                "ticket_round": conn.execute(
+                    "SELECT round FROM tickets WHERE id = ?", (session["ticket_id"],)
+                ).fetchone()[0],
                 "repo_id": repo.id,
                 "branch": branch,
                 "title": title,

@@ -38,6 +38,7 @@ async function owner(t, viewport) {
     if (!response) return; // the page closed meanwhile
     const body = await response.json();
     body.ticket.evidence = shown.evidence;
+    shown.sample?.(body.ticket);
     if (body.ticket.change && shown.url) body.ticket.change.url = shown.url;
     await route.fulfill({ response, json: body });
   });
@@ -99,4 +100,217 @@ test("a ticket's card on the Bench shows its pictures and opens the ticket", asy
   await shot(page, "evidence-bench");
   await strip.click();
   await page.waitForURL("**/tickets/" + ticket.id);
+});
+
+test("the latest picture opens its comparison and Back returns to that preview", async t => {
+  const { page, engine, ticket, shown } = await owner(t, { width: 390, height: 844 });
+  const common = { ticket_round: 1, scenario: "Reading progress", source: "browser" };
+  shown.evidence = [
+    { ...item(1, "list.png", "No progress", "image/png"), review: { ...common, role: "before" } },
+    { ...item(2, "list.png", "Percentages", "image/png"), review: { ...common, role: "after", before_id: 1 } },
+    item(3, "order.txt", "Same order", "text/plain"),
+  ];
+  await page.goto(engine.base + "/tickets/" + ticket.id);
+  const preview = page.getByRole("button", { name: "Compare · Reading progress" });
+  await preview.click();
+  const viewer = page.getByRole("dialog");
+  await viewer.getByText("1 of 1").waitFor();
+  await viewer.getByRole("slider").waitFor();
+  await page.goBack();
+  await viewer.waitFor({ state: "hidden" });
+  await page.waitForFunction(() => document.activeElement.getAttribute("aria-label") === "Compare · Reading progress");
+  await page.getByRole("button", { name: "View all evidence" }).click();
+  const list = page.getByRole("list", { name: "Evidence" });
+  await list.getByRole("link", { name: "order.txt" }).waitFor();
+  assert.equal(await list.getByRole("listitem").count(), 2);
+  await page.locator("#ticket-evidence > summary").getByText("3", { exact: true }).waitFor();
+});
+
+// Stand in for the ticket answers from the Engine. The Engine tests exercise the actual push and update from main.
+const A = "a17c9e21".repeat(5), B = "b493fe12".repeat(5), C = "c81d2534".repeat(5);
+const reuseReason = "Only the test setup changed. The refresh and book order stayed the same.";
+const readingList = (before) => `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="232">
+  <rect width="100%" height="100%" fill="#faf8f1"/>
+  <text x="18" y="32" fill="#173e38" font-size="22" font-family="serif" font-weight="bold">Reading list</text>
+  ${["The Paper Sea", "Orchard Lane", "A Quiet Sky"].map((n, i) => `<g transform="translate(18,${50 + 59*i})">
+    <rect width="32" height="45" rx="2" fill="${["#365b54", "#af5438", "#3d5379"][i]}"/>
+    <path d="M5 0V45M10 12H26M10 16H21" stroke="#ffffff77"/>
+    <text x="44" y="26" font-family="sans-serif" font-size="16" fill="#183932">${n}</text>
+    <text x="280" y="26" text-anchor="end" font-size="16" font-family="sans-serif" fill="#365b54">${before ? "" : ["68%", "42%", "15%"][i]}</text>
+  </g>`).join("")}</svg>`;
+
+function sample(ticket, step) {
+  const target = [null, A, B, B, C][step];
+  const result = (file, source, status, reason) => ({
+    ...file, review: { role: file.media_type === "text/plain" ? "verification" : "after",
+      ticket_round: 1, state: "clean", commit_id: source, ...(file.name === "phone.png" && { before_id: 1 }) },
+    freshness: { source, target, status, reason },
+  });
+  const phone = (id) => item(id, "phone.png", "Reading progress on a phone.", "image/png");
+  const recording = item(2, "refresh.webm", "Book order after refresh.", "video/webm");
+  const [status, reason] = [["no_target", "No change open yet."], ["match", "Clean capture"]][step] ??
+    ["different", "Different revision"];
+  ticket.evidence = [
+    { ...item(1, "phone.png", "Main shows no progress.", "image/png"),
+      review: { ticket_round: 1, role: "before", state: "clean", commit_id: "1320befe".repeat(5) } },
+    step === 3 ? result(recording, A, "reused", reuseReason) : result(recording, A, status, reason),
+    result(phone(3), A, status, reason),
+  ];
+  if (step >= 3) {
+    const onB = step === 3 ? ["match", "Clean capture"] : ["different", "Different revision"];
+    ticket.evidence.push(result(phone(4), B, ...onB),
+      result(item(5, "order.txt", "All three positions match.", "text/plain"), B, ...onB));
+  }
+  if (step === 4) ticket.evidence.push(result(phone(6), C, "match", "Clean capture"));
+  ticket.title = "Show reading progress on phones";
+  ticket.project = "reading-list";
+  ticket.after_merge = null;
+  ticket.last_word = { body: "Progress now shows as a percentage.\n\nLarge text is unverified. No device was available.", at: new Date().toISOString() };
+  ticket.state = !target ? "working" : step === 3 ? "approval" : "checks";
+  ticket.change = !target ? null : { ...ticket.change, merged_at: null, title: ticket.title, host_number: 17,
+    branch: "reading-progress", body: "Use percentages and preserve reading order.", head_commit: target,
+    can_approve: step === 3, verification: step === 2 || step === 4 ? "Verifying checks" : "",
+    checks: step === 1 || step === 3 ? ["Order", "Progress", "Layout"].map((name, index) => ({
+      name, status: "completed", conclusion: step === 1 && !index ? "failure" : "success", url: "",
+    })) : [] };
+}
+
+for (const [name, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 900 }]]) {
+  test(`reading list evidence follows the revision without moving the open viewer: ${name}`, async (t) => {
+    const { engine, page, ticket, shown } = await owner(t, viewport);
+    // A local video made from the same three titles keeps the recording usable without a fixture file.
+    const video = await page.evaluate(async (svg) => {
+      const image = new Image();
+      image.src = "data:image/svg+xml," + encodeURIComponent(svg);
+      await image.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = image.width;
+      canvas.height = image.height;
+      const ctx = canvas.getContext("2d");
+      const stream = canvas.captureStream(12);
+      const recorder = new MediaRecorder(stream, { mimeType: "video/webm" });
+      const bytes = new Promise((resolve) => {
+        recorder.ondataavailable = async ({ data }) => resolve(Array.from(new Uint8Array(await data.arrayBuffer())));
+      });
+      recorder.start();
+      for (let frame = 0; frame < 24; frame++) {
+        ctx.drawImage(image, 0, 0);
+        if (frame >= 8 && frame < 15) ctx.fillText("Refreshing…", 228, 29);
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
+      recorder.stop();
+      stream.getTracks().forEach((track) => track.stop());
+      return bytes;
+    }, readingList(false));
+    let step = 0;
+    shown.sample = (ticket) => sample(ticket, step);
+    await page.route("**/api/evidence/*", (route) => {
+      const id = route.request().url().split("/").at(-1);
+      if (id === "5") return route.fulfill({ contentType: "text/plain", body: "The Paper Sea, Orchard Lane, A Quiet Sky" });
+      if (id === "2") return route.fulfill({ contentType: "video/webm", body: Buffer.from(video) });
+      return route.fulfill({ contentType: "image/svg+xml", body: readingList(id === "1") });
+    });
+    const refresh = async (next) => {
+      step = next;
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    };
+    const preview = page.getByRole("region", { name: "Latest update" }).getByRole("button", { name: /^Compare · Comparison #1 and #/ });
+    const dialog = page.getByRole("dialog");
+    const list = page.getByRole("list", { name: "Evidence" });
+    const update = page.getByRole("region", { name: "Latest update" });
+    await page.goto(engine.base + "/tickets/" + ticket.id);
+    await preview.getByText("No change open yet.", { exact: false }).waitFor();
+    assert.match(await preview.innerText(), /Clean capture · a17c9e21/);
+    await shot(page, `start-${name}`);
+    await refresh(1);
+    await preview.getByText("Matches a17c9e21").waitFor();
+    await update.getByText("1 of 3 checks failed").waitFor();
+    await shot(page, `a-${name}`);
+    await refresh(2);
+    await preview.getByText("Different revision").waitFor();
+    await update.getByText(/New revision b493fe12/).waitFor();
+    assert.match(await preview.innerText(), /a17c9e21\s+Reviewing b493fe12/);
+    await shot(page, `b-${name}`);
+    await preview.click();
+    // The recording and the comparison are two entries. B adds a third entry,
+    // without replacing A, its baseline, or the divider position.
+    await dialog.getByText("2 of 2").waitFor();
+    const divider = dialog.getByRole("slider", { name: "Picture divider" });
+    await divider.press("Home");
+    await refresh(3);
+    await dialog.getByText("2 of 3").waitFor();
+    assert.equal(await divider.getAttribute("aria-valuenow"), "0");
+    await dialog.getByText("Different revision").waitFor();
+    assert.deepEqual(await dialog.getByRole("link").evaluateAll(links => links.map(a => a.pathname)), ["/api/evidence/1", "/api/evidence/3"]);
+    await page.keyboard.press("Escape");
+    await preview.getByText("Matches b493fe12").waitFor();
+    await page.getByRole("button", { name: "View all evidence" }).click();
+    await list.getByText("Agent confirmed reuse").waitFor();
+    await list.getByText(reuseReason).waitFor();
+    assert.equal(await list.getByText("Different revision").count(), 1);
+    assert.equal(await list.getByText("Matches b493fe12").count(), 2);
+    const movie = list.getByRole("listitem").filter({ hasText: reuseReason });
+    await movie.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    await movie.locator("video").evaluate(async (el) => { await el.play(); el.pause(); });
+    await shot(page, `reuse-${name}`);
+    const approve = update.getByRole("button", { name: "Approve and merge" });
+    await approve.click();
+    await dialog.getByText(/Revision b493fe12/).waitFor();
+    await refresh(4);
+    await dialog.waitFor({ state: "hidden" });
+    await preview.getByText("Matches c81d2534").waitFor();
+    assert.equal(await approve.count(), 0);
+    assert.ok(await list.isVisible());
+    assert.equal(await list.getByText("Agent confirmed reuse").count(), 0);
+    assert.equal(await list.getByText("Different revision").count(), 4);
+    await update.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    await shot(page, `c-${name}`);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  });
+}
+
+test("text-only results keep C when a response for B arrives late", async (t) => {
+  const { engine, page, ticket, shown } = await owner(t, { width: 390, height: 844 });
+  let head = B;
+  let previous;
+  shown.sample = (data) => {
+    sample(data, head === B ? 3 : 4);
+    data.evidence = [
+      item(10, "old.txt", "Matches the current revision", "text/plain"),
+      { ...item(11, "order.txt", "External run", "text/plain"), review: { role: "verification", state: "unknown" },
+        freshness: { source: null, target: head, status: "unknown", reason: "No capture version reported." } },
+      { ...item(12, "order.txt", "Local run", "text/plain"), review: { role: "verification", state: "changed", base_commit: A },
+        freshness: { source: null, target: head, status: "changed", reason: "Changed working copy" } },
+      { ...data.evidence[4], freshness: { source: head, target: head, status: "match", reason: "Clean capture" } },
+    ];
+    if (head === B) previous = data;
+  };
+  const delayed = Promise.withResolvers();
+  await page.route("**/api/tickets/*/comments", async (route) => {
+    await delayed.promise;
+    await route.fulfill({ json: { ticket: previous } });
+  });
+  const update = page.getByRole("region", { name: "Latest update" });
+  await page.goto(engine.base + "/tickets/" + ticket.id);
+  await update.getByText("Matches b493fe12").waitFor();
+  await update.getByRole("button", { name: "Ask for a change" }).click();
+  await page.locator("#ticket-comment textarea").fill("Check once more.");
+  const sent = page.waitForRequest("**/api/tickets/*/comments");
+  await page.locator("#ticket-comment button[type=submit]").click();
+  await sent;
+  head = C;
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await update.getByText("Matches c81d2534").waitFor();
+  delayed.resolve();
+  await page.getByText("Change requested. The agent goes back to it.", { exact: true }).waitFor();
+  assert.equal(await update.getByText("Matches b493fe12").count(), 0);
+  await update.getByText("Matches c81d2534").waitFor();
+  await page.getByRole("button", { name: "View all evidence" }).click();
+  const list = page.getByRole("list", { name: "Evidence" });
+  await list.getByText("Unclassified").waitFor();
+  await list.getByText("Unknown origin").waitFor();
+  assert.match(await list.innerText(), /Changed working copy · Based on a17c9e21/);
+  assert.equal(await list.getByText("Matches c81d2534").count(), 1);
+  await list.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  await shot(page, "output-phone");
 });

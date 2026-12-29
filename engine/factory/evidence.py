@@ -31,12 +31,16 @@ import re
 import sqlite3
 import traceback
 from collections.abc import Mapping
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from pydantic import BaseModel, StrictInt
+
+from factory import modules
 from factory.auth import Refused
 from factory.connectors.base import CodeHost, Repo, UploadHost
-from factory.store import now
+from factory.store import hint, now
 
 if TYPE_CHECKING:
     from factory.engine import Engine
@@ -63,8 +67,94 @@ HEADING = "## Evidence"
 START, END = "<!-- factory:evidence -->", "<!-- /factory:evidence -->"  # round the part the factory writes
 
 
-def add(conn: sqlite3.Connection, folder: Path, session: sqlite3.Row, name: str, caption: str, data: bytes) -> int:
-    """Keep one file as evidence on the session's ticket."""
+class Details(BaseModel, extra="forbid"):
+    """Only the agent's optional claims. Ticket, work and attachment time come from the Engine."""
+
+    role: str | None = None
+    scenario: str | None = None
+    source: str | None = None
+    machine: str | None = None
+    external: str | None = None
+    state: str | None = None
+    commit_id: str | None = None
+    base_commit: str | None = None
+    captured_at: str | None = None
+    preview_id: StrictInt | None = None
+    before_id: StrictInt | None = None
+
+    def check(self, conn: sqlite3.Connection, ticket_id: int, ticket_round: int) -> None:
+        if self.role not in (None, "before", "after", "verification", "prototype", "unspecified"):
+            raise Refused("bad_role", "Use before, after, verification, prototype or unspecified.")
+        for field in ("scenario", "machine", "external"):
+            value = getattr(self, field)
+            if value is not None:
+                if not 1 <= len(value.strip()) <= 200:
+                    raise Refused("bad_source", f"Give {field} in 1 to 200 characters.")
+                setattr(self, field, value.strip())
+        if self.source not in (None, "browser", "machine", "external", "unknown"):
+            raise Refused("bad_source", "Use browser, machine, external or unknown.")
+        if (self.source == "machine") != (self.machine is not None):
+            raise Refused("bad_source", "Source machine requires a name. Omit the name for other sources.")
+        if (self.source == "external") != (self.external is not None):
+            raise Refused("bad_source", "Source external requires a description. Omit it for other sources.")
+        if self.state not in (None, "clean", "changed", "unknown"):
+            raise Refused("bad_state", "Use clean, changed or unknown for the working copy.")
+        if (self.state == "clean") != (self.commit_id is not None):
+            raise Refused("bad_state", "A clean capture requires a commit. Omit it for other states.")
+        if self.base_commit is not None and self.state != "changed":
+            raise Refused("bad_state", "Only a changed working copy can name a base commit.")
+        for field in ("commit_id", "base_commit"):
+            if (commit := getattr(self, field)) is not None:
+                if not re.fullmatch(r"[0-9a-fA-F]{40}(?:[0-9a-fA-F]{24})?", commit) or not commit.strip("0"):
+                    raise Refused("bad_commit", "Give the full Git commit ID (40 or 64 hexadecimal digits).")
+                setattr(self, field, commit.lower())
+        if self.captured_at is not None:
+            try:
+                captured = datetime.fromisoformat(self.captured_at)
+                if captured.tzinfo is None:
+                    raise ValueError
+            except ValueError:
+                raise Refused("bad_time", "Give an ISO 8601 capture time with a time zone.") from None
+        if self.preview_id is not None:
+            from factory import work  # noqa: PLC0415 - work reads the evidence list
+
+            modules.require(conn, "ideas")
+            work.preview_revision(conn, ticket_id, self.preview_id)
+        if self.before_id is not None:
+            if self.role != "after" or not 0 < self.before_id < 2**63:
+                raise Refused("bad_before", "Only an after can link to a positive before ID.")
+            before = conn.execute(
+                "SELECT e.path FROM evidence_details d JOIN evidence e ON e.id = d.evidence_id "
+                "WHERE d.ticket_id = ? AND d.ticket_round = ? AND d.evidence_id = ? "
+                "AND d.role = 'before' AND d.scenario IS ?",
+                (ticket_id, ticket_round, self.before_id, self.scenario),
+            ).fetchone()
+            if not before or not Path(before["path"]).is_file():
+                raise Refused("bad_before", "Choose a before file in this round with the same scenario.")
+
+
+def bind_change(conn: sqlite3.Connection, ticket_id: int, ticket_round: int, change_id: int) -> None:
+    """A change may open after the files arrive. Never move a file to a different change."""
+    conn.execute(
+        "INSERT INTO evidence_work (ticket_id, ticket_round, change_id) VALUES (?, ?, ?) "
+        "ON CONFLICT(ticket_id, ticket_round) DO UPDATE SET change_id = excluded.change_id "
+        "WHERE evidence_work.change_id IS NULL",
+        (ticket_id, ticket_round, change_id),
+    )
+
+
+def ensure_work(conn: sqlite3.Connection, ticket_id: int, ticket_round: int) -> None:
+    conn.execute(
+        "INSERT INTO evidence_work (ticket_id, ticket_round) VALUES (?, ?) ON CONFLICT DO NOTHING",
+        (ticket_id, ticket_round),
+    )
+
+
+def add(
+    conn: sqlite3.Connection, folder: Path, session: sqlite3.Row, name: str, caption: str, data: bytes,
+    details: Details | None = None,
+) -> int:
+    """Validate every reference in the write transaction before creating the file."""
     name = Path(name).name
     kind = MEDIA.get(Path(name).suffix.lower())
     if kind is None:
@@ -72,12 +162,34 @@ def add(conn: sqlite3.Connection, folder: Path, session: sqlite3.Row, name: str,
     if not 0 < len(data) <= LARGEST:
         size = f"{len(data) / 1024 / 1024:.1f} MB"
         raise Refused("bad_file", f"An evidence file must be 1 byte to 25 MB. {name} is {size}. Shorten a recording.")
+    ticket_id = session["ticket_id"]
+    current = conn.execute(
+        "SELECT t.round, c.repo_id, c.branch FROM tickets t "
+        "LEFT JOIN evidence_work w ON w.ticket_id = t.id AND w.ticket_round = t.round "
+        "LEFT JOIN changes c ON c.id = w.change_id WHERE t.id = ?", (ticket_id,)
+    ).fetchone()
+    ticket_round = current["round"]
+    if "ticket_round" in session.keys() and session["ticket_round"] != ticket_round:
+        raise Refused("bad_work", "This turn no longer belongs to the current round.", 409)
+    if current["branch"] is not None and session["id"] is not None:
+        if session["branch"] != current["branch"] or session["repo_id"] != current["repo_id"]:
+            raise Refused("bad_work", "This turn does not belong to the current change.", 409)
+    details = details or Details()
+    details.check(conn, ticket_id, ticket_round)
+    ensure_work(conn, ticket_id, ticket_round)
     cur = conn.execute(
         "INSERT INTO evidence (ticket_id, session_id, name, caption, media_type, path, size, created_at) "
         "VALUES (?, ?, ?, ?, ?, '', ?, ?)",
         (session["ticket_id"], session["id"], name, caption.strip()[:500], kind, len(data), now()),
     )
     evidence_id = int(cur.lastrowid)
+    conn.execute(
+        "INSERT INTO evidence_details (ticket_id, ticket_round, evidence_id, role, scenario, source, machine, "
+        "external, state, commit_id, base_commit, captured_at, preview_id, before_id) "
+        "VALUES (:ticket_id, :ticket_round, :id, :role, :scenario, :source, :machine, :external, :state, "
+        ":commit_id, :base_commit, :captured_at, :preview_id, :before_id)",
+        dict(ticket_id=ticket_id, ticket_round=ticket_round, id=evidence_id) | details.model_dump(),
+    )
     target = folder / str(session["ticket_id"]) / f"{evidence_id}-{re.sub(r'[^A-Za-z0-9._-]', '_', name)}"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_bytes(data)
@@ -85,15 +197,114 @@ def add(conn: sqlite3.Connection, folder: Path, session: sqlite3.Row, name: str,
     return evidence_id
 
 
-def listing(conn: sqlite3.Connection, ticket_id: int) -> list[dict]:
-    """A ticket's evidence as the Console shows it. `on_change`: the code host has the file, so the
-    change's own text shows it."""
-    rows = conn.execute(
-        "SELECT id, name, caption, media_type, size, created_at, host_url IS NOT NULL AND host_url != '' AS on_change "
-        "FROM evidence WHERE ticket_id = ? ORDER BY id",
-        (ticket_id,),
+def reuse(
+    conn: sqlite3.Connection, session: sqlite3.Row, evidence_id: int, target_commit: str, reason: str,
+) -> None:
+    """Recheck the turn, work and expected revision under the same write lock as the explanation."""
+    reason = reason.strip()
+    if not reason:
+        raise Refused("bad_reason", "Explain why the original capture still applies to this revision.")
+    target_commit = target_commit.lower()
+    current = conn.execute(
+        "SELECT c.head_commit, s.agent FROM sessions s JOIN tickets t ON t.id = s.ticket_id "
+        "JOIN evidence_work w ON w.ticket_id = t.id AND w.ticket_round = t.round "
+        "JOIN changes c ON c.id = w.change_id AND c.repo_id = s.repo_id AND c.branch = s.branch "
+        "WHERE s.id = ? AND s.key_hash = ? AND s.state = 'working' AND t.id = ? AND t.round = ? "
+        "AND t.state = 'working' AND c.merged_at IS NULL",
+        (session["id"], session["key_hash"], session["ticket_id"], session["ticket_round"]),
+    ).fetchone()
+    if not current or current["head_commit"] != target_commit or not re.fullmatch(
+        r"[0-9a-f]{40}(?:[0-9a-f]{24})?", target_commit
+    ):
+        raise Refused("stale_target", "Check the current change with factory evidence list --review.", 409)
+    source = conn.execute(
+        "SELECT d.commit_id, e.path FROM evidence_details d JOIN evidence e ON e.id = d.evidence_id "
+        "WHERE d.ticket_id = ? AND d.ticket_round = ? AND d.evidence_id = ? "
+        "AND d.role IN ('after', 'verification') AND d.state = 'clean'",
+        (session["ticket_id"], session["ticket_round"], evidence_id),
+    ).fetchone() if 0 < evidence_id < 2**63 else None
+    if not source or source["commit_id"] == target_commit or not Path(source["path"]).is_file():
+        raise Refused("bad_result", "Choose a clean result from a different commit in this round.")
+    previous = conn.execute(
+        "SELECT reason FROM evidence_reuse WHERE evidence_id = ? AND target_commit = ?", (evidence_id, target_commit)
+    ).fetchone()
+    if previous:
+        if previous["reason"] != reason:
+            raise Refused("already_reused", "This file already has an explanation for that revision.", 409)
+        return
+    conn.execute(
+        "INSERT INTO evidence_reuse (ticket_id, ticket_round, evidence_id, target_commit, session_id, "
+        "agent, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (session["ticket_id"], session["ticket_round"], evidence_id, target_commit, session["id"],
+         current["agent"], reason, now()),
     )
-    return [dict(r) | {"on_change": bool(r["on_change"]), "url": f"/api/evidence/{r['id']}"} for r in rows]
+    hint(conn, "ticket", session["ticket_id"])
+
+
+def _freshness(row: sqlite3.Row, history: list[dict]) -> dict:
+    """Only explicit results participate. Never substitute a base or attachment head for a capture."""
+    source, target = row["commit_id"], row["target"] or None
+    if row["ticket_round"] != row["current_round"]:
+        status, reason = "earlier_round", "Captured in an earlier round."
+    elif not target:
+        status, reason = "no_target", "No change open yet."
+    elif row["state"] == "changed":
+        status, reason = "changed", "Changed working copy"
+    elif row["state"] != "clean" or not source:
+        status, reason = "unknown", "No capture version reported."
+    elif source == target:
+        status, reason = "match", "Clean capture"
+    elif explanation := next((h for h in history if h["target_commit"] == target), None):
+        status, reason = "reused", explanation["reason"]
+    else:
+        status, reason = "different", "Different revision"
+    return dict(source=source, target=target, status=status, reason=reason)
+
+
+def listing(conn: sqlite3.Connection, ticket_id: int, *, private: bool = True) -> list[dict]:
+    """Keep the original list intact. Only the Console and this ticket's agent see review details."""
+    reuse_by_file: dict[int, list[dict]] = {}
+    if private:
+        for entry in conn.execute(
+            "SELECT evidence_id, target_commit, agent, created_at, reason FROM evidence_reuse "
+            "WHERE ticket_id = ? ORDER BY id", (ticket_id,)
+        ):
+            reuse_by_file.setdefault(entry["evidence_id"], []).append(dict(entry))
+    rows = conn.execute(
+        "SELECT t.round AS current_round, c.head_commit AS target, e.id, e.name, e.caption, "
+        "e.media_type, e.size, e.created_at, "
+        "e.host_url IS NOT NULL AND e.host_url != '' AS on_change, "
+        "d.ticket_round, w.change_id, d.role, d.scenario, d.source, d.machine, d.external, "
+        "d.state, d.commit_id, d.base_commit, d.captured_at, p.id AS preview_id, p.rev AS preview_rev, d.before_id "
+        "FROM evidence e JOIN tickets t ON t.id = e.ticket_id "
+        "LEFT JOIN evidence_work current ON current.ticket_id = t.id AND current.ticket_round = t.round "
+        "LEFT JOIN changes c ON c.id = current.change_id "
+        "LEFT JOIN evidence_details d ON d.evidence_id = e.id AND ? "
+        "LEFT JOIN evidence_work w ON w.ticket_id = d.ticket_id AND w.ticket_round = d.ticket_round "
+        "LEFT JOIN previews p ON p.id = d.preview_id AND p.ticket_id = e.ticket_id AND ? "
+        "WHERE e.ticket_id = ? ORDER BY e.id",
+        (private, modules.enabled(conn, "ideas"), ticket_id),
+    )
+    items = []
+    for row in rows:
+        item = {key: row[key] for key in ("id", "name", "caption", "media_type", "size", "created_at")}
+        item.update(on_change=bool(row["on_change"]), url=f"/api/evidence/{row['id']}")
+        if row["ticket_round"] is not None:
+            facts = {key: row[key] for key in Details.model_fields if row[key] is not None}
+            if facts:
+                facts["reported_by"] = "agent"
+            if row["preview_rev"] is not None:
+                facts["preview_rev"] = row["preview_rev"]
+            if row["change_id"] is not None:
+                facts["change_id"] = row["change_id"]
+            item["review"] = {"ticket_round": row["ticket_round"], **facts}
+            if row["role"] in ("after", "verification"):
+                history = reuse_by_file.get(row["id"], [])
+                item["freshness"] = _freshness(row, history)
+                if history:
+                    item["reuse"] = history
+        items.append(item)
+    return items
 
 
 def file(conn: sqlite3.Connection, evidence_id: int) -> sqlite3.Row:
