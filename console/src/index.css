@@ -119,6 +119,7 @@
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 8px;
+  --shadow-menu: 4px 0 16px -4px light-dark(rgb(0 0 0 / 0.2), rgb(0 0 0 / 0.6));
 
   /* How a dialog, a menu or a list of choices arrives. */
   --animate-fade-in: fade-in 150ms ease-out;
