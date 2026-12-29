@@ -10,6 +10,7 @@ terms:
 covers:
   - console/src/pages/ticket.tsx
   - console/src/pages/tickets.tsx
+  - console/src/pages/agents.tsx
   - console/src/components/work-list.tsx
   - console/src/components/work-row.tsx
   - console/src/components/bulk-actions.tsx
@@ -152,6 +153,11 @@ Choose **Actions** to mark tickets as priority, remove priority, shelve ideas or
 Review the titles and any items marked **Skipped** before pressing **Apply**. You can cancel
 without changing anything. If an update fails, the list identifies the item and says why.
 Open an individual ticket to approve or close it.
+
+On **Agents**, **Status** and **Project** filter sessions across **Working now** and **Earlier**.
+The counts show matching sessions. A ticket can have more than one session. Choose **No project**
+for ideas and run reviews without a project. Open a row to see the ticket or idea. The filters
+leave **Provider accounts** unchanged.
 
 ### Pictures in your words
 
