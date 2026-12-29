@@ -11,7 +11,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --test-concurrency=1 scripts/*.test.mjs"
+    "test": "node --test --test-concurrency=2 scripts/*.test.mjs"
   },
   "dependencies": {
     "@radix-ui/react-checkbox": "^1.4.6",
