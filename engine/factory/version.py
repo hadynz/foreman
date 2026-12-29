@@ -17,7 +17,8 @@ refers to it from then on by its id, so that the tag moving again cannot change 
 and starts the helper container that does the rest (`factory.update`). It answers at once. An
 install built from a clone may look, and is updated on the server, with `deploy/update.sh`.
 
-Only an owner's routes lead here (`factory.api.console`). An agent holds nothing of this.
+Owners can opt into automatic installs. The scheduler starts one between turns, using the same
+helper and safeguards as the button. No agent route can enable or start an update.
 """
 
 from __future__ import annotations
@@ -93,7 +94,8 @@ class Versions:
     registry: str | None = None  # where the published Engine image is kept
     passed: float | None = None  # when the store and Docker were last asked, on the loop's clock
     left: tuple[str, ...] = ()  # containers an update that did not finish left on the server
-    starting: bool = False  # the button was pressed, and the helper is not started yet
+    inspected: bool = False  # checked for leftover containers since this Engine started
+    starting: bool = False  # pulling the image or starting the helper
     told: str | None = None  # the update whose outcome the Engine's log already holds, by when it ended
 
 
@@ -244,6 +246,7 @@ async def look(engine: Engine) -> dict:
             "INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value",
             (KEPT, json.dumps(kept)),
         )
+    engine.poke()  # consider a newly detected update before dispatching more work
     return kept
 
 
@@ -300,6 +303,8 @@ def view(engine: Engine) -> dict:
         },
         "newer": found,
         "update": {
+            "automatic": config["version_auto_update"],
+            "supported": not why or why[0] not in ("built_from_clone", "no_docker"),
             "can": why is None,
             "why_not": why[1] if why else "",
             "running": bool(state["running"] or own.starting),
@@ -324,14 +329,43 @@ async def start(engine: Engine) -> None:
             why = (why[0], kept["message"])
     if why:
         raise Refused(why[0], why[1], 409)
-    own.starting = True
-    update.begin(engine.data_dir, own.build, found["build"])
-    task = asyncio.create_task(_begin(engine, found["build"]))
+    _launch(engine, found["build"])
+
+
+def hold_for_update(engine: Engine, conn, config: dict) -> bool:
+    """Reserve the gap between turns for an update. No await between checking and reserving it."""
+    own = engine.versions
+    if not own.published:
+        return False
+    state = update.state(engine.data_dir)
+    if own.starting or state["running"]:
+        return True
+    if not (config["version_auto_update"] and config["version_check"] and own.inspected and own.registry):
+        return False
+    kept = _kept(conn)
+    if not kept or not kept["ok"] or seconds(kept["at"]) >= CHECK_EVERY:
+        return False  # a failed check can still contain an older successful result
+    found = newer(own, kept["said"])
+    if not found or _why_not(engine, found, state, True):
+        return False
+    last = state["last"]
+    if last and not last["ok"] and last["to"] == found["build"]:
+        return False  # don't loop on a broken release, especially after a rollback
+    if engine.tasks or conn.execute("SELECT 1 FROM sessions WHERE state = 'working' LIMIT 1").fetchone():
+        return False
+    _launch(engine, found["build"], automatic=True)
+    return True
+
+
+def _launch(engine: Engine, to: str, *, automatic: bool = False) -> None:
+    update.begin(engine.data_dir, engine.versions.build, to)
+    engine.versions.starting = True
+    task = asyncio.create_task(_begin(engine, to, automatic))
     engine.beside.add(task)
     task.add_done_callback(engine.beside.discard)
 
 
-async def _begin(engine: Engine, to: str) -> None:
+async def _begin(engine: Engine, to: str, automatic: bool) -> None:
     """Pull the new Engine image and start the helper from it, by its id."""
     own, call = engine.versions, _docker(engine)
     name, target = engine.agents.containers.docker.engine, f"{own.registry}:{TAG}"
@@ -343,6 +377,8 @@ async def _begin(engine: Engine, to: str) -> None:
         new = update.image_facts(call, target)
         if _same(own.build, new.revision or new.build):
             raise update.Stopped(NEWEST)
+        if automatic and not _same(to, new.revision or new.build):
+            raise update.Stopped("The published build changed during the download. Check for updates again.")
         update.launch(call, name, new.id)
 
     try:
@@ -364,6 +400,7 @@ async def _left(engine: Engine) -> None:
     if call is None or own.starting:
         return
     name = engine.agents.containers.docker.engine
+    own.inspected = False
     found = await asyncio.to_thread(update.leftovers, call, name)
     mine, previous = f"{name}{update.HELPER}", f"{name}{update.PREVIOUS}"
     if found.get(mine) == "running":
@@ -375,6 +412,7 @@ async def _left(engine: Engine) -> None:
     if left and left != own.left:
         print(f"factory: {LEFT.format(names=', '.join(left))}", flush=True)
     own.left = left
+    own.inspected = True
 
 
 async def due(engine: Engine) -> None:

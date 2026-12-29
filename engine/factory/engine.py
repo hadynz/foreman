@@ -383,6 +383,8 @@ class Engine:
         oldest. A ticket whose agent has no account free right now is passed over, not waited on."""
         with self.store.write() as conn:
             config = settings.read(conn)
+            if version.hold_for_update(self, conn, config):
+                return None
             # A session waiting for a connected machine's lock holds no slot, and neither does one
             # waiting for its repository's image to be built.
             working = conn.execute(

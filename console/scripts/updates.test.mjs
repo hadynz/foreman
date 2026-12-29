@@ -15,11 +15,19 @@ test("the running build and update notice open About from the sidebar and the ph
   const { version } = await (await page.request.get(engine.base + "/api/meta")).json();
   const current = await (await page.request.get(engine.base + "/api/version")).json();
   current.build = "336ad9c";
+  current.installed = "published";
+  current.check.ok = true;
+  Object.assign(current.update, { supported: true, can: true, why_not: "", working_sessions: 2 });
   current.newer = { build: "abc1234", behind: 1, changes: [{ build: "abc1234", subject: "A newer build" }] };
-  await page.route("**/api/version", (route) => route.fulfill({ json: current }));
+  await page.route("**/api/version", async (route) => {
+    const { update } = await (await route.fetch()).json();
+    current.update.automatic = update.automatic;
+    await route.fulfill({ json: current });
+  });
   await page.route("**/api/version/check", (route) => {
     assert.equal(route.request().method(), "POST");
     current.newer = null;
+    current.update.can = false;
     current.check.ok = true;
     return route.fulfill({ json: current });
   });
@@ -35,12 +43,35 @@ test("the running build and update notice open About from the sidebar and the ph
       await menu.click();
     }
     await notice.waitFor();
-    assert.ok((await notice.innerText()).includes(version));
-    assert.ok((await notice.innerText()).includes("336ad9c"));
+    assert.equal(await notice.innerText(), "Update available");
+    const running = page.getByRole("link", { name: /About, running/ });
+    assert.ok((await running.innerText()).includes(version));
+    assert.ok((await running.innerText()).includes("336ad9c"));
+    assert.equal(await running.getAttribute("href"), "/setup/about");
     assert.equal(await notice.getAttribute("href"), "/setup/about");
     await notice.click();
     await page.waitForURL(engine.base + "/setup/about");
-    await page.getByText("A newer build", { exact: true }).waitFor();
+    const change = page.getByText("A newer build", { exact: true });
+    const changes = page.locator("summary", { hasText: "What’s new" });
+    await changes.waitFor();
+    assert.equal(await change.isVisible(), false);
+    await changes.click();
+    await change.waitFor();
+    await changes.click();
+    const automatic = page.getByRole("switch", { name: "Install automatically" });
+    const checks = page.getByRole("switch", { name: "Check for updates" });
+    assert.equal(await automatic.isChecked(), mobile); // saved on desktop, still on when reopened
+    await automatic.click();
+    if (!mobile) {
+      await page.getByText(/Waiting for 2 working sessions/).waitFor();
+      assert.ok(await checks.isDisabled());
+      await press("Update now");
+      await page.getByText(/restart will interrupt active turns/).waitFor();
+      await press("Not now");
+    } else {
+      await page.getByText(/Updating now will interrupt them/).waitFor();
+      assert.ok(await checks.isEnabled());
+    }
     await page.getByText(/every 15 minutes/i).first().waitFor();
     const check = page.getByRole("button", { name: "Check for updates", exact: true });
     assert.equal(await check.innerText(), "");

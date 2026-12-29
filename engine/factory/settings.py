@@ -46,6 +46,7 @@ DEFAULTS: dict = {
     # Whether the Engine checks the registry every 15 minutes for a newer version
     # (`factory.version`). The owner can still ask at any time.
     "version_check": True,
+    "version_auto_update": False,  # installing a build always requires an explicit opt-in
     # How long one build of a repository's image may take before it is stopped (`factory.images`).
     "image_build_minutes": 20,
     # The cleanup (`factory.cleanup`): once a day the factory removes the working copies of
@@ -157,7 +158,7 @@ def _checked(name: str, value: object, adapters: Mapping[str, AgentAdapter], kin
         return picks.checked(value, adapters)  # refuses with `bad_pick`, naming what the agent offers
     if name == "after_merge_minutes" and isinstance(value, int) and not isinstance(value, bool) and 5 <= value <= 1440:
         return value
-    if kind in ("switch", "version_check", "cleanup_on") and isinstance(value, bool):
+    if kind in ("switch", "version_check", "version_auto_update", "cleanup_on") and isinstance(value, bool):
         return value
     if kind in ("hour", "cleanup_hour") and isinstance(value, int) and not isinstance(value, bool):
         if 0 <= value <= 23:
@@ -202,6 +203,7 @@ def _checked(name: str, value: object, adapters: Mapping[str, AgentAdapter], kin
         "session_processes": "a whole number from 64",
         "memory": "0 for no limit, or a whole number of megabytes from 256",
         "version_check": "true or false",
+        "version_auto_update": "true or false",
         "image_build_minutes": "a whole number of minutes from 1 to 240",
         "cleanup_on": "true or false",
         "cleanup_hour": "a whole number from 0 to 23, the hour of the day on the factory's clock",
@@ -259,6 +261,8 @@ def change(
             (now(), name, json.dumps(details)),
         )
         current[name] = value
+    if current["version_auto_update"] and not current["version_check"]:
+        raise Refused("checks_required", "Automatic installs require automatic checks. Turn on checks first.")
     _save(conn, stored)
     return current
 

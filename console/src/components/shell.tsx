@@ -293,10 +293,17 @@ function Navigation({ nav, path, counts, visible, onChoose, notLive, build, newe
         </div>
       </div>
       <div className="group/footer shrink-0 bg-card px-5 pb-5 md:bg-background md:px-3 md:pb-4">
+        {newer && (
+          <Link to={SETUP_ABOUT} className={cn("flex min-h-12 items-center gap-2.5 rounded-xl bg-info/10 px-3 font-semibold text-info hover:bg-info/15 md:min-h-9 md:rounded-lg", ring)}>
+            <CircleArrowUpIcon aria-hidden className="size-5 md:size-4" />
+            Update available
+            <ChevronRightIcon aria-hidden className="ml-auto size-4" />
+          </Link>
+        )}
         <div className="flex items-center gap-2 px-1 py-1 text-sm text-muted-foreground group-has-[[data-state=open]]/footer:invisible">
           <StatusDot tone={notLive ? "warning" : "success"} />
           <p role="status" className="min-w-0 flex-1">{notLive ? "Not live: checking every few seconds" : "Live"}</p>
-          <VersionLink build={build} newer={newer} />
+          <VersionLink build={build} />
         </div>
         <div className="flex items-center justify-between">
           <Button asChild variant="outline" size="icon" className="size-12 rounded-full shadow-sm sm:size-12 md:size-10">
@@ -328,13 +335,11 @@ function Navigation({ nav, path, counts, visible, onChoose, notLive, build, newe
 }
 
 /** The running release and build share one shortcut to About, even before the first check. */
-function VersionLink({ build, newer }: { build: string; newer: boolean }) {
-  const label = newer ? "Update available" : "About";
+function VersionLink({ build }: { build: string }) {
   return (
-    <Link to={SETUP_ABOUT} title={label} aria-label={`${label}, running ${build}`}
+    <Link to={SETUP_ABOUT} title="About" aria-label={`About, running ${build}`}
           className={cn("flex min-h-11 shrink-0 items-center gap-1 rounded-sm font-mono text-xs hover:text-foreground md:min-h-6", ring)}>
       {build}
-      {newer && <CircleArrowUpIcon aria-hidden className="size-4 text-info" />}
     </Link>
   );
 }
