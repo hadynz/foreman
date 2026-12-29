@@ -189,6 +189,10 @@ A ticket can ask for a prototype first. Mark it when you write it, in its settin
 `prototype` label on its issue. Its agent is told to publish a prototype, ask you, and write no
 code until you answer.
 
+An agent can reference a revision on this ticket when attaching [evidence](evidence.md).
+That reference leaves your selection alone. It includes no sharing address and sends no snapshot
+to the code host.
+
 ### Find and share a revision
 
 Open **Ideas → Prototypes** to search across projects and tickets, filter by repository, or

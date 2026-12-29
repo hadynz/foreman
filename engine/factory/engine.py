@@ -613,7 +613,7 @@ class Engine:
         body = await self._change_body(write["ticket_id"], repo, host, write["body"])
         change = await host.open_change(repo, write["branch"], repo.main_branch, write["title"], body)
         with self.store.write() as conn:
-            conn.execute(
+            opened = conn.execute(
                 "INSERT INTO changes (ticket_id, repo_id, branch, host_number, url, title, body, head_commit, "
                 "created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
@@ -628,6 +628,12 @@ class Engine:
                     now(),
                 ),
             )
+            ticket_round = write.get("ticket_round")
+            if ticket_round is None:  # also deliver an open queued before the upgrade
+                ticket_round = conn.execute(
+                    "SELECT round FROM tickets WHERE id = ?", (write["ticket_id"],)
+                ).fetchone()[0]
+            evidence.bind_change(conn, write["ticket_id"], ticket_round, opened.lastrowid)
             if not body.closes:  # the issue number may have arrived while the change was opening
                 delivery.link_issue(conn, write["ticket_id"])
 

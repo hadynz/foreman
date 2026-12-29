@@ -58,9 +58,10 @@ def mount(web: FastAPI, engine: Engine, require_owner, session_of) -> None:
     signed_in = Depends(require_owner)
     sharing.mount(web, engine, signed_in)
 
-    def _view(ticket_id: int) -> dict:
+    def _view(ticket_id: int, request: Request | None = None) -> dict:
         with store.read() as conn:
-            return {"ticket": work.ticket_view(conn, ticket_id, engine)}
+            private = request is None or "authorization" not in request.headers
+            return {"ticket": work.ticket_view(conn, ticket_id, engine, private_evidence=private)}
 
     # --- the ideas repository, and where an idea can be built ------------------------------------
 
@@ -160,13 +161,13 @@ def mount(web: FastAPI, engine: Engine, require_owner, session_of) -> None:
     # --- discovery ------------------------------------------------------------------------------
 
     @web.post("/api/rounds/{round_id}/answer")
-    async def answer_round(round_id: int, body: RoundAnswerBody, owner: Owner = signed_in):
+    async def answer_round(round_id: int, body: RoundAnswerBody, request: Request, owner: Owner = signed_in):
         with store.write() as conn:
             ticket_id = discovery.answer_round(
                 conn, round_id, body.option, body.words, owner.name, body.adjustments, body.preview_id, body.pictures
             )
         engine.poke()
-        return _view(ticket_id)
+        return _view(ticket_id, request)
 
     @web.post("/api/tickets/{ticket_id}/shelve")
     async def shelve(ticket_id: int, owner: Owner = signed_in):

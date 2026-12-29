@@ -349,3 +349,98 @@ def test_old_comments_are_not_assigned_to_a_prototype_after_upgrade(tmp_path):
         [comment] = conn.execute("SELECT * FROM ticket_comments")
         assert comment["preview_id"] is None
         assert json.loads(comment["adjustments"]) == {"size": 2}
+
+
+def test_evidence_upgrade_preserves_files_delivery_and_unclassified_history(tmp_path):
+    from pathlib import Path
+
+    from factory import evidence, outbox, work
+    from factory.store import now
+
+    store = _store_at(tmp_path, 37)
+    with store.write() as conn:
+        conn.execute("INSERT INTO connections (kind, role, label, created_at) VALUES ('local','code_host','Here',?)",
+                     (now(),))
+        project = work.add_project(conn, "Books")
+        repo = work.add_repo(conn, project, 1, "books", "main")
+        ticket = work.add_ticket(conn, project, "Order", "Keep the order", "", "Test", True)
+        conn.execute(
+            "INSERT INTO changes (ticket_id, repo_id, branch, title, body, head_commit, created_at) "
+            "VALUES (?, ?, 'books', 'Order', 'Sorted', 'abc', ?)", (ticket, repo, now())
+        )
+        for number, host in ((7, "https://example.invalid/7"), (8, None)):
+            path = tmp_path / f"{number}.png"
+            path.write_bytes(bytes([number]))
+            conn.execute(
+                "INSERT INTO evidence (id, ticket_id, name, caption, media_type, path, size, created_at, host_url) "
+                "VALUES (?, ?, 'before.png', ?, 'image/png', ?, 1, ?, ?)",
+                (number, ticket, f"After {number}", str(path), now(), host),
+            )
+        pending = outbox.enqueue(conn, "change_text", {"change_id": 1}, "change_text:1:e8")
+        conn.execute("UPDATE outbox SET attempts = 2, last_error = 'offline' WHERE id = ?", (pending,))
+        waiting = dict(conn.execute("SELECT * FROM outbox WHERE id = ?", (pending,)).fetchone())
+        original = [dict(row) for row in conn.execute("SELECT * FROM evidence ORDER BY id")]
+
+    assert store.migrate() == known_migrations()[-1][0]
+    with store.write() as conn:
+        assert [dict(row) for row in conn.execute("SELECT * FROM evidence ORDER BY id")] == original
+        assert dict(conn.execute("SELECT * FROM outbox WHERE id = ?", (pending,)).fetchone()) == waiting
+        assert tuple(conn.execute("SELECT * FROM evidence_work").fetchone()) == (ticket, 1, 1)
+        for table in ("evidence_details", "evidence_reuse", "criteria", "criterion_versions",
+                      "criterion_reports", "criterion_files"):
+            assert not conn.execute(f"SELECT 1 FROM {table}").fetchone()
+        # The former client's arguments still work, even with another identical name.
+        session = dict(ticket_id=ticket, id=None)
+        assert evidence.add(conn, tmp_path, session, "before.png", "After 9", b"9") == 9
+    with Store(store.path).read() as conn:
+        items = evidence.listing(conn, ticket)
+        assert [(i["id"], i["caption"], i["url"], i["on_change"]) for i in items] == [
+            (7, "After 7", "/api/evidence/7", True), (8, "After 8", "/api/evidence/8", False),
+            (9, "After 9", "/api/evidence/9", False),
+        ]
+        assert [Path(evidence.file(conn, i["id"])["path"]).read_bytes() for i in items] == [b"\x07", b"\x08", b"9"]
+        assert all("review" not in item for item in items[:2])
+        assert items[2]["review"] == {"ticket_round": 1, "change_id": 1}
+        assert not conn.execute("PRAGMA foreign_key_check").fetchall()
+
+
+def test_review_storage_constrains_links_to_the_work_and_wording_version(store):
+    with store.write() as conn:
+        conn.execute("INSERT INTO projects (name, created_at) VALUES ('Books', 'now')")
+        conn.execute(
+            "INSERT INTO tickets (project_id, key, title, wanted, state, created_by, created_at, updated_at) "
+            "VALUES (1, 'T-1', 'Order', 'Sort', 'working', 'Test', 'now', 'now')"
+        )
+        conn.execute("INSERT INTO connections (kind, role, label, created_at) VALUES ('local','code_host','A','now')")
+        conn.execute("INSERT INTO repos (project_id, connection_id, host_ref, main_branch, created_at) "
+                     "VALUES (1, 1, 'books', 'main', 'now')")
+        conn.execute("INSERT INTO accounts (agent, label, kind, created_at) VALUES ('fake', 'Test', 'none', 'now')")
+        conn.execute("INSERT INTO sessions (ticket_id, repo_id, account_id, agent, state, branch, started_at) "
+                     "VALUES (1, 1, 1, 'fake', 'working', 'books', 'now')")
+        conn.execute("INSERT INTO evidence_work VALUES (1, 1, NULL), (1, 2, NULL)")
+        for number in (1, 2):
+            conn.execute("INSERT INTO evidence (ticket_id, name, media_type, path, size, created_at) "
+                         "VALUES (1, 'books.txt', 'text/plain', 'sample', 1, 'now')")
+            conn.execute("INSERT INTO evidence_details (evidence_id, ticket_id, ticket_round) VALUES (?, 1, ?)",
+                         (number, number))
+        reuse = "INSERT INTO evidence_reuse VALUES (NULL, 1, 1, ?, ?, 1, 'fake', 'same output', 'now')"
+        conn.execute(reuse, (1, "b" * 40))
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(reuse, (1, "b" * 40))
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(reuse, (2, "b" * 40))
+        conn.execute("INSERT INTO criteria VALUES (1, 1, 0, NULL)")
+        conn.execute("INSERT INTO criterion_versions VALUES "
+                     "(1, 1, 1, 'Keep order', 'done_when', 'Keep order', 'owner', 'Test', 'now')")
+        report = ("INSERT INTO criterion_reports VALUES "
+                  "(NULL, 1, 1, 1, ?, NULL, 1, 'fake', 'unverified', 'No device', '', NULL, 'now', ?)")
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(report, (2, "unknown version"))
+        conn.execute(report, (1, "first"))
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(report, (1, "first"))
+        conn.execute("INSERT INTO criterion_files VALUES (1, 1, 1, 1)")
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("INSERT INTO criterion_files VALUES (1, 1, 1, 2)")
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("INSERT INTO criterion_files VALUES (1, 2, 1, 2)")

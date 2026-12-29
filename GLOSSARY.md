@@ -178,6 +178,10 @@ cache, and its cost in money when the program gives one.
 : What an agent shows to back its claim about its work: what it saw, what it ran, and what it
 could not check. It is the agent's claim, not proof; the checks decide pass or fail.
 
+**Baseline**
+: The Before file an agent explicitly links to an After file for comparison. Several results
+can share one baseline.
+
 **Evidence browser**
 : A browser the factory starts beside a session, so that its agent can take a picture or a
 recording of the web pages it is serving. It holds nothing of the factory's.
