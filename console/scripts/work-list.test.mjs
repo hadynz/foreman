@@ -103,3 +103,67 @@ test("filter and review a batch across Tickets, By stage and Ideas without chang
   assert.equal((await snapshot()).find((t) => t.id === idea.id).state, "ready");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
 });
+
+test("Agents filters current and earlier sessions together and keeps provider accounts separate", async (t) => {
+  const { engine, browser } = await startJourney(t, { FACTORY_DEV: "1" });
+  const page = await browser.newPage({ viewport: { width: 320, height: 760 }, isMobile: true, hasTouch: true });
+  page.setDefaultTimeout(9000);
+  const claim = await page.request.post(engine.base + "/api/setup/claim", {
+    headers: { "X-Factory-Request": "1" },
+    data: { name: "Owner", password: randomUUID(), code: await engine.until("setup code", engine.setupCode) },
+  });
+  assert.ok(claim.ok());
+  const at = new Date().toISOString();
+  const common = {
+    ticket_kind: "ship", ticket_id: 1, ticket_key: "T-1", ticket_title: "Save maps offline", project: "Atlas",
+    agent: "codex", agent_label: "Codex", account_label: "Team", model: "gpt-5.4", level: "high", started_at: at,
+  };
+  const live = [
+    { ...common, id: 4, state: "working", build_wait_since: at },
+    { ...common, id: 3, ticket_id: 2, ticket_key: "T-2", ticket_title: "Send reminders", project: "Relay", state: "working" },
+  ];
+  const earlier = [
+    { ...common, id: 2, state: "failed", end_reason: "The build failed.", ended_at: at },
+    { ...common, id: 1, ticket_id: 3, ticket_key: "T-3", ticket_title: "Trail notes", ticket_kind: "idea",
+      project: null, state: "done", ended_at: at },
+  ];
+  await page.route("**/api/sessions*", (route) => route.fulfill({
+    json: { sessions: route.request().url().endsWith("?live=1") ? live : [...live, ...earlier] },
+  }));
+  await page.route("**/api/accounts", (route) => route.fulfill({
+    json: { accounts: [{ id: 1, label: "Office", agent: "claude", agent_label: "Claude Code", kind: "api_key" }] },
+  }));
+  await page.goto(engine.base + "/agents");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  const rows = page.locator('[data-slot="work-row"]');
+  const filter = async (field, names, count) => {
+    await button(field).click();
+    for (const name of names) await page.getByRole("checkbox", { name, exact: true }).click();
+    await button(`Show ${count} session${count === 1 ? "" : "s"}`).click();
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
+    assert.equal(await rows.count(), count);
+  };
+  await rows.getByText(/Building this repository's image since/).waitFor();
+  await rows.getByText("The build failed.").waitFor();
+  assert.equal(await rows.count(), 4);
+  assert.equal(await button("Select").count(), 0);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+  await filter("Project", ["Atlas"], 2);
+  for (const name of ["Working now", "Earlier"]) {
+    const list = page.getByRole("list", { name });
+    assert.equal(await list.getByRole("listitem").count(), 1);
+    assert.match(await list.innerText(), /Atlas · T-1.*Save maps offline.*5.4.*High.*Team/s);
+  }
+  await filter("Status", ["Done"], 0);
+  await page.getByText("No matches").waitFor();
+  await page.getByRole("list", { name: "Provider accounts" }).getByText("Office").waitFor();
+  await button("Clear filters").click();
+  await filter("Project", ["No project"], 1);
+  assert.equal(await rows.getByRole("link", { name: /Idea · T-3/ }).getAttribute("href"), "/ideas/3");
+  await button("Clear filters").click();
+  await page.setViewportSize({ width: 1100, height: 760 });
+  await filter("Status", ["Working", "Failed"], 3);
+  await filter("Project", ["Relay"], 1);
+  await rows.getByRole("link", { name: /Send reminders/ }).click();
+  await page.waitForURL(engine.base + "/tickets/2");
+});
