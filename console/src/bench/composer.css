@@ -219,7 +219,7 @@
 @media (pointer: coarse), (max-width: 640px) {
 
   .bench :is(.bc-review,.bc-entry) :is(input,textarea) { font-size: 16px; line-height: 24px; }
-  .bench .bc-review :is(a,button) { min-height: 44px; min-width: 44px; }
+  .bench .bc-review :is(a,button):not([role="checkbox"]) { min-height: 44px; min-width: 44px; }
   .bench .bc-review h2 { padding-top: 0; line-height: 1.3; }
   .bench .bc-review .bc-prose { align-items: center; }
   .bench .bc-prose + .bc-prose { margin-top: 0; }
