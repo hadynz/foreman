@@ -136,8 +136,26 @@ Record the source, time and version when taking the file. Supply those facts her
 Read this ticket's evidence IDs, capture facts and links.
 
 ```
-factory evidence list
+factory evidence list [--review]
 ```
+
+| Word or flag | What it is |
+| --- | --- |
+| `--review` | Include revision comparisons and reuse history |
+
+## `factory evidence reuse`
+
+Explain why a clean result still applies to one revision.
+
+```
+factory evidence reuse --target SHA --reason REASON ID
+```
+
+| Word or flag | What it is |
+| --- | --- |
+| `ID` | An after or verification file in this ticket round |
+| `--target SHA` | Full current change commit ID |
+| `--reason REASON` | Why the earlier capture still applies, kept private |
 
 ## `factory report`
 

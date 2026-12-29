@@ -337,7 +337,11 @@ fail. [Evidence](evidence.md) explains how a picture is taken and how it gets to
 A new round keeps earlier files in the list. Comparisons use a baseline from the same round.
 A separate follow-up ticket has its own attachments.
 
-When a change is open, the latest picture or recording appears with the agent's update.
+The latest picture or recording appears with the agent's update. For output alone, look
+for a link to the result. Before the change opens, a result shows its capture state. After
+it opens, check the versions below the caption. **Agent confirmed reuse** keeps the original
+version visible with the agent's reason. A new revision ends that reuse, including when
+Foreman brings the branch up to date with main.
 Choose **View all evidence** for every attachment and **Change and checks** for the full
 description and check results. If the change needs your approval, choose **Approve and merge**
 and confirm, or **Ask for a change** to send the agent back. The ticket's card on the Bench

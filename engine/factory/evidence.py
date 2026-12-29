@@ -40,7 +40,7 @@ from pydantic import BaseModel, StrictInt
 from factory import modules
 from factory.auth import Refused
 from factory.connectors.base import CodeHost, Repo, UploadHost
-from factory.store import now
+from factory.store import hint, now
 
 if TYPE_CHECKING:
     from factory.engine import Engine
@@ -193,14 +193,89 @@ def add(
     return evidence_id
 
 
+def reuse(
+    conn: sqlite3.Connection, session: sqlite3.Row, evidence_id: int, target_commit: str, reason: str,
+) -> None:
+    """Recheck the turn, work and expected revision under the same write lock as the explanation."""
+    reason = reason.strip()
+    if not reason:
+        raise Refused("bad_reason", "Explain why the original capture still applies to this revision.")
+    target_commit = target_commit.lower()
+    current = conn.execute(
+        "SELECT c.head_commit, s.agent FROM sessions s JOIN tickets t ON t.id = s.ticket_id "
+        "JOIN evidence_work w ON w.ticket_id = t.id AND w.ticket_round = t.round "
+        "JOIN changes c ON c.id = w.change_id AND c.repo_id = s.repo_id AND c.branch = s.branch "
+        "WHERE s.id = ? AND s.key_hash = ? AND s.state = 'working' AND t.id = ? AND t.round = ? "
+        "AND t.state = 'working' AND c.merged_at IS NULL",
+        (session["id"], session["key_hash"], session["ticket_id"], session["ticket_round"]),
+    ).fetchone()
+    if not current or current["head_commit"] != target_commit or not re.fullmatch(
+        r"[0-9a-f]{40}(?:[0-9a-f]{24})?", target_commit
+    ):
+        raise Refused("stale_target", "Check the current change with factory evidence list --review.", 409)
+    source = conn.execute(
+        "SELECT d.commit_id, e.path FROM evidence_details d JOIN evidence e ON e.id = d.evidence_id "
+        "WHERE d.ticket_id = ? AND d.ticket_round = ? AND d.evidence_id = ? "
+        "AND d.role IN ('after', 'verification') AND d.state = 'clean'",
+        (session["ticket_id"], session["ticket_round"], evidence_id),
+    ).fetchone() if 0 < evidence_id < 2**63 else None
+    if not source or source["commit_id"] == target_commit or not Path(source["path"]).is_file():
+        raise Refused("bad_result", "Choose a clean result from a different commit in this round.")
+    previous = conn.execute(
+        "SELECT reason FROM evidence_reuse WHERE evidence_id = ? AND target_commit = ?", (evidence_id, target_commit)
+    ).fetchone()
+    if previous:
+        if previous["reason"] != reason:
+            raise Refused("already_reused", "This file already has an explanation for that revision.", 409)
+        return
+    conn.execute(
+        "INSERT INTO evidence_reuse (ticket_id, ticket_round, evidence_id, target_commit, session_id, "
+        "agent, reason, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (session["ticket_id"], session["ticket_round"], evidence_id, target_commit, session["id"],
+         current["agent"], reason, now()),
+    )
+    hint(conn, "ticket", session["ticket_id"])
+
+
+def _freshness(row: sqlite3.Row, history: list[dict]) -> dict:
+    """Only explicit results participate. Never substitute a base or attachment head for a capture."""
+    source, target = row["commit_id"], row["target"] or None
+    if row["ticket_round"] != row["current_round"]:
+        status, reason = "earlier_round", "Captured in an earlier round."
+    elif not target:
+        status, reason = "no_target", "No change open yet."
+    elif row["state"] == "changed":
+        status, reason = "changed", "Changed working copy"
+    elif row["state"] != "clean" or not source:
+        status, reason = "unknown", "No capture version reported."
+    elif source == target:
+        status, reason = "match", "Clean capture"
+    elif explanation := next((h for h in history if h["target_commit"] == target), None):
+        status, reason = "reused", explanation["reason"]
+    else:
+        status, reason = "different", "Different revision"
+    return dict(source=source, target=target, status=status, reason=reason)
+
+
 def listing(conn: sqlite3.Connection, ticket_id: int, *, private: bool = True) -> list[dict]:
     """Keep the original list intact. Only the Console and this ticket's agent see review details."""
+    reuse_by_file: dict[int, list[dict]] = {}
+    if private:
+        for entry in conn.execute(
+            "SELECT evidence_id, target_commit, agent, created_at, reason FROM evidence_reuse "
+            "WHERE ticket_id = ? ORDER BY id", (ticket_id,)
+        ):
+            reuse_by_file.setdefault(entry["evidence_id"], []).append(dict(entry))
     rows = conn.execute(
-        "SELECT e.id, e.name, e.caption, e.media_type, e.size, e.created_at, "
+        "SELECT t.round AS current_round, c.head_commit AS target, e.id, e.name, e.caption, "
+        "e.media_type, e.size, e.created_at, "
         "e.host_url IS NOT NULL AND e.host_url != '' AS on_change, "
         "d.ticket_round, w.change_id, d.role, d.scenario, d.source, d.machine, d.external, "
         "d.state, d.commit_id, d.base_commit, d.captured_at, p.id AS preview_id, p.rev AS preview_rev, d.before_id "
-        "FROM evidence e LEFT JOIN evidence_details d ON d.evidence_id = e.id AND ? "
+        "FROM evidence e JOIN tickets t ON t.id = e.ticket_id "
+        "LEFT JOIN evidence_work current ON current.ticket_id = t.id AND current.ticket_round = t.round "
+        "LEFT JOIN changes c ON c.id = current.change_id "
+        "LEFT JOIN evidence_details d ON d.evidence_id = e.id AND ? "
         "LEFT JOIN evidence_work w ON w.ticket_id = d.ticket_id AND w.ticket_round = d.ticket_round "
         "LEFT JOIN previews p ON p.id = d.preview_id AND p.ticket_id = e.ticket_id AND ? "
         "WHERE e.ticket_id = ? ORDER BY e.id",
@@ -219,6 +294,11 @@ def listing(conn: sqlite3.Connection, ticket_id: int, *, private: bool = True) -
             if row["change_id"] is not None:
                 facts["change_id"] = row["change_id"]
             item["review"] = {"ticket_round": row["ticket_round"], **facts}
+            if row["role"] in ("after", "verification"):
+                history = reuse_by_file.get(row["id"], [])
+                item["freshness"] = _freshness(row, history)
+                if history:
+                    item["reuse"] = history
         items.append(item)
     return items
 

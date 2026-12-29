@@ -279,8 +279,8 @@ def _evidence_add(args: argparse.Namespace) -> None:
         print(f"Evidence ID: {answer['id']}")
 
 
-def _evidence_list(_: argparse.Namespace) -> None:
-    answer = _call("GET", "/session-api/evidence")
+def _evidence_list(args: argparse.Namespace) -> None:
+    answer = _call("GET", "/session-api/evidence" + ("?review=true" if args.review else ""))
     print(f"Current ticket round: {answer['ticket_round']}")
     if not answer["evidence"]:
         print("No evidence attached.")
@@ -288,6 +288,15 @@ def _evidence_list(_: argparse.Namespace) -> None:
         print(f"ID {item['id']}  {item['name']}  {item['caption']}".rstrip())
         if review := item.get("review"):
             print("  " + json.dumps(review, ensure_ascii=False))
+        if freshness := item.get("freshness"):
+            print("  Freshness: " + json.dumps(freshness, ensure_ascii=False))
+        for reuse in item.get("reuse", []):
+            print("  Reuse: " + json.dumps(reuse, ensure_ascii=False))
+
+
+def _evidence_reuse(args: argparse.Namespace) -> None:
+    body = {"evidence_id": args.id, "target_commit": args.target, "reason": args.reason}
+    print(_call("POST", "/session-api/evidence/reuse", body)["message"])
 
 
 def _report(args: argparse.Namespace) -> None:
@@ -640,7 +649,7 @@ def parser() -> argparse.ArgumentParser:
     ask.set_defaults(run=_ask)
 
     evidence = commands.add_parser("evidence", help="attach what backs your claim: a screenshot, a recording, output")
-    evidence_commands = evidence.add_subparsers(dest="evidence_command", required=True, metavar="add|list")
+    evidence_commands = evidence.add_subparsers(dest="evidence_command", required=True, metavar="add|list|reuse")
     add = evidence_commands.add_parser(
         "add", help="attach one file to the ticket and return its evidence ID",
         description="Record the source, time and version when taking the file. Supply those facts here even if "
@@ -666,7 +675,13 @@ def parser() -> argparse.ArgumentParser:
     add.add_argument("--before", dest="before_id", type=int, metavar="ID", help="baseline evidence ID for an after")
     add.set_defaults(run=_evidence_add)
     listing = evidence_commands.add_parser("list", help="read this ticket's evidence IDs, capture facts and links")
+    listing.add_argument("--review", action="store_true", help="include revision comparisons and reuse history")
     listing.set_defaults(run=_evidence_list)
+    reuse = evidence_commands.add_parser("reuse", help="explain why a clean result still applies to one revision")
+    reuse.add_argument("id", type=int, metavar="ID", help="an after or verification file in this ticket round")
+    reuse.add_argument("--target", required=True, metavar="SHA", help="full current change commit ID")
+    reuse.add_argument("--reason", required=True, help="why the earlier capture still applies, kept private")
+    reuse.set_defaults(run=_evidence_reuse)
 
     report = commands.add_parser(
         "report", help="tell the owner how the work is going, or with --done that it is finished"

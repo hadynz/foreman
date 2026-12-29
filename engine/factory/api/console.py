@@ -231,6 +231,8 @@ def mount(web: FastAPI, engine: Engine, require_owner: Callable[..., Owner]) -> 
 
     def _view(ticket_id: int, request: Request | None = None) -> dict:
         with store.read() as conn:
+            # The change, its approval prompt and all evidence labels must describe one snapshot.
+            conn.execute("BEGIN")
             private = request is None or "authorization" not in request.headers
             return {"ticket": work.ticket_view(conn, ticket_id, engine, private_evidence=private)}
 
@@ -818,8 +820,7 @@ def mount(web: FastAPI, engine: Engine, require_owner: Callable[..., Owner]) -> 
     async def approve_ticket(ticket_id: int, body: ApproveBody, owner: Owner = signed_in):
         """The owner approves the change as they saw it. Only that exact commit is merged."""
         await delivery.approve(engine, ticket_id, body.commit, owner.name)
-        with store.read() as conn:
-            return {"ticket": work.ticket_view(conn, ticket_id, engine)}
+        return _view(ticket_id)
 
     @web.post("/api/tickets/{ticket_id}/comments")
     async def add_comment(ticket_id: int, body: CommentBody, request: Request, owner: Owner = signed_in):

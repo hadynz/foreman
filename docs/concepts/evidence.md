@@ -3,11 +3,18 @@ title: Evidence
 terms:
   - Evidence
   - Baseline
+  - Freshness
   - Evidence browser
   - Upload token
 covers:
   - engine/factory/modules/github/uploads.py
   - engine/factory/evidence.py
+  - engine/factory/sessions.py
+  - engine/factory/stream.py
+  - console/src/pages/ticket.tsx
+  - console/src/components/evidence-version.tsx
+  - console/src/components/evidence-viewer.tsx
+  - console/src/lib/api.ts
   - engine/factory/cli.py
   - engine/factory/api/session.py
   - engine/factory/api/console.py
@@ -113,6 +120,44 @@ with `factory evidence list`, including after a restart. They stay out of the pu
 issue sync and script API responses. The original file, its name and its caption still follow
 the rules below.
 
+### Which revision a result shows
+
+**Freshness** tells you how the agent's reported capture relates to the revision you are
+reviewing. Read the label under the preview or open **View all evidence**. In the full-screen
+viewer, tap the picture for its caption. The short versions identify commits. Foreman compares
+the full IDs. The labels describe After files and verification output independently of checks.
+
+| Label | What it tells you |
+| --- | --- |
+| No change open yet | You can see what the agent captured. There is no revision to compare it with in this round. |
+| Matches | The agent reported a clean working copy at exactly the revision shown. A check can still fail. |
+| Different revision | The file came from another commit. Both versions are shown. |
+| Changed working copy | The agent ran with edits. A base version only tells you where those edits started. |
+| Unknown origin | The agent supplied no usable capture version. |
+| Agent confirmed reuse | The agent explained why a clean capture from a different commit still applies. Read the reason beside the two versions. |
+| Captured in an earlier round | The file belongs to previous work on this ticket, even if the version is the same. |
+
+A Before or prototype is a reference. Files without a role stay **Unclassified**.
+When the agent pushes or Foreman merges main into the branch, the open ticket flags the new
+revision. An open viewer stays on the same file. Previous reuse ends, and its explanation
+stays in the history. A completed ticket keeps its final reviewed revision. Reopening starts
+a round without a target until its own change opens. A separate follow-up starts empty.
+
+### Explaining reuse
+
+Suppose a recording showed three books staying in order on refresh. The next commit changed
+only the test setup. After the push, the agent can check the full target ID and explain why
+the recording still applies. Here the recording has ID 19.
+
+```sh
+factory evidence list --review
+factory evidence reuse 19 --target b493fe12b493fe12b493fe12b493fe12b493fe12 --reason "Only the test setup changed. Refresh still uses the same book order."
+```
+
+The explanation stays private. It changes no approval, starts no work and sends no file or
+caption to the code host. The agent can read the history after resuming. If the change moved,
+the request is refused. Review the new revision before explaining reuse again.
+
 ### Recording a capture
 
 Use the version and time at capture, even if the attachment follows a push. For example, with
@@ -159,8 +204,19 @@ It contains the supplied fields with **reported_by** set to `agent` when present
 **ticket_round**, **change_id** once known, and **preview_rev** for an accessible prototype. With
 Ideas off, both prototype fields are omitted. Older rows have no review record.
 
-Migration 038 keeps the following keys together. Only file and work records are populated
-today. The remaining tables reserve storage for later review features.
+The Console and `GET /session-api/evidence?review=true` include `freshness` for results.
+It holds `source` (the clean commit or null), `target` (this round's head or null), `reason`
+and `status` (**no_target**, `match`, `different`, `changed`, `unknown`, `reused` or **earlier_round**).
+A file's optional `reuse` list keeps its explanations with the target, agent and time.
+
+`POST /session-api/evidence/reuse` accepts **evidence_id**, **target_commit** and `reason`.
+The running turn, ticket round, branch, repository, open change and exact head must still
+agree when the explanation is saved. Only a clean After or verification file in this work at
+a different commit qualifies. An identical retry keeps the first record. Changing its reason
+is refused.
+
+Migration 038 keeps the following keys together. The criteria tables reserve storage for
+later review features.
 
 | Store table | Identity and constraints |
 | --- | --- |

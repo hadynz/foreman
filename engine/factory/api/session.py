@@ -46,6 +46,12 @@ class DraftBody(BaseModel):
     repo: str | None = None  # the repository of that project it works in, when the project has several
 
 
+class ReuseBody(BaseModel, extra="forbid"):
+    evidence_id: StrictInt
+    target_commit: str
+    reason: str
+
+
 class EvidenceBody(evidence.Details):
     name: str
     caption: str = ""
@@ -97,8 +103,15 @@ def mount(web: FastAPI, engine: Engine) -> Callable[[Request], sqlite3.Row]:
         return {"message": "Left for the owner to decide. It does not hold up your work: carry on."}
 
     @web.get("/session-api/evidence")
-    async def list_evidence(request: Request):
-        return sessions.list_evidence(store, session_of(request))
+    async def list_evidence(request: Request, review: bool = False):
+        return sessions.list_evidence(store, session_of(request), review=review)
+
+    @web.post("/session-api/evidence/reuse")
+    async def reuse_evidence(body: ReuseBody, request: Request):
+        session = session_of(request)
+        with store.write() as conn:
+            evidence.reuse(conn, session, body.evidence_id, body.target_commit, body.reason)
+        return {"message": f"Confirmed reuse of evidence {body.evidence_id} for {body.target_commit[:8]}."}
 
     @web.post("/session-api/evidence")
     async def add_evidence(body: EvidenceBody, request: Request):

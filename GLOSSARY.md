@@ -182,6 +182,10 @@ could not check. It is the agent's claim, not proof; the checks decide pass or f
 : The Before file an agent explicitly links to an After file for comparison. Several results
 can share one baseline.
 
+**Freshness**
+: How the version an agent reports capturing relates to the revision under review in this
+ticket round. A clean capture of that exact revision is a match.
+
 **Evidence browser**
 : A browser the factory starts beside a session, so that its agent can take a picture or a
 recording of the web pages it is serving. It holds nothing of the factory's.

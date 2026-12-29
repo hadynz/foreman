@@ -119,6 +119,9 @@ holds no slot, so one waiting ticket never blocks the others.
    saves one in the working copy for the agent to look at.
    A resumed agent can use `factory evidence list` to recover attachment IDs and capture
    details on its own ticket. Only a Before from the current round can serve as a baseline.
+   With `factory evidence list --review` it can also see which results match the revision
+   under review. `factory evidence reuse` records why a clean result still applies to a
+   particular later commit in this round. A new revision needs its own explanation.
    For a [follow-up filed as a new ticket](tickets.md#after-a-ticket-is-done), `factory ticket show`
    quotes the earlier request, completion criteria and discussion, including the final report,
    as background before the current request. The new session has its own thread and branch.
