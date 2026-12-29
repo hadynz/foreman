@@ -2,6 +2,7 @@
    when reached from the actions sheet or an activity link. */
 import * as React from "react";
 import {
+  ChevronRightIcon, RotateCcwIcon, SquarePlusIcon,
   ArrowRightIcon, ChevronDownIcon, ExpandIcon, FolderIcon, LayersIcon, PaperclipIcon, Settings2Icon,
   ExternalLinkIcon, FlagIcon, GitMergeIcon, GitPullRequestIcon, LinkIcon, ListChecksIcon, MessageSquareIcon,
   MessageSquarePlusIcon, MessageSquareReplyIcon, PencilIcon, PlayIcon, ActivityIcon, XIcon,
@@ -32,12 +33,14 @@ import { IssueLink, ticketStateLabel, ticketStateSays, TicketStateBadge } from "
 import { Alert } from "../components/ui/alert";
 import { Button } from "../components/ui/button";
 import { Confirm } from "../components/confirm";
-import { ConfirmationSlot } from "../components/confirmation";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator,
+         DropdownMenuTrigger } from "../components/ui/dropdown-menu";
+import { ConfirmationSlot, useConfirm } from "../components/confirmation";
 import { EvidenceViewer, isViewable } from "../components/evidence-viewer";
 import { CheckField, Field, TextField } from "../components/fields";
 import { Fact, Facts, Fold, Panel, PanelSection, PanelTitle, SectionHeader, Tag } from "../components/ui/list";
 import { ModuleOff } from "./modules";
-import { MERGES_BY_ITSELF, PRIORITY, TICKET_SAYS } from "./new-ticket";
+import { ContextFrom, MERGES_BY_ITSELF, PRIORITY, TICKET_SAYS } from "./new-ticket";
 
 function reveal(id: string) {
   const target = document.getElementById(id);
@@ -83,6 +86,16 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
   const { modules } = signed.meta;
   const [discussing, discuss] = React.useState(false);
   const [writing, writeIn] = React.useState<string>();
+  const [following, setFollowing] = React.useState(false);
+  const confirm = useConfirm();
+  React.useEffect(() => {
+    const linked = history.state?.linked;
+    if (linked && ticket?.follow_up_context) {
+      history.replaceState(null, "");
+      const result = linked === "draft" ? "saved as a draft" : "added to the queue";
+      confirm(`${ticket.key} ${result}. ${ticket.follow_up_context.key} stays done.`);
+    }
+  }, [ticket, confirm]);
   const current = React.useRef<HTMLDetailsElement>(null);
   const focus = useLocation().search.get("focus");
   const loadedId = ticket?.id;
@@ -95,6 +108,12 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
   React.useEffect(() => {
     if (current.current) current.current.open = true;
   }, [pending, ticket?.state, ticket?.last_word?.at]);
+  React.useEffect(() => {
+    if (ticket?.state !== "done") {
+      setFollowing(false);
+      writeIn((target) => target === "ticket-follow-up" ? undefined : target);
+    }
+  }, [ticket?.state]);
   const isIdea = modules.ideas && ticket?.kind === "idea";
   // An idea has a page of its own.
   React.useEffect(() => { if (isIdea) navigate(`/ideas/${id}`, true); }, [isIdea, id]);
@@ -177,6 +196,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
   // Whether the page offers Start now, and may press it: the same test as the Start button further down.
   const startable = !heldForPrototype && (ticket.state === "draft" || stopped);
   const openChoices = ticket.choices.some((c) => c.state === "open");
+  const done = ticket.state === "done" && ticket.kind !== "review" && ticket.kind !== "idea";
   const actions: PageActions = {
     status: { label, tone, hollow },
     title: "Ticket actions",
@@ -196,7 +216,13 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
             onSelect: write("ticket-question"),
           }] : []),
           ...(openChoices ? [{ label: "Answer the agent's choice", icon: ListChecksIcon, onSelect: jump("ticket-choices") }] : []),
-          ...(ticket.state === "done" ? [{ label: "Follow up", icon: MessageSquarePlusIcon, onSelect: write("ticket-follow-up") }] : []),
+          ...(done ? [{
+            label: "Follow up", icon: MessageSquarePlusIcon, onSelect: () => {
+              if (current.current) current.current.open = true;
+              document.getElementById("follow-up-menu")?.scrollIntoView({ block: "center" });
+              setFollowing(true);
+            },
+          }] : []),
         ],
       },
       {
@@ -237,9 +263,8 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
     ],
   };
   const approvingChange = ticket.state === "approval" && shown;
-  const done = ticket.state === "done";
-  const replyId = question ? "ticket-question" : done ? "ticket-follow-up" : "ticket-comment";
-  const replyLabel = question ? "Answer" : done ? "Follow up" : changeOpen ? "Ask for a change" : "Add a comment";
+  const replyId = question ? "ticket-question" : "ticket-comment";
+  const replyLabel = question ? "Answer" : changeOpen ? "Ask for a change" : "Add a comment";
   const toggleReply = (target: string) => writing === target ? writeIn(undefined) : write(target)();
   const content = (prototypes?: TicketPrototypes) => (
     <div className="max-w-6xl space-y-3">
@@ -254,6 +279,15 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
           </p>
         )}
         <span role="status" className="sr-only">{label}</span>
+        {ticket.follow_up_context && ticket.parent && (
+          <div className="mt-2 max-w-160 space-y-2">
+            <ConfirmationSlot />
+            <Link to={`/tickets/${ticket.parent.id}`} className="block text-sm font-medium break-words text-primary">
+              Filed from {ticket.parent.key} · {ticket.parent.title}
+            </Link>
+            <ContextFrom source={ticket.follow_up_context} compact />
+          </div>
+        )}
         <TicketDetails ticket={ticket}>
           <Panel>
             <PanelSection>
@@ -310,7 +344,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
                 <ChevronDownIcon className="size-4 shrink-0 text-muted-foreground group-open/current:rotate-180" />
               </summary>
               <div className="flex min-w-0 flex-col gap-3 px-3.5 pb-3.5 sm:px-3 sm:pb-3">
-                <ConfirmationSlot />
+                {!ticket.follow_up_context && <ConfirmationSlot />}
                 {(question || word) && (
                   <Markdown lines className="text-sm text-muted-foreground [&>p:first-child]:text-lg [&>p:first-child]:leading-snug [&>p:first-child]:font-semibold [&>p:first-child]:text-foreground">
                     {question || word!.body}
@@ -382,10 +416,13 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
                   {approvingChange && <Button variant="success" className="flex-1 sm:flex-none" onClick={() => setApproving(true)}>
                     <GitMergeIcon /> Approve and merge
                   </Button>}
-                  <Button variant={approvingChange ? "outline" : "default"} aria-expanded={writing === replyId}
+                  {done ? (
+                    <FollowUpMenu ticket={ticket} open={following} onOpenChange={setFollowing}
+                                  reopen={write("ticket-follow-up")} />
+                  ) : <Button variant={approvingChange ? "outline" : "default"} aria-expanded={writing === replyId}
                           className="flex-1 px-3 font-semibold sm:flex-none" onClick={() => toggleReply(replyId)}>
-                    {replyLabel}{(question || done) && <ArrowRightIcon />}
-                  </Button>
+                    {replyLabel}{question && <ArrowRightIcon />}
+                  </Button>}
                   <Button variant="ghost" aria-expanded={discussing} className="flex-1 px-2 sm:flex-none"
                           onClick={() => discuss(!discussing)}>
                     <MessageSquareIcon />{comments.length ? `${comments.length} comment${comments.length === 1 ? "" : "s"}` : "Comments"}
@@ -399,7 +436,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
                 )}
                 {done && (
                   <div id="ticket-follow-up" hidden={writing !== "ticket-follow-up"} className="scroll-mt-14">
-                    <FollowUp id={id} signed={signed} change={change} merged={!!shown}
+                    <FollowUp id={id} ticketKey={ticket.key} signed={signed} change={change} cancel={() => writeIn(undefined)}
                               onGitHub={ticket.source === "github" || Boolean(ticket.issue)} />
                   </div>
                 )}
@@ -584,7 +621,8 @@ export function Words({ title, children, pictures }: { title: string; children: 
 
 /** A box for the owner's words: an answer to the agent's question, or a comment. With `adjusting`, what the owner
     staged in a prototype on the page is listed beside it and goes out with the words; then the words may be empty. */
-export function Say({ label, hint, button, busyButton, said, primary, adjusting, onSay }: {
+export function Say({ label, hint, button, busyButton, said, primary, adjusting, onSay, cancel }: {
+  cancel?: () => void;
   label: string; hint?: string; button: string; busyButton: string; said: string; primary?: boolean; adjusting?: Adjusting;
   onSay: (body: string, adjustments?: Adjustments, pictures?: number[]) => Promise<void>;
 }) {
@@ -611,9 +649,13 @@ export function Say({ label, hint, button, busyButton, said, primary, adjusting,
       <PasteError paste={paste} />
       <StagedAdjustments adjusting={adjusting} />
       {send.error && <Alert variant="destructive">{send.error}</Alert>}
-      <Button type="submit" variant={primary ? "default" : "outline"} size="lg" className="w-full sm:w-auto" busy={send.busy}>
-        {send.busy ? busyButton : button}
-      </Button>
+      <div className="flex gap-2">
+        <Button type="submit" variant={primary ? "default" : "outline"} size="lg" className="flex-1 sm:flex-none" busy={send.busy}>
+          {send.busy ? busyButton : button}
+        </Button>
+        {cancel && <Button type="button" variant="outline" size="lg" className="flex-1 sm:flex-none"
+                           disabled={send.busy} onClick={cancel}>Cancel</Button>}
+      </div>
     </form>
   );
 }
@@ -834,22 +876,63 @@ function EditForm({ ticket, signed, change, onDone }: { ticket: Ticket; signed: 
   );
 }
 
-/** Reopen a done ticket with what to change. Under the heading, what a follow-up is and when to write a new ticket
-    instead. `merged`: the ticket has a change, which is what those words are about; a run review has none.
-    `onGitHub`: the ticket has an issue on GitHub, which the Engine opens again with it. */
-function FollowUp({ id, signed, change, merged, onGitHub }: {
-  id: number; signed: Signed; change: Change_; merged: boolean; onGitHub: boolean;
+function FollowUpMenu({ ticket, open, onOpenChange, reopen }: {
+  ticket: Ticket; open: boolean; onOpenChange: (open: boolean) => void; reopen: () => void;
+}) {
+  const reopening = React.useRef(false);
+  const item = "cursor-pointer gap-3 px-2.5 py-3 sm:py-2.5";
+  return (
+    <DropdownMenu open={open} onOpenChange={onOpenChange}>
+      <DropdownMenuTrigger asChild>
+        <Button id="follow-up-menu" className="group flex-1 px-3 font-semibold sm:flex-none">
+          Follow up <ChevronDownIcon className="group-data-[state=open]:rotate-180" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" collisionPadding={12} sideOffset={6} aria-label="Follow up"
+                           className="w-[min(21rem,calc(100vw-3rem))] rounded-lg shadow-lg"
+                           onCloseAutoFocus={(event) => {
+                             if (reopening.current) {
+                               event.preventDefault();
+                               reopening.current = false;
+                               reopen();
+                             }
+                           }}>
+        <DropdownMenuItem className={item} onSelect={() => { reopening.current = true; }}>
+          <RotateCcwIcon className="mt-0.5 size-5 self-start text-primary" />
+          <span className="flex-1">
+            <span className="block text-base font-semibold">Reopen this ticket</span>
+            <span className="mt-0.5 block text-sm text-muted-foreground">
+              Fix or adjust what shipped. The agent picks up where you left off.
+            </span>
+          </span>
+          <ChevronRightIcon />
+        </DropdownMenuItem>
+        <DropdownMenuSeparator className="mx-1 my-0" />
+        <DropdownMenuItem className={item} onSelect={() => navigate(`/tickets/new?from=${ticket.id}`)}>
+          <SquarePlusIcon className="mt-0.5 size-5 self-start text-primary" />
+          <span className="flex-1">
+            <span className="block text-base font-semibold">Create a new ticket</span>
+            <span className="mt-0.5 block text-sm text-muted-foreground">
+              Track related work separately with context from {ticket.key}. {ticket.key} stays done.
+            </span>
+          </span>
+          <ChevronRightIcon />
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function FollowUp({ id, ticketKey, signed, change, onGitHub, cancel }: {
+  id: number; ticketKey: string; signed: Signed; change: Change_; onGitHub: boolean; cancel: () => void;
 }) {
   return (
-    <section aria-labelledby="follow-up">
-      <h2 id="follow-up" className="text-sm font-semibold">Follow up</h2>
-      {merged && (
-        <p className="mt-1 max-w-160 text-sm text-muted-foreground">
-          This ticket's change has merged. To change something about it, say what: the ticket opens again and an agent
-          makes a new change on top. For new work, write a new ticket.{onGitHub && " Its issue reopens too."}
-        </p>
-      )}
-      <Say label="Say what to change" hint="Only the change: the ticket already holds what was wanted." button="Follow up"
+    <section aria-labelledby="follow-up" className="border-t border-border pt-3">
+      <h2 id="follow-up" className="font-semibold">Reopen {ticketKey}</h2>
+      <p className="mt-1 max-w-160 text-sm text-muted-foreground">
+        The agent will continue work on this ticket.{onGitHub && " Its GitHub issue will reopen too."}
+      </p>
+      <Say label="Say what to change" button="Reopen ticket" primary cancel={cancel}
            busyButton="Sending…" said="Follow-up sent. The ticket is open again."
            onSay={(body) => asOwner(signed, () => change(() => api.followUp(id, body)))} />
     </section>

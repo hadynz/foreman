@@ -213,7 +213,11 @@ export type TicketCost = {
   output_tokens:number; cached_tokens:number;
 };
 
+export type FollowUpContext = {
+  key: string; title: string; wanted: string; done_when: string; comments: Pick<Comment, "who" | "body">[];
+};
 export type Ticket = TicketRow & TicketChoice & {
+  follow_up_context: FollowUpContext | null;
   cost?: TicketCost;
   url: string;                 // the ticket's issue on its source, or empty
   pictures?: Picture[];        // the pictures pasted with its text
@@ -250,6 +254,7 @@ export type Phase = {
     repository. `repo_id` says which repository of the project the ticket or idea works in, and may be left out when
     the project has one. */
 export type NewTicket = Partial<TicketChoice> & {
+  follow_up_from?: number;
   project_id?: number; repo_id?: number;
   title: string; wanted: string; done_when: string; start: boolean; approval: boolean; kind?: "ship" | "idea";
   priority?: boolean;

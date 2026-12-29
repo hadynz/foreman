@@ -132,6 +132,10 @@ reasoning level. Their reported level stays unknown because earlier versions did
 Runs of checks recorded before the factory told apart checks that never started stay as they were
 recorded: the run report shows them as failed, not as checks that could not run.
 
+You can [follow up](../concepts/tickets.md#after-a-ticket-is-done) on tickets that were already
+done before the update. Foreman saves the original context in the store when you create a
+linked ticket. Existing drafts and earlier follow-ups keep their own text unchanged.
+
 The run report can estimate older unpriced turns from their recorded model and tokens.
 Past names, missing logs, unobserved check details and cache writes that were never saved
 cannot be recovered by the update.

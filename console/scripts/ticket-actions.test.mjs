@@ -84,12 +84,41 @@ test("a draft's actions sheet starts it, and a done ticket's sheet leads to its 
   await sheet.waitFor({ state: "hidden" });
   await bar.getByText("Done", { exact: true }).waitFor({ timeout: 60_000 });
 
-  // Once done, Start is gone and Follow up brings its box into view with the cursor in it.
+  // Once done, both entry points offer the same choice. Reopen still focuses the box.
   await open();
   assert.equal(await sheet.getByRole("menuitem", { name: "Start", exact: true }).count(), 0);
   await sheet.getByRole("menuitem", { name: "Follow up" }).click();
   await sheet.waitFor({ state: "hidden" });
+  const menu = page.getByRole("menu", { name: "Follow up" });
+  await menu.getByRole("menuitem", { name: /Create a new ticket/ }).waitFor();
+  await menu.getByRole("menuitem", { name: /Reopen this ticket/ }).click();
   const box = page.getByLabel("Say what to change");
   await page.waitForFunction(() => document.activeElement?.tagName === "TEXTAREA");
   assert.equal(await box.evaluate((el) => el === document.activeElement), true);
+  await page.locator("#ticket-follow-up").getByRole("button", { name: "Cancel" }).click();
+  await box.waitFor({ state: "hidden" });
+
+  // Creating another ticket leaves this one done. Its original text is separate from the new request.
+  for (const start of [false, true]) {
+    await page.getByRole("button", { name: "Follow up", exact: true }).click();
+    await menu.getByRole("menuitem", { name: /Create a new ticket/ }).click();
+    await page.getByText("Context from " + ticket.key, { exact: true }).click();
+    await page.getByText(ticket.wanted, { exact: true }).waitFor();
+    await page.getByText("Final report", { exact: true }).waitFor();
+    const title = start ? "Add an address" : "Add a phone number";
+    await page.getByLabel("Title", { exact: true }).fill(title);
+    const wanted = page.getByLabel("What is wanted", { exact: true });
+    assert.equal(await wanted.inputValue(), "");
+    await wanted.fill("Show it beside the contact link.");
+    await page.getByRole("button", { name: start ? "Start" : "Save as draft", exact: true }).click();
+    await page.getByRole("heading", { name: title, exact: true }).waitFor();
+    await page.locator("[data-slot=confirmation]").getByText(start ? /added to the queue/ : /saved as a draft/).waitFor();
+    const child = (await (await page.request.get(engine.base + "/api" + new URL(page.url()).pathname)).json()).ticket;
+    assert.equal(child.parent.id, ticket.id);
+    assert.equal(child.follow_up_context.wanted, ticket.wanted);
+    assert.equal(child.state === "draft", !start);
+    await page.getByRole("link", { name: "Filed from " + ticket.key, exact: false }).click();
+    await bar.getByText("Done", { exact: true }).waitFor();
+    await page.getByRole("link", { name: new RegExp(title) }).waitFor();
+  }
 });

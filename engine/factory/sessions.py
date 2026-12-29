@@ -591,6 +591,8 @@ def ticket(store: Store, session: sqlite3.Row) -> dict:
     out["pictures"] = [_picture(p) for p in view["pictures"]]
     out["branch"] = session["branch"]
     out["open_tickets"] = beside
+    if view["follow_up_context"]:
+        out["follow_up_context"] = view["follow_up_context"]
     if view["kind"] == "idea":
         out |= settled(view)
     return out
