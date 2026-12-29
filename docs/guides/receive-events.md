@@ -29,6 +29,9 @@ use an HTTPS address reachable from the Engine. Use a receiver you trust with ti
 4. Start a draft ticket. The receiver prints the JSON, and Settings shows a successful delivery
    with HTTP 204. Stop the receiver with Ctrl+C and remove the address when finished.
 
+For **Foreman updated**, expect the ticket, project and repository fields to be null.
+The path is `/setup/about`. The event goes out only after a successful install.
+
 For your own receiver, calculate HMAC-SHA256 over the exact bytes of the POST body using the
 signing key as UTF-8 text. Compare `sha256=` followed by the lowercase hex digest with
 `X-Foreman-Signature` using a constant-time comparison before parsing the JSON. A signature

@@ -28,6 +28,11 @@ The Console shows the running **version** and the short commit SHA of the build,
 **Update available** appears above the version. Select either link to open **Settings → About**.
 Select **Foreman** to see how this version was installed and when it was built.
 
+When a manual or automatic update succeeds, Foreman sends a push notification with the
+running version and build to your registered devices. Tap it to open **Settings → About**.
+Under **Settings → Notifications**, turn **Foreman updated** off or on. It starts on.
+Finding an available update, rolling back or restarting does not send this notification.
+
 The commands below use the default names: the container `factory` and the volume `factory-data`.
 
 When updating a factory with existing projects, issue sync keeps accepting the same

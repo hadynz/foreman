@@ -353,7 +353,8 @@ that it does not file the same thing twice.
 A **notification** is a message from the factory to you. It opens the page it is about. There is
 one kind for each thing worth telling: a question, a choice, a change waiting for approval, a
 session that stopped, a merge, a usage limit, something that failed after a merge, a finished run
-review, a repository's image that could not be built. You can turn each kind off in the Console
+review, a repository's image that could not be built, or a successful Foreman update.
+You can turn each kind off in the Console
 under Settings → Notifications
 ([Settings](../reference/settings.md)). Home lists everything that waits for you, each with its
 next step.

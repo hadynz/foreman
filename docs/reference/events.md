@@ -150,6 +150,22 @@ See [Receive events](../guides/receive-events.md) for how to check the signature
 }
 ```
 
+## Foreman updated
+
+```json
+{
+  "kind": "update",
+  "at": "2026-12-21T14:30:00Z",
+  "key": null,
+  "title": null,
+  "project": null,
+  "repository": null,
+  "state": null,
+  "sentence": "Foreman updated",
+  "path": "/setup/about"
+}
+```
+
 ## A ticket changed state
 
 ```json

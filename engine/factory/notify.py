@@ -19,6 +19,8 @@ from factory.store import now
 if TYPE_CHECKING:
     from factory.engine import Engine
 
+UPDATE_LINK = "/setup/about"
+
 KINDS = {
     "question": "An agent asks you something",
     "choice": "An agent left you a choice",
@@ -29,6 +31,7 @@ KINDS = {
     "after_merge": "Something failed after a merge",
     **{k: v for item in modules.PACKAGES for k, v in item.notifications.items()},
     "image": "A repository's image could not be built",
+    "update": "Foreman updated",
 }
 
 

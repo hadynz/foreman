@@ -40,6 +40,7 @@ const ABOUT: Record<string, string> = {
   after_merge: "The factory watches what runs on the main branch after a merge. It never starts, stops or repeats any of it.",
   review: "Its findings and the tickets it suggests are on the Run review page.",
   image: "Its sessions keep the last image that built, or the workbench. You are told once for each version of a setup script that fails.",
+  update: "You’re told when a manual or automatic update succeeds.",
 };
 const ABOUT_ANY = "Pushed to your devices when it happens.";
 

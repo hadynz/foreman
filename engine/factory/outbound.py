@@ -48,6 +48,9 @@ def previews() -> dict[str, dict]:
     }
     examples = {}
     for kind in KINDS:
+        if kind == "update":
+            examples[kind] = _body(kind, "2026-12-21T14:30:00Z", notify.UPDATE_LINK, None, None)
+            continue
         ticket = {"key": "T-42", "title": "Show the next watering day", "state": states.get(kind, "working")}
         if kind == "review":
             ticket.update(key="R-42", title="Run review, 2026-12-21")
@@ -112,6 +115,8 @@ def enqueue(conn: sqlite3.Connection, kind: str, at: str, ticket_id: int | None,
     ).fetchone()
     # Only paths we build here. Neither a notification's free text nor an absolute address can escape.
     path = f"/tickets/{ticket_id}" if ticket else f"/setup/projects/{repo['id']}" if repo else "/"
+    if kind == "update":
+        path = notify.UPDATE_LINK
     body = _body(kind, at, path, ticket, repo)
     event_id = secrets.token_hex(16)
     for row in addresses:

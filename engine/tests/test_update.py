@@ -13,7 +13,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from factory import update, version
+from factory import __version__, notify, update, version
 from factory.api import REQUEST_HEADER, create_app
 from factory.config import store_file
 from factory.engine import Engine
@@ -562,6 +562,68 @@ def published_factory(desk, monkeypatch):
     monkeypatch.setattr(version, "_docker", lambda engine: docker)
     registry(monkeypatch)
     return docker
+
+
+@pytest.mark.parametrize("automatic", [False, True], ids=["manual", "automatic"])
+def test_successful_install_pushes_once_even_across_restarts(desk, monkeypatch, automatic):
+    import pywebpush
+
+    engine = desk.engine
+    docker = published_factory(desk, monkeypatch)
+    sent = []
+    monkeypatch.setattr(pywebpush, "webpush", lambda **kwargs: sent.append(json.loads(kwargs["data"])))
+    device = {"subscription": {"endpoint": "https://device.invalid", "keys": {}}}
+    assert desk.http.post("/api/push/devices", json=device).is_success
+    if automatic:
+        assert desk.http.post("/api/settings", json={"version_auto_update": True}).is_success
+
+    async def install():
+        await version.due(engine)
+        assert version.view(engine)["newer"]["build"] == NEW
+        if automatic:
+            assert engine._next_session() is None
+        else:
+            await version.start(engine)
+        await asyncio.gather(*engine.beside)
+        assert update.state(engine.data_dir)["running"]
+        assert await notify.push_new(engine) == {}
+
+    asyncio.run(install())
+    assert update.run(docker, "factory", "sha256:new", sleep=lambda _: None)
+    monkeypatch.setattr(version, "_docker", lambda _: None)
+    for _ in range(2):
+        restarted = Engine(desk.store, engine.data_dir, versions=Versions(NEW))
+        asyncio.run(version.due(restarted))
+        asyncio.run(notify.push_new(restarted))
+    assert len(sent) == 1
+    assert sent[0]["title"] == f"Foreman updated to v{__version__} · {NEW}"
+    assert sent[0]["link"] == "/setup/about"
+
+
+def test_update_switch_mutes_success_without_replaying_it_when_enabled(desk):
+    kinds = desk.http.get("/api/settings").json()["kinds"]
+    assert {"kind": "update", "label": "Foreman updated"} in kinds
+    assert desk.http.post("/api/settings", json={"muted_kinds": ["update"]}).is_success
+    data = desk.engine.data_dir
+    update.end(data, OLD, NEW, True, "Updated.")
+    asyncio.run(version.due(Engine(desk.store, data, versions=Versions(NEW))))
+    assert desk.http.post("/api/settings", json={"muted_kinds": []}).is_success
+    asyncio.run(version.due(Engine(desk.store, data, versions=Versions(NEW))))
+    assert asyncio.run(notify.push_new(desk.engine)) == {}
+    update.end(data, NEW, "def4567", True, "Updated again.")
+    asyncio.run(version.due(Engine(desk.store, data, versions=Versions("def4567"))))
+    with desk.store.read() as conn:
+        [waiting] = conn.execute("SELECT * FROM notifications WHERE pushed_at IS NULL")
+        assert "def4567" in waiting["title"]
+
+
+def test_no_update_notification_for_rollback_or_an_unrelated_build(store, tmp_path):
+    update.end(tmp_path, OLD, NEW, False, "Rolled back.")
+    asyncio.run(version.due(Engine(store, tmp_path, versions=Versions(OLD))))
+    update.end(tmp_path, OLD, NEW, True, "A previous install.")
+    asyncio.run(version.due(Engine(store, tmp_path, versions=Versions("def4567"))))
+    with store.read() as conn:
+        assert not notify.listing(conn)["notifications"]
 
 
 def test_automatic_install_waits_for_idle_then_holds_the_queue_until_restart(desk, monkeypatch):
