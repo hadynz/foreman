@@ -31,6 +31,9 @@ added, and is named after it.
 **Ticket**
 : One unit of work, stating what done looks like. Tickets hold the intent.
 
+**Acceptance criterion**
+: One identifiable part of what the owner wants, tied to the words it came from.
+
 **Ticket source**
 : A system tickets come from: GitHub Issues, Jira, or the Console itself.
 
@@ -177,6 +180,10 @@ cache, and its cost in money when the program gives one.
 **Evidence**
 : What an agent shows to back its claim about its work: what it saw, what it ran, and what it
 could not check. It is the agent's claim, not proof; the checks decide pass or fail.
+
+**Assessment**
+: The agent's account of one acceptance criterion for a particular version of the work,
+with its supporting files, explanation and gaps.
 
 **Baseline**
 : The Before file an agent explicitly links to an After file for comparison. Several results

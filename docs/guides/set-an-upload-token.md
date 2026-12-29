@@ -14,8 +14,10 @@ With an upload token, the pictures and recordings an agent attaches are shown in
 itself. Without one they are still listed there with their captions, and you see them on the
 ticket in the Console. This is optional. [Evidence](../concepts/evidence.md) explains how it works.
 
-The token changes which files appear on GitHub. Capture details, comparison links and reuse
-explanations stay private either way. Explaining reuse never uploads a file again. Keep private information out of files, names and captions.
+The token changes which files appear on GitHub. Capture details, comparison links, reuse
+explanations, criteria and [assessments](../concepts/evidence.md#assessments) stay private
+either way. Explaining reuse never uploads a file again. Keep private information out of
+files, names and captions.
 
 The token is needed because GitHub takes an upload from a person's token and refuses one from a
 GitHub App, which is what the factory signs in as. Importing issues, assigning work and posting comments

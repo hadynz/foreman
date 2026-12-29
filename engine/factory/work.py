@@ -24,6 +24,7 @@ from datetime import UTC, datetime, timedelta
 from factory import (
     builds,
     check_starts,
+    criteria,
     evidence,
     floor,
     modules,
@@ -984,6 +985,7 @@ def edit_ticket(
             ticket_id,
         ),
     )
+    criteria.retire_changed_sources(conn, ticket_id)
     if write:
         to_issue(conn, ticket_id, "issue_text")
 

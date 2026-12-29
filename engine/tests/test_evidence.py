@@ -736,3 +736,237 @@ def test_reuse_refuses_a_delayed_request_after_a_push_or_turn_end(factory):
             evidence.reuse(conn, session, movie, B, "Same order")
     with factory.store.read() as conn:
         assert not conn.execute("SELECT * FROM evidence_reuse").fetchall()
+
+
+CRITERIA = "/session-api/criteria"
+PROPOSE, REPORT = CRITERIA + "/propose", CRITERIA + "/report"
+WORDS = dict(wording="Private item", source_ref="wanted", source_words="Make it so.")
+EARLY = dict(ticket_round=1, target_commit=None)
+
+
+def post(client, path, **body):
+    reply = client.post(path, json=body)
+    assert reply.status_code == 200, reply.text
+    return reply.json()
+
+
+def test_criteria_reading_list_survives_replacement_and_keeps_report_target_separate(factory, monkeypatch, capsys):
+    owner = f"/api/tickets/{factory.ticket_id}/criteria"
+    client = turn(factory)
+    done = "Keep the same book order.\nKeep titles readable with large text."
+    design = "Choose revision 2 with percentages instead of page numbers."
+    with factory.store.write() as conn:
+        work.edit_ticket(conn, factory.ticket_id, "Reading list", "Refresh on phone.", done)
+        conn.execute("UPDATE tickets SET approval = 1")
+        for rev in (1, 2):
+            conn.execute("INSERT INTO previews (id, ticket_id, rev, path, created_at) VALUES (?, ?, ?, ?, ?)",
+                         (rev, factory.ticket_id, rev, f"private-{rev}", now()))
+        work.comment(conn, factory.ticket_id, "owner", "Sam", "Is this revision 2?", preview_id=2)
+        chosen = work.comment(conn, factory.ticket_id, "owner", "Sam", design, preview_id=2)
+    source = f"comment:{chosen}"
+
+    def request(method, path, body=None):
+        return client.request(method, path, json=body).raise_for_status().json()
+
+    monkeypatch.setattr(cli, "_call", request)
+    cli.main(["criteria", "list", "--json"])
+    initial = json.loads(capsys.readouterr().out)
+    assert initial["sources"][source] == design and initial["structure"] == "missing"
+    cli.main(["criteria", "propose", "--round", "1", "--target", "none", "--source", source,
+              "--quote", design, "--wording", "Show revision 2 on phones"])
+    assert capsys.readouterr().out == "Criterion ID 1 v1\n"
+    for line in done.splitlines():
+        post(factory.web, owner, wording=line, source_ref="done_when", source_words=line)
+    phone = dict(state="clean", scenario="Phone")
+    before = attach(client, **phone, role="before", commit_id=MAIN, preview_id=1)
+    pic = attach(client, **phone, role="after", commit_id=A, before_id=before, preview_id=2)
+    movie = attach(client, **phone, role="after", commit_id=A, name="refresh.webm")
+    factory.open()
+    with factory.store.write() as conn:
+        conn.execute("UPDATE changes SET head_commit = ?", (A,))
+    first = dict(criterion_id=1, version=1, ticket_round=1, target_commit=A, result="partly_demonstrated",
+                 explanation="Private phone picture", gaps="Recheck the test setup.", file_ids=[pic, movie])
+    post(client, REPORT, **first)
+    view = factory.web.get(owner).json()
+    item, order, large = view["criteria"]
+    assert item["authority"] == "proposed" and item["assessment"]["gaps"] == first["gaps"]
+    assert order["assessment"] is large["assessment"] is None
+    post(factory.web, owner + "/confirm", criterion_id=1, version=1)
+    assert factory.web.get(owner).json()["criteria"][0]["assessment"] == item["assessment"]
+    with factory.store.write() as conn:
+        conn.execute("UPDATE changes SET head_commit = ?", (B,))
+        conn.execute("UPDATE sessions SET state = 'done', key_hash = NULL")
+    assert client.get(CRITERIA).status_code == 401
+    resumed = turn(factory)
+    store = Store(factory.store.path)
+    store.migrate()
+    client = TestClient(create_app(store, engine=Engine(store, factory.engine.data_dir)), headers=resumed.headers)
+    assert client.post(REPORT, json=first).status_code == 409
+    view = client.get(CRITERIA).json()
+    assert view["criteria"][0]["assessment"] is None and view["target_commit"] == B
+    assert view["history"] == [item["assessment"] | {"reason": "earlier_revision"}]
+    latest = attach(client, **phone, role="after", before_id=before, commit_id=B, preview_id=2)
+    output = attach(client, role="verification", name="order.txt", state="clean", commit_id=B,
+                    data=base64.b64encode(b"Seabird, Moonrise, The Orchard").decode())
+    args = ["criteria", "report", "--round", "1", "--target", B, "--version", "1"]
+    cli.main([*args, "--id", "1", "--result", "demonstrated", "--explanation", "Progress in percent",
+              "--file", str(latest), "--file", str(movie)])
+    reason = "Only test setup changed since A. All three positions match."
+    for ids in ((movie, output), (output, movie)):
+        cli.main([*args, "--id", "2", "--result", "demonstrated", "--explanation", reason,
+                  "--file", str(ids[0]), "--file", str(ids[1])])
+    cli.main([*args, "--id", "3", "--result", "unverified", "--explanation", "No device", "--gaps", "Large text"])
+    cli.main(["criteria", "list"])
+    shown = capsys.readouterr().out
+    assert shown.count("Assessment ID 3\n") == 2 and "unverified: No device" in shown and A in shown and B in shown
+    assert f"Evidence ID {movie}  Captured on: {A}" in shown
+    view = factory.web.get(owner).json()
+    assert view == client.get(CRITERIA).json() and len(view["history"]) == 1
+    assert [i["authority"] for i in view["criteria"]] == ["confirmed", "owner", "owner"]
+    assert [i["assessment"]["file_ids"] for i in view["criteria"]] == [[movie, latest], [movie, output], []]
+    assert all(i["assessment"]["target_commit"] == B for i in view["criteria"])
+    assert view["criteria"][1]["assessment"]["explanation"] == reason
+    with store.read() as conn:
+        assert not conn.execute("SELECT * FROM evidence_reuse").fetchall()
+        assert conn.execute("SELECT count(*) FROM criterion_reports").fetchone()[0] == 4
+        assert not conn.execute("PRAGMA foreign_key_check").fetchall()
+    facts = {item["id"]: item["review"] for item in client.get(ROUTE).json()["evidence"]}
+    assert facts[movie]["commit_id"] == A and facts[latest]["before_id"] == facts[pic]["before_id"] == before
+    factory.send()
+    assert all("Private" not in text and design not in text and reason not in text for text in factory.app.texts())
+    ticket = factory.web.get(f"/api/tickets/{factory.ticket_id}").json()["ticket"]
+    assert ticket["approval"] and ticket["done_when"] == done and len(ticket["comments"]) == 2
+
+
+def test_empty_text_exception_owner_order_changes_and_retirement_keep_history(factory):
+    client = turn(factory)
+    owner = f"/api/tickets/{factory.ticket_id}/criteria"
+    empty = client.get(CRITERIA).json()
+    assert not empty["has_done_when"] and empty["done_when"] == "" and empty["structure"] == "missing"
+    assert post(client, PROPOSE, **EARLY, **WORDS) == post(client, PROPOSE, **EARLY, **WORDS)
+    post(factory.web, owner, wording="Fix the spelling", source_ref="clarification", source_words="Text only")
+    post(factory.web, owner + "/order", ids=[2, 1])
+    assert factory.web.post(owner + "/order", json={"ids": [1, 1]}).status_code == 409
+    ref = dict(criterion_id=1, version=1)
+    report = EARLY | ref | dict(result="demonstrated", explanation="Corrected spelling.",
+                                not_applicable_reason="Text only, no behaviour changed.")
+    post(client, REPORT, **report)
+    post(client, REPORT, **(report | {"explanation": "Updated the example too."}))
+    post(client, REPORT, **report)  # a delayed retry must not replace the latest report
+    view = factory.web.get(owner).json()
+    assert [r["id"] for r in view["criteria"]] == [2, 1]
+    assert view["criteria"][1]["assessment"]["explanation"] == "Updated the example too."
+    assert view["history"][0]["reason"] == "superseded"
+    corrected = WORDS | ref | {"source_words": "Make it"}
+    assert post(factory.web, owner + "/correct", **corrected) == {"id": 1, "version": 2}
+    assert factory.web.post(owner + "/correct", json=corrected).status_code == 409
+    assert client.post(REPORT, json=report).status_code == 409
+    view = client.get(CRITERIA).json()
+    assert view["criteria"][1]["authority"] == "owner" and view["criteria"][1]["assessment"] is None
+    assert view["earlier_versions"][0]["source_words"] == WORDS["source_words"]
+    assert len(view["history"]) == 2 and all(r["reason"] == "earlier_wording" for r in view["history"])
+    post(client, REPORT, **(report | {"version": 2}))
+    with factory.store.write() as conn:
+        work.edit_ticket(conn, factory.ticket_id, "New title", "Make it so.", "Other text")
+        assert len(conn.execute("SELECT * FROM criteria WHERE retired_at IS NULL").fetchall()) == 2
+        work.edit_ticket(conn, factory.ticket_id, "New title", "Replace that text.", "Other text")
+        work.edit_ticket(conn, factory.ticket_id, "New title", "Make it so.", "Other text")
+    view = client.get(CRITERIA).json()
+    assert [r["id"] for r in view["criteria"]] == [2]
+    assert view["history"][0]["not_applicable_reason"] == report["not_applicable_reason"]
+    post(factory.web, owner + "/retire", criterion_id=2, version=1)
+    assert client.get(CRITERIA).json()["structure"] == "missing"
+
+
+def test_private_criteria_reject_foreign_items_files_and_claims_of_authority(factory):
+    owner = f"/api/tickets/{factory.ticket_id}/criteria"
+    client = turn(factory)
+    with factory.store.write() as conn:
+        project = conn.execute("SELECT project_id FROM tickets").fetchone()[0]
+        other = work.add_ticket(conn, project, "Hidden", "Hidden words", "", "Sam", True)
+        work.comment(conn, other, "owner", "Sam", "Hidden words")
+        work.comment(conn, factory.ticket_id, "agent", "Fake", "Made up")
+    foreign = turn(factory, other, "different")
+    secret = post(foreign, PROPOSE, **EARLY, wording="Hidden", source_ref="wanted", source_words="Hidden words")
+    file_id = attach(foreign, name="hidden.txt")
+    own = post(client, PROPOSE, **EARLY, **WORDS)
+    report = EARLY | dict(criterion_id=own["id"], version=1, result="unverified", explanation="No device")
+    assert "Hidden" not in client.get(CRITERIA).text
+    assert client.post(owner + "/confirm", json={"criterion_id": own["id"], "version": 1}).status_code == 401
+    assert factory.web.get(CRITERIA).status_code == 401
+    token = post(factory.web, "/api/tokens", name="script", scope="write")["token"]
+    script = TestClient(factory.web.app, headers={"Authorization": f"Bearer {token}"})
+    assert script.get(owner).status_code == script.post(owner, json=WORDS).status_code == 403
+    assert "Private item" not in script.get(f"/api/tickets/{factory.ticket_id}").text
+    for bad in (dict(authority="confirmed"), dict(author="Sam"), dict(source_ref="clarification"),
+                dict(source_ref="comment:1", source_words="Hidden words"),
+                dict(source_ref="comment:2", source_words="Made up"), dict(source_words="invented"),
+                dict(ticket_id=other)):
+        assert client.post(PROPOSE, json=WORDS | EARLY | bad).status_code == 400
+    for bad in (dict(version=True), dict(file_ids=[2**63]), dict(criterion_id=False), dict(authority="owner"),
+                dict(result="passed"), dict(explanation=" "), dict(not_applicable_reason=" ")):
+        assert client.post(REPORT, json=report | bad).status_code == 400
+    for field, value in (("file_ids", [file_id]), ("criterion_id", secret["id"])):
+        unknown = [999] if field == "file_ids" else 999
+        errors = [client.post(REPORT, json=report | {field: i}) for i in (value, unknown)]
+        assert errors[0].is_error and errors[0].json() == errors[1].json() and "Hidden" not in errors[0].text
+    for target in (dict(ticket_round=2), dict(target_commit=B)):
+        assert client.post(REPORT, json=report | target).status_code == 409
+        assert client.post(PROPOSE, json=WORDS | EARLY | target).status_code == 409
+    available = attach(client)
+    missing = attach(client)
+    with factory.store.read() as conn:
+        Path(evidence.file(conn, missing)["path"]).unlink()
+    for bad in (dict(file_ids=[available, missing]), dict(file_ids=[available], not_applicable_reason="No files")):
+        assert client.post(REPORT, json=report | bad).status_code == 400
+    factory.open()
+    wrong = turn(factory, branch="wrong")
+    assert wrong.post(REPORT, json=report | dict(target_commit="abc")).status_code == 409
+    with factory.store.read() as conn:
+        assert not conn.execute("SELECT * FROM criterion_reports").fetchall()
+        assert not conn.execute("SELECT * FROM criterion_files").fetchall()
+        assert conn.execute("SELECT count(*) FROM criteria").fetchone()[0] == 2
+
+
+def test_criteria_follow_ups_and_unlabelled_legacy_files_with_modules_off(factory):
+    client = turn(factory)
+    with factory.store.write() as conn:
+        project = conn.execute("SELECT project_id FROM tickets").fetchone()[0]
+        for module in ("ideas", "browser", "machines", "reviews"):
+            conn.execute("INSERT OR REPLACE INTO module_switches VALUES (?, 0)", (module,))
+        path = factory.engine.data_dir / "old.txt"
+        path.write_text("old")
+        legacy = conn.execute(
+            "INSERT INTO evidence (ticket_id, name, caption, media_type, size, path, created_at) "
+            "VALUES (?, 'old.txt', '', 'text/plain', 3, ?, ?)", (factory.ticket_id, str(path), now()),
+        ).lastrowid
+    assert "factory criteria report" in client.get("/session-api/help").json()["text"]
+    assert "review" not in client.get(ROUTE).json()["evidence"][0]
+    item = post(client, PROPOSE, **EARLY, **WORDS)
+    report = EARLY | dict(criterion_id=item["id"], version=1, result="demonstrated", explanation="Checked")
+    assert client.post(REPORT, json=report | dict(file_ids=[legacy])).status_code == 400
+    file_id = attach(client)
+    post(client, REPORT, **report, file_ids=[file_id])
+    factory.open()
+    assert client.post(REPORT, json=report).status_code == 409
+    opened = client.get(CRITERIA).json()
+    assert opened["history"][0]["target_commit"] is None and opened["criteria"][0]["assessment"] is None
+    with factory.store.write() as conn:
+        conn.execute("UPDATE changes SET merged_at = ?", (now(),))
+        conn.execute("UPDATE sessions SET state = 'done', key_hash = NULL")
+        conn.execute("UPDATE tickets SET state = 'done'")
+        linked = work.add_ticket(conn, project, "Linked", "Work.", "", "Sam", True, follow_up_from=factory.ticket_id)
+        work.follow_up(conn, factory.ticket_id, "Sam", "One more change")
+    separate = turn(factory, linked, "new")
+    assert separate.get(ROUTE).json()["evidence"] == []
+    assert separate.get(CRITERIA).json()["criteria"] == [] and separate.get(CRITERIA).json()["history"] == []
+    assert separate.post(REPORT, json=report).status_code == 409
+    reopened = turn(factory, branch="second")
+    view = reopened.get(CRITERIA).json()
+    assert view["change_id"] is view["target_commit"] is view["criteria"][0]["assessment"] is None
+    assert view["ticket_round"] == 2 and view["history"][0]["reason"] == "earlier_round"
+    assert reopened.post(REPORT, json=report).status_code == 409
+    report["ticket_round"] = 2
+    assert reopened.post(REPORT, json=report | dict(file_ids=[file_id])).status_code == 400
+    post(reopened, REPORT, **report)
+    assert reopened.get(CRITERIA).json()["criteria"][0]["assessment"]["ticket_round"] == 2

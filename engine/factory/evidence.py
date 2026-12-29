@@ -143,6 +143,13 @@ def bind_change(conn: sqlite3.Connection, ticket_id: int, ticket_round: int, cha
     )
 
 
+def ensure_work(conn: sqlite3.Connection, ticket_id: int, ticket_round: int) -> None:
+    conn.execute(
+        "INSERT INTO evidence_work (ticket_id, ticket_round) VALUES (?, ?) ON CONFLICT DO NOTHING",
+        (ticket_id, ticket_round),
+    )
+
+
 def add(
     conn: sqlite3.Connection, folder: Path, session: sqlite3.Row, name: str, caption: str, data: bytes,
     details: Details | None = None,
@@ -169,10 +176,7 @@ def add(
             raise Refused("bad_work", "This turn does not belong to the current change.", 409)
     details = details or Details()
     details.check(conn, ticket_id, ticket_round)
-    conn.execute(
-        "INSERT INTO evidence_work (ticket_id, ticket_round) VALUES (?, ?) ON CONFLICT DO NOTHING",
-        (ticket_id, ticket_round),
-    )
+    ensure_work(conn, ticket_id, ticket_round)
     cur = conn.execute(
         "INSERT INTO evidence (ticket_id, session_id, name, caption, media_type, path, size, created_at) "
         "VALUES (?, ?, ?, ?, ?, '', ?, ?)",

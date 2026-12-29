@@ -122,6 +122,9 @@ holds no slot, so one waiting ticket never blocks the others.
    With `factory evidence list --review` it can also see which results match the revision
    under review. `factory evidence reuse` records why a clean result still applies to a
    particular later commit in this round. A new revision needs its own explanation.
+   Use `factory criteria list` to recover [assessments](evidence.md#assessments) and the
+   current target. A session can propose and assess items only on its own ticket.
+   Reporting an assessment leaves the turn running.
    For a [follow-up filed as a new ticket](tickets.md#after-a-ticket-is-done), `factory ticket show`
    quotes the earlier request, completion criteria and discussion, including the final report,
    as background before the current request. The new session has its own thread and branch.

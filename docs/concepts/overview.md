@@ -58,6 +58,10 @@ judge the result. You never read the code. AI coding agents do the work.
 You write a ticket. An agent works on it, shows evidence of what it did, and opens a change. The
 factory watches the change's checks and merges it when they pass, or waits for your approval.
 
+The agent can also [assess each criterion](evidence.md#assessments) privately. Changes to
+that list or its reports tell the Console to refresh the ticket. They leave the checks,
+approval and merge decision unchanged.
+
 The parts:
 
 - The **Engine** is the one long-running program. It decides what to work on, runs agent
