@@ -1,4 +1,5 @@
 /** CSS-pixel drawing primitives shared by the hinged mark, the bench and optional sketches. */
+import { isLight, onAppearance } from "../lib/theme";
 export type Point = [number, number];
 const { sin, cos, PI, hypot, min, max, round } = Math;
 export const tau = PI * 2;
@@ -62,17 +63,13 @@ const LIGHT: Record<string, string> = {
   "#baa1fa": "#7e52d8",
   "#b8a5ff": "#6b52d9",
 };
-const appearance = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: light)") : null;
 let light = false;
-/** Read the device's appearance: once for each painted frame, so that the whole frame is in one. */
+/** Read the shown appearance (the owner's choice, or the device's): once for each painted frame, so that the whole
+    frame is in one. */
 export function followDevice() {
-  light = !!appearance?.matches;
+  light = isLight();
 }
-/** Call `changed` when the device's appearance changes, for a drawing that is not repainted on every frame. */
-export function onAppearance(changed: () => void) {
-  appearance?.addEventListener("change", changed);
-  return () => appearance?.removeEventListener("change", changed);
-}
+export { onAppearance };
 /** A colour as it is drawn on this plane: its light pair on a light one. */
 export const shade = (s: string, onLight = light) => (onLight ? (LIGHT[s.slice(0, 7).toLowerCase()] ?? s) : s);
 export const alpha = (s: string, a: number) =>

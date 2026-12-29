@@ -1,4 +1,4 @@
-/* The Bench's own colours, in light and dark, following the device as the rest of the Console does. Every colour
+/* The Bench's own colours, in light and dark, following the owner's choice of Light, Dark or Auto as the rest of the Console does. Every colour
    in the Bench's styles is one of these; the drawing on its canvas has its own pair (`ink` in mark.ts). Colour keeps
    its meaning in both: amber waits on the owner, red failed, green is done, blue is working, mint is the Bench's own
    action colour. The dark plane is the Bench as it was first drawn. */
@@ -32,8 +32,10 @@
   --bn-sheet: #ffffff;     /* a phone's full-screen writing sheet, and its bars */
   --bn-sheet-bar: #f3f6f8;
 }
+/* A saved choice of Light or Dark (the `data-theme` on <html>, set by lib/theme.ts) wins over the device; with
+   none saved, the device decides. The dark values are written twice, once for each way to get here. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bn-plane: #0b0e11;
     --bn-dots: #9fb7ca55;
     --bn-fg: #eff5f6;
@@ -63,6 +65,36 @@
     --bn-sheet: #0b1014;
     --bn-sheet-bar: #141c22;
   }
+}
+:root[data-theme="dark"] {
+  --bn-plane: #0b0e11;
+  --bn-dots: #9fb7ca55;
+  --bn-fg: #eff5f6;
+  --bn-fg-2: #d1dce4;
+  --bn-muted: #a2b4c0;
+  --bn-faint: #748593;
+  --bn-mint: #80ecd2;
+  --bn-mint-hover: #a4f4e2;
+  --bn-on-mint: #072019;
+  --bn-mint-soft: #213934;
+  --bn-mint-track: #427e73;
+  --bn-knob: #c9d8e1;
+  --bn-knob-on: #92f4d7;
+  --bn-amber: #ffb365;
+  --bn-amber-ring: #ffb36577;
+  --bn-amber-glow: #ffb3654d;
+  --bn-bad: #ff9eaa;
+  --bn-info: #a1d9ff;
+  --bn-ok: #46c078;
+  --bn-sunk: #0b1014;
+  --bn-card: #141c22;
+  --bn-card-hi: #161e24;
+  --bn-hover: #202c34;
+  --bn-border: #303e47;
+  --bn-border-strong: #56626a;
+  --bn-tip: #152028f5;
+  --bn-sheet: #0b1014;
+  --bn-sheet-bar: #141c22;
 }
 
 /* The whole Home workspace is the Bench's plane. Keep the Console frame in its own colours. */

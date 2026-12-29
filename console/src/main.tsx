@@ -1,6 +1,7 @@
 import * as React from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
+import "./lib/theme"; // puts the owner's choice of Light or Dark on the page before anything is drawn
 import { DraftProvider } from "./bench/drafts";
 import { ConfirmationProvider } from "./components/confirmation";
 import { api, notSignedIn, type Meta, type Owner } from "./lib/api";

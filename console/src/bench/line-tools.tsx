@@ -2,7 +2,7 @@ import { ArrowLeft, Search, X } from "lucide-react";
 import { stationName, type Station } from "./line";
 import { Pager } from "./decisions";
 import { shade } from "./mark";
-import { useMedia } from "../lib/use-media";
+import { useLight } from "../lib/use-theme";
 
 type SearchProps = {
   name: string;
@@ -76,7 +76,7 @@ type KeyProps = {
 
 export function ProjectKey({ projects, locked, onLock, onPreview }: KeyProps) {
   // Each project's swatch is the hue its work is drawn in, on this plane.
-  const light = useMedia("(prefers-color-scheme: light)");
+  const light = useLight();
   return (
     <div className="bench-key" role="group" aria-label="Highlight a project">
       {projects.map((p) => (

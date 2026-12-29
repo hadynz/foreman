@@ -199,6 +199,11 @@ need you beside **Home**, then Setup, your name, **Sign out** and the version. A
 button says that something needs you, or that an update is available. Nothing is fixed to the
 bottom of the screen. A ticket's or an idea's page keeps its status and its actions at the top right.
 
+The Console is light or dark. Open your name's menu in the sidebar, or the menu on a phone, and under
+**Appearance** pick **Light**, **Dark** or **Auto**. **Auto**, the first choice, follows the setting of the
+device, and changes when the device does. The choice applies at once, on the Bench too, and is kept in
+that browser: another browser, or another device, has its own.
+
 While the queue is paused, every page shows a slim amber bar at the top, saying that no new work
 starts, and an amber outline round the window. Press **Resume** in the bar to turn the queue back
 on. The bar and the outline go away by themselves. The Bench shows them too.
