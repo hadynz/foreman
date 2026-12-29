@@ -205,8 +205,9 @@ any page by name.
   and **Agents** show how many tickets need you and how many are in progress.
 - Under **Factory**, open **Projects** to manage repositories, **Agents** to see who is working,
   or **Model routing** to choose which models to use.
-- Expand **Activity & reports** for **Activity**, **Builds**, **After the merge**,
-  **Routing report** and **Run review**. The report shows what happened on previous tickets.
+- Expand **Activity & reports** for **Activity**, **Velocity**, **Builds**, **After the merge**,
+  **Routing report** and **Run review**. Open [Velocity](accounts-and-usage.md#velocity)
+  to compare merged pull requests and agent time across days, weeks, months or years.
 - At the bottom right, **New** opens a menu. **New ticket** opens the ticket form.
   **Ideation** opens the new idea form. **Project** opens **Add repositories**.
   Each repository you add becomes a project. Features that are off stay out of the menu.

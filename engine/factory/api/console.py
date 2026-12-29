@@ -30,6 +30,7 @@ from factory import (
     routing_report,
     settings,
     tokens,
+    velocity,
     version,
     work,
 )
@@ -483,6 +484,15 @@ def mount(web: FastAPI, engine: Engine, require_owner: Callable[..., Owner]) -> 
             raise Refused("bad_state", f"`state` must be running, passed or failed. Got {body.state!r}.") from problem
         await after_merge.look_again(engine, ticket_id)
         return _view(ticket_id)
+
+    @web.get("/api/velocity")
+    def velocity_report(
+        period: str = "week", day: str | None = None, project_id: PositiveInt | None = None, owner: Owner = signed_in,
+    ):
+        """Changes merged and agent work on the factory's clock."""
+        with store.read() as conn:
+            conn.execute("BEGIN")
+            return velocity.report(conn, period, day, project_id, _labels())
 
     @web.get("/api/activity")
     async def activity(day: str | None = None, project_id: int | None = None, owner: Owner = signed_in):

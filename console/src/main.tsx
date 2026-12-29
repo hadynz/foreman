@@ -16,6 +16,7 @@ import { INTEGRATIONS, SETUP_PROJECTS, SETUP_PROVIDERS, SETUP_ABOUT, SETUP_ROUTI
 import { Agents } from "./pages/agents";
 import { ModelRouting } from "./pages/model-routing";
 import { Providers } from "./pages/accounts";
+import { Velocity } from "./pages/velocity";
 import { Activity } from "./pages/activity";
 import { AfterMergePage } from "./pages/after-merge";
 import { Claim } from "./pages/claim";
@@ -134,6 +135,7 @@ function page(path: string, signed: Signed) {
   if (path === "/stages") return <ByStage signed={signed} />;
   if (path === "/agents") return <Agents signed={signed} />;
   if (path === "/after-merge") return <AfterMergePage signed={signed} />;
+  if (path === "/velocity") return <Velocity signed={signed} />;
   if (path === "/activity") return <Activity signed={signed} />;
   if (path === "/routing") return <RoutingReport signed={signed} />;
   if (path === "/tickets") return <Tickets signed={signed} />;
