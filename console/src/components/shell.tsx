@@ -204,7 +204,7 @@ function Frame({ homeOverview, brand, title, crumbs, heading = true, views, acti
       {paused && <PausedOutline />}
       <div data-page-scroll className={cn("flex min-h-0 min-w-0 flex-1 flex-col max-md:overflow-y-auto max-md:pr-[env(safe-area-inset-right)] max-md:pl-[env(safe-area-inset-left)]",
         "max-md:motion-safe:transition-[translate,scale,opacity,border-radius] max-md:motion-safe:duration-200",
-        menu && "max-md:translate-x-[min(85vw,22rem)] max-md:scale-y-[0.965] max-md:rounded-3xl max-md:opacity-50 max-md:shadow-2xl")}>
+        menu && "max-md:translate-x-[min(85vw,22rem)] max-md:scale-y-[0.965] max-md:rounded-3xl max-md:opacity-50")}>
         {paused && <PausedBar signed={signed} onResumed={settings.reload} />}
         {signed.meta.dev && (
           <p role="note" className="border-b border-border bg-background px-4 py-1.5 text-xs text-muted-foreground">
@@ -236,7 +236,7 @@ function Frame({ homeOverview, brand, title, crumbs, heading = true, views, acti
           too, and the page behind keeps its place. */}
       <Dialog open={menu && !wide} onOpenChange={setMenu}>
         <DialogFrame dim={false} aria-describedby={undefined}
-                     className="inset-y-0 left-0 flex w-[min(85vw,22rem)] flex-col font-menu pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] motion-safe:data-[state=open]:animate-slide-in md:hidden">
+                     className="inset-y-0 left-0 flex w-[min(85vw,22rem)] flex-col font-menu shadow-menu pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] motion-safe:data-[state=open]:animate-slide-in md:hidden">
           <div className="flex shrink-0 items-center gap-3 py-4 pr-4 pl-6">
             <img src={foremanMark} alt="" className="size-7" />
             <DialogTitle className="min-w-0 flex-1 truncate text-2xl font-bold tracking-tight">Foreman</DialogTitle>

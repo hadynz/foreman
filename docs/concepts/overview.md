@@ -192,9 +192,12 @@ in the sidebar, or on a phone in the menu, when an update is available. Select i
 
 ### Finding your way around the Console
 
-On a phone, open the menu at the top left. On a larger screen the same choices are in the
-sidebar, and **Search or jump to** finds any page by name. A dot on the phone menu button
+On a phone, open the menu at the top left. A shadow separates the menu from the strip of
+your page on the right. Tap that strip to return to your place. A dot on the menu button
 means something needs you or an update is available.
+
+On a larger screen the same choices are in the sidebar, and **Search or jump to** finds
+any page by name.
 
 - **Home**, **Tickets**, **By stage** and **Ideas** are at the top. The counts beside **Home**
   and **Agents** show how many tickets need you and how many are in progress.
