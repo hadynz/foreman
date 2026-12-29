@@ -3,8 +3,7 @@
 // is put into the answer.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chromium } from "playwright";
-import { shot, startEngine } from "./harness.mjs";
+import { shot, startJourney } from "./harness.mjs";
 
 const picture = (text, colour) => `<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844">
   <rect width="390" height="844" fill="${colour}"/><text x="30" y="120" font-size="40" fill="white">${text}</text></svg>`;
@@ -12,9 +11,7 @@ const item = (id, name, caption, media_type) =>
   ({ id, name, caption, media_type, on_change: false, size: 1000, created_at: "2026-01-01T00:00:00Z", url: `/api/evidence/${id}` });
 
 async function ticketPage(t, viewport, put) {
-  const engine = await startEngine({ FACTORY_DEV: "1" });
-  const browser = await chromium.launch();
-  t.after(async () => { await browser.close(); await engine.stop(); });
+  const { engine, browser } = await startJourney(t, { FACTORY_DEV: "1" });
   const page = await browser.newPage({ viewport });
   page.setDefaultTimeout(6000);
   const post = async (path, data) => {

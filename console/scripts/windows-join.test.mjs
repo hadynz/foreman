@@ -2,14 +2,10 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { chromium } from "playwright";
-import { startEngine } from "./harness.mjs";
+import { startJourney } from "./harness.mjs";
 
 test("Windows quick setup warns on HTTP, reports a blocked install and keeps the manual form", async (t) => {
-  const engine = await startEngine({ FACTORY_DEV: "1" });
-  t.after(() => engine.stop());
-  const browser = await chromium.launch();
-  t.after(() => browser.close());
+  const { engine, browser } = await startJourney(t, { FACTORY_DEV: "1" });
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   page.setDefaultTimeout(10000);
   const claim = await page.request.post(engine.base + "/api/setup/claim", {

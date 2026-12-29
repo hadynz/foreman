@@ -2,8 +2,7 @@
 // large, and the pictures kept with the ticket or the comment they were sent with. A real Engine, a real browser.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chromium } from "playwright";
-import { shot, startEngine } from "./harness.mjs";
+import { shot, startJourney } from "./harness.mjs";
 
 /** The previews sit at the top of the box, inside its border, and are wide and low. */
 async function assertInside(preview, box, what) {
@@ -32,11 +31,8 @@ async function pastePicture(page, box, colour, name) {
 }
 
 test("pictures pasted into the Bench box, a comment and a reply are previewed, removed, opened and kept", async (t) => {
-  const engine = await startEngine({ FACTORY_DEV: "1" });
-  let browser, page;
-  t.after(async () => { await browser?.close(); await engine.stop(); });
-  browser = await chromium.launch();
-  page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
+  const { engine, browser } = await startJourney(t, { FACTORY_DEV: "1" });
+  const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
   page.setDefaultTimeout(8000);
   const post = async (path, data) => {
     const answer = await page.request.post(engine.base + path, { headers: { "X-Factory-Request": "1" }, data });
@@ -129,10 +125,7 @@ test("pictures pasted into the Bench box, a comment and a reply are previewed, r
 });
 
 test("on a phone the pictures have their own row above the hint, and still open large", async (t) => {
-  const engine = await startEngine({ FACTORY_DEV: "1" });
-  let browser;
-  t.after(async () => { await browser?.close(); await engine.stop(); });
-  browser = await chromium.launch();
+  const { engine, browser } = await startJourney(t, { FACTORY_DEV: "1" });
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   const page = await context.newPage();
   page.setDefaultTimeout(8000);
@@ -163,10 +156,7 @@ test("on a phone the pictures have their own row above the hint, and still open 
 });
 
 test("an answer to the agent's question, written on the Bench card, takes pictures too", async (t) => {
-  const engine = await startEngine({ FACTORY_DEV: "1" });
-  let browser;
-  t.after(async () => { await browser?.close(); await engine.stop(); });
-  browser = await chromium.launch();
+  const { engine, browser } = await startJourney(t, { FACTORY_DEV: "1" });
   const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
   page.setDefaultTimeout(8000);
   const post = async (path, data) => {

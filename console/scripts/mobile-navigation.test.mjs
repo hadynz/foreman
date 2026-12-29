@@ -1,13 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chromium } from "playwright";
-import { startEngine } from "./harness.mjs";
+import { startJourney } from "./harness.mjs";
 
 test("the phone's pages are behind the menu, and nothing is fixed below the page", async (t) => {
-  const engine = await startEngine({ FACTORY_DEV: "1" });
-  t.after(() => engine.stop());
-  const browser = await chromium.launch();
-  t.after(() => browser.close());
+  const { engine, browser } = await startJourney(t, { FACTORY_DEV: "1" });
   const page = await browser.newPage({
     viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true,
   });
@@ -114,10 +110,7 @@ test("the phone's pages are behind the menu, and nothing is fixed below the page
 });
 
 test("Home is the Bench, with the mark beside its name, and By stage is a page of its own", async (t) => {
-  const engine = await startEngine({ FACTORY_DEV: "1" });
-  t.after(() => engine.stop());
-  const browser = await chromium.launch();
-  t.after(() => browser.close());
+  const { engine, browser } = await startJourney(t, { FACTORY_DEV: "1" });
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const response = await page.request.post(engine.base + "/api/setup/claim", {
     headers: { "X-Factory-Request": "1" },
@@ -150,10 +143,7 @@ test("Home is the Bench, with the mark beside its name, and By stage is a page o
 });
 
 test("New offers the same destinations on phone and desktop, respecting the Ideas switch", async (t) => {
-  const engine = await startEngine({ FACTORY_DEV: "1" });
-  t.after(() => engine.stop());
-  const browser = await chromium.launch();
-  t.after(() => browser.close());
+  const { engine, browser } = await startJourney(t, { FACTORY_DEV: "1" });
   const page = await browser.newPage();
   const post = async (path, data) => {
     const response = await page.request.post(engine.base + path, { headers: { "X-Factory-Request": "1" }, data });

@@ -1,16 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chromium } from "playwright";
-import { shot, startEngine } from "./harness.mjs";
+import { shot, startJourney } from "./harness.mjs";
 
 test("the owner chooses Light, Dark or Auto, it holds across visits, and Auto follows the device", async (t) => {
-  const engine = await startEngine({ FACTORY_DEV: "1" });
-  t.after(() => engine.stop());
-  const browser = await chromium.launch();
-  t.after(() => browser.close());
+  const { engine, browser, cleanup } = await startJourney(t, { FACTORY_DEV: "1" });
   // The device is dark. What the page is painted with is read from the page itself.
   const context = await browser.newContext({ colorScheme: "dark", viewport: { width: 1280, height: 720 } });
-  t.after(() => context.close());
+  cleanup.defer(() => context.close());
   const page = await context.newPage();
   page.setDefaultTimeout(5000);
   const claim = await page.request.post(engine.base + "/api/setup/claim", {

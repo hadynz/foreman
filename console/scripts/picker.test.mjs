@@ -2,8 +2,7 @@
 // Engine has one fake model, so supply the catalogue and turn history at the API boundary.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chromium } from "playwright";
-import { shot, startEngine } from "./harness.mjs";
+import { shot, startJourney } from "./harness.mjs";
 
 const agents = [
   { name: "claude", label: "Claude Code", source: "account", other_levels: { haiku: [] }, any_model: false, levels: ["low", "high", "max"], models: [
@@ -19,10 +18,7 @@ const agents = [
 ];
 
 async function development(t) {
-  const engine = await startEngine({ FACTORY_DEV: "1" });
-  t.after(() => engine.stop());
-  const browser = await chromium.launch();
-  t.after(() => browser.close());
+  const { engine, browser } = await startJourney(t, { FACTORY_DEV: "1" });
   const page = await browser.newPage();
   page.setDefaultTimeout(5000);
   const post = async (path, data) => {

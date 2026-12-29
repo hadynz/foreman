@@ -11,6 +11,7 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
 
 const consoleDir = fileURLToPath(new URL("..", import.meta.url));
 const engineDir = join(consoleDir, "..", "engine");
@@ -36,6 +37,18 @@ async function freePort() {
   return port;
 }
 
+/** Stop the page's requests before stopping the Engine. Node skips later after hooks if one fails,
+    so register one stack that runs every cleanup in reverse order and still reports errors. */
+export async function startJourney(t, env = {}) {
+  const cleanup = new AsyncDisposableStack();
+  t.after(() => cleanup.disposeAsync());
+  const engine = await startEngine(env);
+  cleanup.defer(() => engine.stop());
+  const browser = await chromium.launch();
+  cleanup.defer(() => browser.close());
+  return { engine, browser, cleanup };
+}
+
 /** Start an Engine on a free port with an empty data folder, serving the built Console. `env` is added to its
     environment (FACTORY_DEV: "1" for development mode). The answer has:
       base        the Console's address
@@ -57,21 +70,27 @@ export async function startEngine(env = {}) {
 
   const gone = () => engine.exitCode !== null || engine.signalCode !== null;
 
-  // The Engine runs in its own process group, so whatever the command started stops with it.
+  // The shell can exit while uv and Python are still using the store. Their inherited
+  // output pipes keep "close" pending, and the group must still be killable until then.
+  let closed = false;
+  engine.once("close", () => { closed = true; });
   function signal(name) {
-    if (gone()) return;
+    if (closed) return;
     try { process.kill(-engine.pid, name); } catch { /* already gone */ }
   }
   const atExit = () => signal("SIGKILL"); // if this process is stopped before `stop` is called
   process.on("exit", atExit);
 
   async function stop() {
-    if (!gone()) {
-      const exited = once(engine, "exit");
+    if (!closed) {
+      const stopped = once(engine, "close");
       signal("SIGTERM");
       const timer = setTimeout(() => signal("SIGKILL"), 5_000);
-      await exited;
-      clearTimeout(timer);
+      try {
+        await stopped;
+      } finally {
+        clearTimeout(timer);
+      }
     }
     process.off("exit", atExit);
     await rm(dataDir, { recursive: true, force: true });

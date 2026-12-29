@@ -1,14 +1,10 @@
 // Turning a module off changes existing navigation too. A bookmarked page must not read its old routes.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chromium } from "playwright";
-import { startEngine } from "./harness.mjs";
+import { startJourney } from "./harness.mjs";
 
 test("module switches hide pages and stop their reads, including on direct visits", async (t) => {
-  const engine = await startEngine({ FACTORY_DEV: "1" });
-  t.after(() => engine.stop());
-  const browser = await chromium.launch();
-  t.after(() => browser.close());
+  const { engine, browser } = await startJourney(t, { FACTORY_DEV: "1" });
   const page = await browser.newPage();
   page.setDefaultTimeout(5000);
   const claim = await page.request.post(engine.base + "/api/setup/claim", {

@@ -2,8 +2,7 @@
 // ticket is a real one of the Engine's; what its agent attached is put into the answer, as the fake agent attaches none.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chromium } from "playwright";
-import { shot, startEngine } from "./harness.mjs";
+import { shot, startJourney } from "./harness.mjs";
 
 const picture = (text, colour) => `<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844">
   <rect width="390" height="844" fill="${colour}"/><text x="30" y="120" font-size="40" fill="white">${text}</text></svg>`;
@@ -16,15 +15,10 @@ const EVIDENCE = [
 ];
 
 async function owner(t, viewport) {
-  const engine = await startEngine({ FACTORY_DEV: "1" });
-  let browser, page;
-  t.after(async () => { // the page first: it keeps asking the Engine for the ticket through the routes below
-    await page?.unrouteAll({ behavior: "wait" });
-    await browser?.close();
-    await engine.stop();
-  });
-  browser = await chromium.launch();
-  page = await browser.newPage({ viewport });
+  const { engine, browser, cleanup } = await startJourney(t, { FACTORY_DEV: "1" });
+  const page = await browser.newPage({ viewport });
+  // Finish the page's pending ticket reads before closing the browser.
+  cleanup.defer(() => page.unrouteAll({ behavior: "wait" }));
   page.setDefaultTimeout(6000);
   const post = async (path, data) => {
     const answer = await page.request.post(engine.base + path, { headers: { "X-Factory-Request": "1" }, data });
