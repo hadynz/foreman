@@ -28,6 +28,9 @@ The Console shows the running **version** and the short commit SHA of the build,
 **Update available** appears above the version. Select either link to open **Settings → About**.
 Select **Foreman** to see how this version was installed and when it was built.
 
+An update keeps the history of check decisions. Earlier approvals do not carry over to a
+different commit, including one the factory made to bring a branch up to date.
+
 When a manual or automatic update succeeds, Foreman sends a push notification with the
 running version and build to your registered devices. Tap it to open **Settings → About**.
 Under **Settings → Notifications**, turn **Foreman updated** off or on. It starts on.

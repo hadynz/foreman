@@ -25,10 +25,11 @@ from __future__ import annotations
 import json
 import sqlite3
 from datetime import UTC, datetime, timedelta
+from itertools import groupby
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from factory import after_merge, clock, modules, settings, work
+from factory import after_merge, clock, modules, settings, verification, work
 from factory.agents import prices
 from factory.auth import Refused
 from factory.connectors.local import MAIN
@@ -307,6 +308,11 @@ def report(conn: sqlite3.Connection, review_id: int | None = None) -> str:
         "unreported": 0,
         "updates": 0,
         "conflicts": 0,
+        "withdrawn": 0,
+        "withdrawn_time": 0,
+        "before_approval": 0,
+        "unsupported": 0,
+        "rounds": 0,
         "not_started": 0,
         "stops": 0,
         "stopped_tickets": 0,
@@ -325,6 +331,13 @@ def report(conn: sqlite3.Connection, review_id: int | None = None) -> str:
         f"money: {totals['unpriced']}, using {totals['unpriced_input']} tokens in"
         + (f" ({totals['unpriced_input'] * 100 // totals['input']}% of all)" if totals["input"] else ""),
         f"- Time tickets waited on the owner: {_span(totals['owner'])}",
+        f"- Unsupported no-check approvals: {totals['unsupported']} in {totals['rounds']} "
+        f"check round{'' if totals['rounds'] == 1 else 's'} "
+        "(Foreman baseline: 3 in 47 rounds).",
+        f"- Conflict returns: {totals['before_approval']} before approval or on automatic merge. "
+        f"Approvals withdrawn for conflict: {totals['withdrawn']} "
+        f"({_span(totals['withdrawn_time'])} excluded from owner wait). "
+        f"Timing unrecorded: {totals['conflicts'] - totals['withdrawn'] - totals['before_approval']}.",
         f"- Sessions that stopped without finishing: {totals['failed']}",
         f"- Turns that ended without asking a question or reporting the work done: {totals['unreported']} "
         "(the first in a session is followed by a reminder in the same session)",
@@ -594,7 +607,7 @@ def _cost(turns: list[sqlite3.Row]) -> str:
 def _ticket(conn: sqlite3.Connection, ticket: sqlite3.Row, totals: dict, written: str) -> list[str]:
     ticket_id = ticket["id"]
     phases = conn.execute(
-        "SELECT at, state, by, why FROM ticket_phases WHERE ticket_id = ? ORDER BY id", (ticket_id,)
+        "SELECT id, at, state, by, why FROM ticket_phases WHERE ticket_id = ? ORDER BY id", (ticket_id,)
     ).fetchall()
     spent, working = _in_phases(phases, written)
     sessions = conn.execute(
@@ -621,7 +634,28 @@ def _ticket(conn: sqlite3.Connection, ticket: sqlite3.Row, totals: dict, written
     comments = conn.execute(
         "SELECT who, body, created_at FROM ticket_comments WHERE ticket_id = ? ORDER BY id", (ticket_id,)
     ).fetchall()
-    owner = sum(spent.get(state, 0) for state in OWNERS)
+    observations = conn.execute(
+        "SELECT v.* FROM verifications v JOIN changes c ON c.id = v.change_id WHERE c.ticket_id = ? ORDER BY v.id",
+        (ticket_id,),
+    ).fetchall()
+    repairs = {v["phase_id"] for v in observations if v["decision"] == "repair"}
+    withdrawn = 0
+    for before, after in zip(phases, phases[1:], strict=False):
+        if after["id"] in repairs:
+            if before["state"] == "approval":
+                withdrawn += seconds(before["at"], after["at"])
+                totals["withdrawn"] += 1
+            else:
+                totals["before_approval"] += 1
+    totals["withdrawn_time"] += withdrawn
+    # Older versions made this explicit claim in their approval comment without verifying it.
+    unsupported = sum(c["who"] == "factory" and c["body"].startswith("This repository has no checks.")
+                      and "waits for your approval" in c["body"] for c in comments)
+    unsupported += sum(v["decision"] == "approval" and
+                       (not v["main_commit"] or not v["head_commit"] or
+                        v["reason"] not in (verification.ABSENT, verification.PASSED)) for v in observations)
+    totals["unsupported"] += unsupported
+    owner = sum(spent.get(state, 0) for state in OWNERS) - withdrawn
     timed = [t for t in turns if timing.timed(t)]
     work_time = sum(working_seconds(t) for t in timed)
     missing = len(turns) - len(timed)
@@ -658,6 +692,17 @@ def _ticket(conn: sqlite3.Connection, ticket: sqlite3.Row, totals: dict, written
     lines.append("- Timeline, each move in order (UTC):" if phases else "- Timeline: none recorded")
     lines += _timeline(phases, written)
     lines.append(f"- Waited on the owner: {_span(owner)}")
+    if unsupported:
+        lines.append(f"- Unsupported no-check approvals: {unsupported}")
+    if withdrawn:
+        lines.append(f"- Approval withdrawn for conflict after {_span(withdrawn)} (excluded from owner wait).")
+    for _, group in groupby(observations, lambda v: (v["head_commit"], v["main_commit"], v["reason"], v["decision"])):
+        v, *repeats = group
+        count = f" ({len(repeats) + 1} reads)" if repeats else ""
+        lines.append(
+            f"- Verification {v['at']}, change {v['head_commit'][:12]}, main {v['main_commit'][:12] or 'unknown'}: "
+            f"{v['reason']} Decision: {v['decision']}{count}."
+        )
     waits = _owner_waits(phases, comments)
     lines += waits
     for comment in comments:
@@ -683,6 +728,7 @@ def _ticket(conn: sqlite3.Connection, ticket: sqlite3.Row, totals: dict, written
                 f"{change['lines_added']} lines added, {change['lines_removed']} removed"
             )
     checks = [r for r in runs if r["kind"] == "checks"]
+    totals["rounds"] += len(checks)
     if checks or any(change["check_rounds"] for change in changes):
         failed: dict[str, int] = {}
         tests: dict[str, dict[str, int]] = {}

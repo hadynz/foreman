@@ -4,7 +4,7 @@ When an agent reports its work done on a code host that can merge, its session i
 no slot) and its ticket waits on the change's checks. The Engine looks at them every few seconds:
 
 - still running            -> keep waiting; after an hour, ask the owner
-- none after three minutes -> the repository has no checks; treat as passed
+- none reported            -> verify against the repository and host, or retry and hold
 - any failed               -> wake the session with what failed, up to three times, then ask the owner.
                               It is told the failing tests by name and their error output, read from
                               the failed check's log (`factory.check_failures`). Only a new commit's
@@ -26,12 +26,7 @@ still apply on top: where it requires a person's approval, the merge is refused 
 When the code host will not merge a change whose checks passed, the factory finds out why (`_refused`):
 a change that only fell behind the main branch is brought up to date, checked again and merged, and
 one that conflicts with it goes back to its own session, with the files named. Neither ends the session.
-An owner's approval carries over such an update: the commit the factory made merges, once its checks
-pass, without asking the owner again (`_approved_by`).
-
-The owner approves one exact commit, the one they saw. The merge is asked for at that commit, and
-the code host refuses if the change has moved since. The one exception is the commit the factory itself
-makes by merging the main branch in cleanly after that approval: it adds nothing of the agent's. The
+The owner approves one exact commit. Even a clean update needs fresh checks and approval. The
 host may also merge or close a change independently. Keep reading it while waiting for approval and
 check again before each merge.
 """
@@ -48,7 +43,20 @@ from typing import TYPE_CHECKING
 
 import httpx
 
-from factory import after_merge, builds, check_failures, check_starts, floor, gate, hooks, images, notify, outbox, work
+from factory import (
+    after_merge,
+    builds,
+    check_failures,
+    check_starts,
+    floor,
+    gate,
+    hooks,
+    images,
+    notify,
+    outbox,
+    verification,
+    work,
+)
 from factory.auth import Refused
 from factory.connectors.base import Change, ChangeStatus, CodeHostError, Repo
 from factory.store import now
@@ -57,11 +65,8 @@ if TYPE_CHECKING:
     from factory.engine import Engine
 
 LOOK_EVERY = 20  # seconds between looks at the checks
-# ...while every waiting change is on a connection whose notifications are arriving and whose checks
-# pass (`factory.hooks`). A notification makes the look due at once; this pace still has to tell
-# "no checks after three minutes" from "still running", so it is not slower than this.
+# Notifications make a look due immediately. Poll as a fallback even on healthy connections.
 LOOK_EVERY_NOTIFIED = 120
-NO_CHECKS_AFTER = 180  # seconds with no check reported before the repository is taken to have none
 GIVE_UP_AFTER = 3600  # seconds of checks still running before the owner is asked
 MAX_ROUNDS = 3  # failed rounds of checks before the owner is asked
 FAILED = {"failure", "timed_out", "cancelled", "action_required", "startup_failure"}
@@ -185,7 +190,7 @@ async def _closed_while_stopped(engine: Engine, ticket_id: int) -> None:
             work.comment(conn, ticket_id, "factory", "Factory", _closure(host, status.actor))
 
 
-async def _still_open(engine: Engine, change: sqlite3.Row) -> bool:
+async def _still_open(engine: Engine, change: sqlite3.Row, against: str = "") -> bool:
     """Reconcile the host's decision. Only the unchanged open change may proceed."""
     ticket_id = change["ticket_id"]
     busy = f"merge:{ticket_id}"
@@ -206,7 +211,17 @@ async def _still_open(engine: Engine, change: sqlite3.Row) -> bool:
     elif status.state == "merged":
         await _finish(engine, change, status.merge_commit, actor, external=status)
     elif status.head_commit != change["head_commit"]:
-        _stop(engine, change, "The change moved on the code host. Its new commit has not been checked by Foreman.")
+        reason = "The change moved on the code host. Its new commit has not been checked by Foreman."
+        with engine.store.write() as conn:
+            if not _current(conn, change):
+                return False
+            conn.execute("UPDATE changes SET checks = '[]' WHERE id = ?", (change["id"],))
+            verification.record(conn, change, status.base_commit, reason, "replaced")
+        _stop(engine, change, reason)
+    elif status.state != "open":
+        raise ValueError(verification.HOST)
+    elif against and status.base_commit and against != status.base_commit:
+        _uncertain(engine, change, against, verification.MAIN)
     else:
         return True
     return False
@@ -234,26 +249,121 @@ async def _merge_warning(engine: Engine, change: sqlite3.Row, repo: Repo, status
     return words
 
 
-async def _look(engine: Engine, change: sqlite3.Row) -> None:
-    if not await _still_open(engine, change) or change["state"] == "approval":
-        return
+def _uncertain(engine: Engine, change: sqlite3.Row, main: str, reason: str) -> None:
+    """Withdraw any approval and count consecutive uncertain reads, including across restarts."""
+    with engine.store.write() as conn:
+        if not _current(conn, change):
+            return
+        previous = verification.latest(conn, change["id"], change["head_commit"])
+        attempt = 1
+        if previous and previous["phase_id"] == change["phase"] and previous["decision"] == "retry":
+            attempt += previous["attempt"]
+        if change["state"] == "approval":
+            work.set_state(conn, change["ticket_id"], "checks", why=reason)
+        builds.watching(conn, change)
+        conn.execute("UPDATE changes SET checks = '[]' WHERE id = ?", (change["id"],))
+        stop = attempt >= verification.LIMIT
+        verification.record(conn, change, main, reason, "stop" if stop else "retry", attempt)
+    if stop:
+        _stop(engine, change, f"{reason} Check the change and its checks on the code host.")
+
+
+async def _look(engine: Engine, change: sqlite3.Row, owner: str | None = None) -> bool:
+    """A poll and a press of Approve must not act on overlapping observations."""
+    busy = f"verify:{change['ticket_id']}"
+    if busy in engine.busy:
+        return False
+    engine.busy.add(busy)
+    try:
+        if not await _still_open(engine, change):
+            return False
+        if change["state"] == "approval":
+            with engine.store.read() as conn:
+                current = verification.requested(conn, change["ticket_id"], change["head_commit"])
+            if not current:
+                _uncertain(engine, change, "", verification.SUPERSEDED)
+                return False
+        return bool(await _checked(engine, change, owner))
+    except (CodeHostError, httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
+        _uncertain(engine, change, "", verification.HOST)
+        if owner:
+            raise Refused("host_unreachable", verification.HOST, 503) from None
+        return False
+    finally:
+        engine.busy.discard(busy)
+
+
+async def _checked(engine: Engine, change: sqlite3.Row, owner: str | None) -> bool | None:
     repo, host = engine.repo_and_host(change["repo_id"])
     commit = change["head_commit"]
-    if snapshot := getattr(host, "check_snapshot", None):
-        runs, details = await snapshot(repo, commit, json.loads(change["checks"] or "[]"))
-    else:
-        runs = await host.checks(repo, commit)
-        details = await _checks_ran(host, repo, commit, runs) if runs else []
+    main = ""
+    issue = verification.UNAVAILABLE
+    try:
+        if snapshot := getattr(host, "check_snapshot", None):
+            runs, details = await snapshot(repo, commit, json.loads(change["checks"] or "[]"))
+        else:
+            runs = await host.checks(repo, commit)
+            details = await _checks_ran(host, repo, commit, runs) if runs else []
+        if not isinstance(runs, list) or not isinstance(details, list):
+            raise ValueError
+        if any(r.get("commit", commit) != commit or r.get("head_sha", commit) != commit for r in runs + details):
+            issue = verification.OLD
+            raise ValueError
+        known = {"completed", "requested", "queued", "pending", "waiting", "in_progress", "running"}
+        if any(not isinstance(r["name"], str) or not r["name"] or r["status"] not in known for r in runs):
+            raise ValueError
+        running = any(r["status"] != "completed" for r in runs)
+        failed = [r for r in runs if r.get("conclusion") in FAILED]
+        if not running and not failed and any(r["conclusion"] not in ("success", "neutral", "skipped") for r in runs):
+            raise ValueError
+        # A visible failure (including a job denied a runner) keeps its own handling.
+        if not failed and not running:
+            issue = verification.MAIN
+            main, conflicts = await verification.compare(engine, change, repo, host)
+            if conflicts is not None:
+                if not await _still_open(engine, change, main):
+                    return
+                _conflicts(engine, change, list(conflicts), main)
+                engine.poke()
+                return
+            issue = verification.UNAVAILABLE
+            if runs and (missing := getattr(host, "missing_checks", None)):
+                if await missing(repo, main, {r["name"] for r in runs}):
+                    _uncertain(engine, change, main, "Required checks are missing for this revision.")
+                    return
+            if not runs:
+                issue = (verification.PENDING if json.loads(change["checks"] or "[]")
+                         else await verification.empty(engine, repo, host, commit, main))
+                if issue != verification.ABSENT:
+                    _uncertain(engine, change, main, issue)
+                    return
+    except (OSError, RuntimeError, httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
+        _uncertain(engine, change, main, issue)
+        return
+    if main and change["state"] == "checks" and not await _still_open(engine, change, main):
+        return
     encoded = json.dumps(runs)
     with engine.store.write() as conn:
         if not _current(conn, change):
             return
-        # Another look may have finished while we waited. Identical reports need no list refresh.
-        stored = conn.execute("SELECT checks FROM changes WHERE id = ?", (change["id"],)).fetchone()
-        if stored["checks"] != encoded:
+        if change["state"] == "approval" and (running or failed):
+            work.set_state(conn, change["ticket_id"], "checks", why="The checks changed during approval.")
+            change = conn.execute(_WAITING + " AND t.id = ?", (change["ticket_id"],)).fetchone()
+            owner = None
+        if change["checks"] != encoded:
             conn.execute("UPDATE changes SET checks = ? WHERE id = ?", (encoded, change["id"]))
-        builds.watching(conn, change)  # one run per commit watched; a new push starts a new one
-        builds.observed(conn, change, details)
+        if change["state"] == "checks":
+            builds.watching(conn, change)
+            builds.observed(conn, change, details)
+        last = verification.latest(conn, change["id"], commit)
+        if not runs:
+            verification.record(conn, change, main, verification.ABSENT, "verified")
+        elif last and (last["attempt"] or last["reason"] == verification.ABSENT):
+            verification.record(conn, change, main, "Checks reported for this revision.", "reported")
+    if change["state"] == "approval":
+        if owner:
+            return await _merge(engine, change, owner, main)
+        return
     age = _age(change["checks_since"])
     ticket_id = change["ticket_id"]
     # A change that touches its repository's setup script has that script built once, as a
@@ -278,16 +388,15 @@ async def _look(engine: Engine, change: sqlite3.Row) -> None:
                 check_starts.ran_again(conn, repo.id)  # its checks ran: the repository's queue goes on
 
     if not runs:
-        if age < NO_CHECKS_AFTER or trying:
+        if trying:
             return
-        concluded("done", "This repository has no checks.")
-    elif any(run["status"] != "completed" for run in runs):
+        concluded("done", verification.ABSENT)
+    elif running:
         if age > GIVE_UP_AFTER:
             concluded("failed", "The checks were still running after an hour.")
             _stop(engine, change, "The checks were still running after an hour.")
         return
     else:
-        failed = [run for run in runs if run["conclusion"] in FAILED]
         if failed:
             said = check_starts.never_started(failed, details)
             if said is not None:
@@ -308,20 +417,10 @@ async def _look(engine: Engine, change: sqlite3.Row) -> None:
         concluded("done")
     touches = await _floor(engine, change, repo)
     if needs_approval(bool(change["approval"]), touches):
-        # The owner approved it before the factory merged the main branch in: it merges as theirs, unless
-        # the update made it touch more of the floor than they saw, or broke its setup script's trial.
-        approver = _approved_by(change)
-        if approver:
-            with engine.store.read() as conn:
-                seen = conn.execute("SELECT floor FROM tickets WHERE id = ?", (ticket_id,)).fetchone()["floor"]
-            if set(touches) <= set(json.loads(seen or "[]")) and not (tried and tried["state"] == "failed"):
-                await _merge_approved(engine, change, approver)
-                return
-        if not await _still_open(engine, change):
-            return
-        words = "The checks passed." if runs else "This repository has no checks."
-        if approver:
-            words += " Since the main branch was merged in, it is not only what you approved, so it asks again."
+        basis = verification.PASSED if runs else verification.ABSENT
+        words = basis
+        if change["main_updates"]:
+            words += " The revision changed when main was merged in, so it asks again."
         if touches:
             words += f" The change touches the safety floor ({'; '.join(touches)})."
         if tried:
@@ -333,34 +432,11 @@ async def _look(engine: Engine, change: sqlite3.Row) -> None:
                 return
             conn.execute("UPDATE tickets SET floor = ? WHERE id = ?", (json.dumps(touches), ticket_id))
             work.set_state(conn, ticket_id, "approval")
+            verification.record(conn, change, main, basis, "approval")
             work.comment(conn, ticket_id, "factory", "Factory", f"{words} It waits for your approval.")
             notify.about(conn, "approval", ticket_id, words)
         return
-    await _merge(engine, change, work.FACTORY)
-
-
-def _approved_by(change: sqlite3.Row) -> str | None:
-    """Who approved this change, when the factory has only merged the main branch into it cleanly since
-    (`_brought_up_to_date`): the owner chose that such a change merges without being approved again.
-    None for any other commit, such as one the agent pushed."""
-    if change["approved_by"] and change["approved_commit"] == change["head_commit"]:
-        return change["approved_by"]
-    return None
-
-
-async def _merge_approved(engine: Engine, change: sqlite3.Row, approver: str) -> None:
-    """The checks passed on a commit the factory made from one the owner approved: merge it as theirs."""
-    if not await _merge(engine, change, approver):
-        return  # refused again, or held: the ticket's thread already says why
-    with engine.store.write() as conn:
-        work.comment(
-            conn,
-            change["ticket_id"],
-            "factory",
-            "Factory",
-            "The checks passed on the updated commit. You approved this change before the factory merged the "
-            "main branch into it, and nothing else changed, so it merged without asking you again.",
-        )
+    await _merge(engine, change, work.FACTORY, main)
 
 
 async def _checks_ran(host, repo: Repo, commit: str, runs: list[dict]) -> list[dict]:
@@ -549,11 +625,11 @@ def _could_not_run(
         notify.about(conn, "stopped", ticket_id, words)
 
 
-async def _merge(engine: Engine, change: sqlite3.Row, by: str) -> bool:
+async def _merge(engine: Engine, change: sqlite3.Row, by: str, main: str = "") -> bool:
     """Re-read before attempting a merge, and after a refusal in case someone else won the race."""
     from factory import intake  # noqa: PLC0415 - intake also reconciles externally merged changes
 
-    if not await _still_open(engine, change):
+    if not await _still_open(engine, change, main):
         return False
     if not await intake.may_merge(engine, change["repo_id"], change["ticket_id"]):
         return False
@@ -570,20 +646,19 @@ async def _merge(engine: Engine, change: sqlite3.Row, by: str) -> bool:
         engine.busy.discard(busy)
     if merged is None:
         if await _still_open(engine, change):
-            await _refused(engine, change, by)
+            await _refused(engine, change)
         return False
     return await _finish(engine, change, merged, by)
 
 
-async def _refused(engine: Engine, change: sqlite3.Row, by: str) -> None:
+async def _refused(engine: Engine, change: sqlite3.Row) -> None:
     """The code host would not merge a change that is still open at the commit that was checked.
 
     Most often the main branch moved on while it waited: other changes merged first. Which of three
     it was is found in the gate's own copy of the repository, and the ticket's thread says which:
 
     - it only fell behind -> the factory merges the main branch into it, sends that to the code
-                             host and checks it again; it then merges as any change does. One the
-                             owner had approved (`by`) merges too, without asking them again
+                             host and checks it again, including any required approval
     - it conflicts        -> its own session is woken with the files in conflict, to settle them
     - neither             -> the code host's own rules held it: the owner is asked, as before
 
@@ -624,20 +699,16 @@ async def _refused(engine: Engine, change: sqlite3.Row, by: str) -> None:
                 "branch and has no conflict. The code host's own rules may ask for more, such as a person's review.",
             )
         elif found.state == "conflict":
-            _conflicts(engine, change, list(found.files))
+            _conflicts(engine, change, list(found.files), await gate.head(place, repo.main_branch) or "")
         else:
-            await _brought_up_to_date(engine, change, repo, found.commit, by)
+            await _brought_up_to_date(engine, change, repo, found.commit)
     finally:
         engine.busy.discard(busy)
     engine.poke()  # a woken session is queued to carry on
 
 
-async def _brought_up_to_date(engine: Engine, change: sqlite3.Row, repo: Repo, commit: str, by: str) -> None:
-    """The main branch was merged into the change cleanly: send it on, and check it again.
-
-    A change waiting for approval reaches here only when the owner (`by`) has just approved it; one
-    that was approved and brought up to date before carries that approval on. Either way the approval
-    moves to the new commit, which then merges once its checks pass."""
+async def _brought_up_to_date(engine: Engine, change: sqlite3.Row, repo: Repo, commit: str) -> None:
+    """Send the new revision on. Neither checks nor approval carry over."""
     ticket_id, main = change["ticket_id"], repo.main_branch
     sent = await engine.forward(repo.id, change["branch"])
     if sent != "sent":
@@ -653,36 +724,38 @@ async def _brought_up_to_date(engine: Engine, change: sqlite3.Row, repo: Repo, c
         f"There was no conflict: the factory brought the change up to date with {main} (commit {commit[:12]}) "
         "and is running its checks again."
     )
-    approver = by if change["state"] == "approval" else _approved_by(change)
-    if approver:
-        words += (
-            " You approved the change, and the only new thing is the main branch, merged in without a conflict: "
-            "once they pass, it merges without asking you again."
-        )
-    else:
-        words += " Once they pass, it merges."
+    if change["state"] == "approval":
+        words += " You will need to approve the new revision."
     with engine.store.write() as conn:
         if not _current(conn, change):
             return
         conn.execute(
             "UPDATE changes SET head_commit = ?, checks_since = ?, checks = '[]', main_updates = main_updates + 1, "
-            "approved_by = ?, approved_commit = ? WHERE id = ?",
-            (commit, now(), approver, commit if approver else None, change["id"]),
+            "approved_by = NULL, approved_commit = NULL WHERE id = ?",
+            (commit, now(), change["id"]),
         )
         if change["state"] != "checks":
             work.set_state(conn, ticket_id, "checks")
         work.comment(conn, ticket_id, "factory", "Factory", words)
 
 
-def _conflicts(engine: Engine, change: sqlite3.Row, files: list[str]) -> None:
+def _conflicts(engine: Engine, change: sqlite3.Row, files: list[str], main: str) -> None:
     """The change conflicts with the main branch: its own session settles it, told which files."""
     ticket_id = change["ticket_id"]
+    if change["main_updates"] + change["main_conflicts"] >= MAX_ROUNDS:
+        _stop(engine, change, f"{NOT_MERGED}: repeated conflicts with the main branch.")
+        return
     listed = "\n".join(f"- {name}" for name in files) or "- (git named no file)"
     with engine.store.write() as conn:
         if not _current(conn, change):
             return
         session = _parked(conn, ticket_id)
-        if session is None:
+        previous = conn.execute(
+            "SELECT 1 FROM verifications WHERE change_id = ? AND head_commit = ? AND main_commit = ? "
+            "AND decision = 'repair'", (change["id"], change["head_commit"], main)
+        ).fetchone()
+        if session is None or previous:
+            verification.record(conn, change, main, verification.CONFLICT, "stop")
             reason = f"{NOT_MERGED}: it conflicts with the main branch, in:\n{listed}\n"
         else:
             conn.execute("UPDATE changes SET main_conflicts = main_conflicts + 1 WHERE id = ?", (change["id"],))
@@ -696,7 +769,9 @@ def _conflicts(engine: Engine, change: sqlite3.Row, files: list[str]) -> None:
                 "UPDATE sessions SET state = 'queued', reported_done = 0, pending_message = ? WHERE id = ?",
                 (message + work.pull_first(change), session["id"]),
             )
-            work.set_state(conn, ticket_id, "working")
+            builds.concluded(conn, change["id"], "cancelled", verification.CONFLICT)
+            work.set_state(conn, ticket_id, "working", why=verification.CONFLICT)
+            verification.record(conn, change, main, verification.CONFLICT, "repair")
             work.comment(
                 conn,
                 ticket_id,
@@ -764,21 +839,14 @@ async def approve(engine: Engine, ticket_id: int, commit: str, owner: str) -> No
             "The change has moved since you looked at it. Look at it again, then approve what you see.",
             409,
         )
-    try:
-        merged = await _merge(engine, change, owner)
-    except (CodeHostError, httpx.HTTPError) as problem:
-        message = "The code host could not confirm the change. Refresh the ticket before trying again."
-        raise Refused("host_unreachable", message, 503) from problem
+    merged = await _look(engine, change, owner)
     if not merged:
         with engine.store.read() as conn:
             now_in = conn.execute("SELECT state FROM tickets WHERE id = ?", (ticket_id,)).fetchone()["state"]
         if now_in == "checks":
-            message = (
-                "The main branch moved on, so the factory brought the change up to date and is checking it again. "
-                "Your approval holds: it merges once the checks pass, without asking you again."
-            )
+            message = "The change needs fresh checks. Review it and approve the new revision when they finish."
             raise Refused("change_updated", message, 409)
         if now_in == "working":
-            message = "The change conflicts with the main branch. It went back to the agent to settle."
+            message = "The change went back to the agent. Refresh the ticket to see why."
             raise Refused("change_conflicts", message, 409)
         raise Refused("not_waiting", "The change could not be approved. Refresh the ticket to see what happened.", 409)

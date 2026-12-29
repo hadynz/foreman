@@ -196,7 +196,7 @@ export type Check = {
 /** `url` is empty for a repository kept on the server. `body` is Markdown. `merged_at` is null until it merges. */
 export type Change = {
   branch: string; host_number: number | null; url: string; title: string; body: string; head_commit: string; created_at: string;
-  checks: Check[]; merged_at: string | null;
+  checks: Check[]; verification: string; can_approve: boolean; merged_at: string | null;
 };
 /** `on_change`: the code host has the file too, so the pull request shows it. */
 export type Evidence = {

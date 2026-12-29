@@ -513,3 +513,40 @@ def test_a_large_github_log_keeps_the_first_error_outside_the_rolling_tail(monke
     for log in (streamed, github._bounded_log(text)):
         excerpt = check_failures.read(log)["output"]
         assert excerpt.startswith("RuntimeError: Event loop is closed") and excerpt.endswith("749 passed\ncleanup")
+
+
+def test_github_verifies_branch_requirements_and_both_revisions_before_declaring_absence(store, tmp_path):
+    host = Engine(store, tmp_path).code_host(_connection(store, "github"))
+    repo = Repo(1, "sam/demo", "main")
+    branch = {"commit": {"sha": "base"}, "protected": False}
+    empty = {"total_count": 0, "check_suites": []}
+
+    def replies(*data):
+        host._call = AsyncMock(side_effect=[httpx.Response(200, json=item) for item in data])
+
+    replies(branch, empty, empty)
+    assert not asyncio.run(host.checks_expected(repo, "head", "base"))
+    assert [call.args[1] for call in host._call.await_args_list] == [
+        "/repos/sam/demo/branches/main",
+        "/repos/sam/demo/commits/head/check-suites?per_page=1",
+        "/repos/sam/demo/commits/base/check-suites?per_page=1",
+    ]
+    replies(branch, empty, {"total_count": 1, "check_suites": [{"status": "queued"}]})
+    assert asyncio.run(host.checks_expected(repo, "head", "base"))
+    replies(dict(branch, protected=True))
+    assert asyncio.run(host.checks_expected(repo, "head", "base"))
+    replies(dict(branch, protection={"required_status_checks": {"contexts": ["Lint", "Build"]}}))
+    assert asyncio.run(host.missing_checks(repo, "base", {"Build"}))
+    replies(branch)
+    with pytest.raises(ValueError):
+        asyncio.run(host.checks_expected(repo, "head", "newer"))
+    replies(branch, {})
+    with pytest.raises(KeyError):
+        asyncio.run(host.checks_expected(repo, "head", "base"))
+
+
+def test_github_does_not_pass_an_incomplete_list_of_checks(store, tmp_path):
+    host = Engine(store, tmp_path).code_host(_connection(store, "github"))
+    host._call = AsyncMock(return_value=httpx.Response(200, json={"total_count": 1, "check_runs": []}))
+    with pytest.raises(ValueError, match="incomplete"):
+        asyncio.run(host.check_snapshot(Repo(1, "sam/demo", "main"), "head"))

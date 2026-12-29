@@ -34,6 +34,7 @@ from factory import (
     providers,
     routing,
     settings,
+    verification,
 )
 from factory.auth import Refused
 from factory.check_activity import classify as check_activity
@@ -1392,11 +1393,24 @@ def ticket_view(conn: sqlite3.Connection, ticket_id: int, engine=None) -> dict:
         ticket["project"] = ticket["project_id"] = ticket["repo"] = ticket["repo_id"] = None
     del ticket["project_ideas"]
     change = conn.execute(
-        "SELECT branch, host_number, url, title, body, head_commit, created_at, checks, merged_at FROM changes "
+        "SELECT id, branch, host_number, url, title, body, head_commit, created_at, checks, merged_at FROM changes "
         "WHERE ticket_id = ? ORDER BY id DESC LIMIT 1",
         (ticket_id,),
     ).fetchone()
-    ticket["change"] = dict(change) | {"checks": json.loads(change["checks"])} if change else None
+    ticket["change"] = None
+    if change:
+        shown = dict(change)
+        last = verification.latest(conn, shown.pop("id"), change["head_commit"])
+        shown["checks"] = json.loads(change["checks"])
+        shown["verification"] = ""
+        if last and last["decision"] != "reported" and last["reason"] != verification.PASSED:
+            shown["verification"] = verification.message(last)
+        shown["can_approve"] = ticket["state"] == "approval" and verification.requested(
+            conn, ticket_id, change["head_commit"]
+        )
+        if ticket["state"] == "approval" and not shown["can_approve"]:
+            shown["verification"] = verification.SUPERSEDED
+        ticket["change"] = shown
     ticket["approval"] = bool(ticket["approval"])
     ticket["priority"] = bool(ticket["priority"])
     ticket["prototype_first"] = bool(ticket["prototype_first"])
