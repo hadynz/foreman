@@ -6,7 +6,6 @@ import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { api, type ActivityItem } from "../lib/api";
 import { navigate, useLocation } from "../lib/router";
 import { useLoaded } from "../lib/use-loaded";
-import { when } from "../lib/utils";
 import { Loaded } from "../components/loaded";
 import { canFollow, Shell, type Signed } from "../components/shell";
 import { type Tone } from "../components/ui/badge";
@@ -45,14 +44,6 @@ function dayInWords(day: string) {
   const time = new Date(`${day}T00:00:00Z`);
   if (Number.isNaN(time.getTime())) return day;
   return time.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-}
-
-/** A time of day on the Engine's clock: "14:05". On this device's clock when the Engine's zone is not known. */
-function clock(at: string, minutes: number | null) {
-  const time = new Date(at);
-  if (minutes === null || Number.isNaN(time.getTime())) return when(at);
-  return new Date(time.getTime() + minutes * 60000)
-    .toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" });
 }
 
 /** The page's own address for a day and a project. Today and every project are what it shows with nothing asked. */
@@ -113,7 +104,7 @@ export function Activity({ signed }: { signed: Signed }) {
               <p className="px-3 py-6 text-center font-medium">A quiet day: nothing happened{project !== ALL && " in this project"}.</p>
             ) : (
               <Rows ordered label="Activity">
-                {items.map((item, n) => <Happened key={`${item.at} ${n}`} item={item} zone={zone} signed={signed} />)}
+                {items.map((item, n) => <Happened key={`${item.at} ${n}`} item={item} signed={signed} />)}
               </Rows>
             )}
           </ListBox>
@@ -126,11 +117,13 @@ export function Activity({ signed }: { signed: Signed }) {
 /* The colour of the dot beside what happened: amber where the owner was waited on, or a limit was reached. */
 const TONES: Partial<Record<ActivityItem["kind"], Tone>> = { question: "warning", limit: "warning" };
 
-/** One thing that happened: when, the sentence, its project and ticket. The whole row opens the page that shows it. */
-function Happened({ item, zone, signed }: { item: ActivityItem; zone: number | null; signed: Signed }) {
+/** One thing that happened: when, the sentence, its project and ticket. The whole row opens the page that shows it.
+    The time is the Engine's, said with the distance from UTC that held at that moment, so a day across a change of
+    the clocks reads as its clock did; hovering it names that zone. */
+function Happened({ item, signed }: { item: ActivityItem; signed: Signed }) {
   return (
     <ListRow tone={TONES[item.kind] ?? "secondary"} markClass="sm:w-12"
-             mark={<time dateTime={item.at}>{clock(item.at, zone)}</time>} title={item.text} wrap
+             mark={<time dateTime={item.at} title={item.zone}>{item.time}</time>} title={item.text} wrap
              project={item.project ?? ""} endClass="sm:w-16"
              end={item.ticket_key ? <span className="truncate font-mono text-sm text-muted-foreground">{item.ticket_key}</span> : null}
              to={item.link.startsWith("/") && canFollow(signed.meta.modules, item.link, item.ticket_kind) ? item.link : undefined} />

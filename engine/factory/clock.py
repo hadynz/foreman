@@ -53,9 +53,10 @@ def midnight(day: date, where: tzinfo | None) -> datetime:
     return datetime.combine(day, time.min, tzinfo=where)
 
 
-def says(where: tzinfo | None) -> str:
-    """A zone as a name and its distance from UTC now, such as `NZDT (+13:00)`."""
-    local = now(where)
+def says(where: tzinfo | None, moment: datetime | None = None) -> str:
+    """A zone as a name and its distance from UTC now, such as `NZDT (+13:00)`; or at a moment, which
+    across a change of the clocks can be another (`NZST (+12:00)`)."""
+    local = moment.astimezone(where) if moment else now(where)
     offset = local.strftime("%z")
     return f"{local.tzname()} ({offset[:3]}:{offset[3:]})"
 

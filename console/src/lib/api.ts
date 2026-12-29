@@ -428,6 +428,8 @@ export type ActivityItem = {
   at: string; kind: "phase" | "session" | "change" | "after_merge" | "job" | "question" | "answer" | "limit" | "setting";
   project: string | null; project_id: number | null; ticket_id: number | null; ticket_key: string | null;
   text: string; link: string;
+  /** When, on the factory's clock ("16:19"), and the zone that clock was in at that moment ("NZST (+12:00)"). */
+  time: string; zone: string;
 };
 /** One of the Engine's days, newest first. `timezone` is the zone that day is counted in. */
 export type ActivityDay = { day: string; timezone: string; project_id: number | null; items: ActivityItem[] };

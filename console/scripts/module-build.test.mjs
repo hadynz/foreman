@@ -49,8 +49,8 @@ test("the Console builds with no optional UI directories", async (t) => {
     "/api/overview": { needs_you: [], working: [], suggested: [] }, "/api/tickets": { tickets: [] },
     "/api/notifications": { notifications: [], unread: 0 }, "/api/sessions": { sessions: [] },
     "/api/activity": { day: "2026-12-20", items: [
-      { kind: "job", text: "Past job", at: "2026-12-20T10:30:00Z", link: "/builds?id=7" },
-      { kind: "phase", text: "Past ticket", at: "2026-12-20T11:30:00Z", link: "/tickets/3" },
+      { kind: "job", text: "Past job", at: "2026-12-20T10:30:00Z", time: "23:30", zone: "NZDT (+13:00)", link: "/builds?id=7" },
+      { kind: "phase", text: "Past ticket", at: "2026-12-20T11:30:00Z", time: "00:30", zone: "NZDT (+13:00)", link: "/tickets/3" },
     ] },
     "/api/projects": { projects: [] }, "/api/accounts": { accounts: [] }, "/api/connections": { connections: [] },
   };

@@ -150,6 +150,9 @@ is spending tokens.
 The Engine adds usage up by ticket, project, kind of work, agent and day. A day is a calendar day in
 the factory's time zone, which you choose under **Settings → General → Time zone**. Until you choose
 one, it is the server's time zone. The cost API counts each turn on the day it started.
+**Activity** uses the same days. It shows each time as that zone's clock read it at that moment, so a
+day in the other season, or one when the clocks changed, keeps its own times. Hover over a time to see
+its zone, such as NZST (+12:00).
 
 An assessment is separate from a session turn. Foreman keeps any usage the provider
 reports for it with the routing decision. The turn totals cover the work itself.
