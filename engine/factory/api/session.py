@@ -12,7 +12,7 @@ from collections.abc import Callable
 from fastapi import FastAPI, Request
 from pydantic import BaseModel, StrictInt
 
-from factory import evidence, gate, guide, modules, sessions
+from factory import criteria, evidence, gate, guide, modules, sessions
 from factory.auth import Refused
 from factory.engine import Engine
 
@@ -95,6 +95,18 @@ def mount(web: FastAPI, engine: Engine) -> Callable[[Request], sqlite3.Row]:
     async def choice(body: ChoiceBody, request: Request):
         sessions.leave_choice(store, session_of(request), body.question, body.options)
         return {"message": "Left for the owner to decide. It does not hold up your work: carry on."}
+
+    @web.get("/session-api/criteria")
+    async def list_criteria(request: Request):
+        return sessions.list_criteria(store, session_of(request))
+
+    @web.post("/session-api/criteria/propose")
+    async def propose(body: criteria.Proposal, request: Request):
+        return sessions.submit_criterion(store, session_of(request), body)
+
+    @web.post("/session-api/criteria/report")
+    async def assess(body: criteria.Report, request: Request):
+        return sessions.submit_criterion(store, session_of(request), body)
 
     @web.get("/session-api/evidence")
     async def list_evidence(request: Request):

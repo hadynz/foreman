@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING
 from factory import (
     after_merge,
     builds,
+    criteria,
     drafts,
     evidence,
     gate,
@@ -708,6 +709,17 @@ def leave_choice(store: Store, session: sqlite3.Row, question: str, options: lis
     with store.write() as conn:
         work.add_choice(conn, session["ticket_id"], question, options)
         notify.about(conn, "choice", session["ticket_id"], question.strip())
+
+
+def list_criteria(store: Store, session: sqlite3.Row) -> dict:
+    with store.read() as conn:
+        conn.execute("BEGIN")  # target, wording and reports as of one revision
+        return criteria.listing(conn, session["ticket_id"])
+
+
+def submit_criterion(store: Store, session: sqlite3.Row, body: criteria.Proposal | criteria.Report) -> dict:
+    with store.write() as conn:
+        return criteria.submit(conn, session, body)
 
 
 def list_evidence(store: Store, session: sqlite3.Row) -> dict:
