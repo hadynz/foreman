@@ -61,6 +61,7 @@ class ChangeStatus:
     actor: str = ""
     merge_commit: str = ""
     merged_at: str | None = None
+    base_commit: str = ""
 
 
 @dataclass(frozen=True)

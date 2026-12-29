@@ -85,6 +85,7 @@ TOPICS: dict[str, tuple[str, ...]] = {
     "rounds": ("ticket",),
     "previews": ("ticket",),
     "changes": ("ticket", "tickets"),
+    "verifications": ("ticket",),
     "sessions": ("sessions", "ticket", "overview"),
     "turns": ("ticket", "overview"),  # what a ticket cost
     "session_events": ("session",),

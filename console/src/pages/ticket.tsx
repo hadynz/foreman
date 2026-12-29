@@ -77,7 +77,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
   const close = useRequest();
   const menu = useRequest();                 // what the actions sheet asks of the Engine; its refusal shows at the top
   const [closing, setClosing] = React.useState(false);
-  const [approving, setApproving] = React.useState(false);
+  const [approving, setApproving] = React.useState<string | null>(null);
   const [editing, setEditing] = React.useState(false);
   const [copied, setCopied] = React.useState(false);
   const adjusting = useAdjustments(ticket); // what the owner staged in a prototype shown here, sent with their next reply
@@ -182,7 +182,8 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
   // Where the ticket stands and what can be done to it, at the top right of the bar, so that both are in reach however
   // far down the page the owner has read.
   const live = ticket.state !== "done" && ticket.state !== "closed";
-  const { label, tone, hollow } = ticketStateSays(ticket.state, ticket.kind);
+  const { label: stateLabel, tone, hollow } = ticketStateSays(ticket.state, ticket.kind);
+  const label = ticket.state === "checks" && shown?.verification ? "Verifying checks" : stateLabel;
   const jump = (id: string) => () => {
     if (id === "ticket-comments") discuss(true);
     requestAnimationFrame(() => reveal(id));
@@ -208,8 +209,8 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
             label: "Start", icon: PlayIcon,
             onSelect: () => menu.run(() => asOwner(signed, () => change(() => api.startTicket(id))), STARTED),
           }] : []),
-          ...(ticket.state === "approval" && shown ? [{
-            label: "Approve and merge", icon: GitMergeIcon, onSelect: () => setApproving(true),
+          ...(ticket.state === "approval" && shown?.can_approve ? [{
+            label: "Approve and merge", icon: GitMergeIcon, onSelect: () => setApproving(shown.head_commit),
           }] : []),
           ...(question ? [{
             label: asker === "The factory asks" ? "Answer the factory" : "Answer the agent", icon: MessageSquareReplyIcon,
@@ -262,7 +263,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
       },
     ],
   };
-  const approvingChange = ticket.state === "approval" && shown;
+  const approvingChange = ticket.state === "approval" && shown?.can_approve;
   const replyId = question ? "ticket-question" : "ticket-comment";
   const replyLabel = question ? "Answer" : changeOpen ? "Ask for a change" : "Add a comment";
   const toggleReply = (target: string) => writing === target ? writeIn(undefined) : write(target)();
@@ -293,7 +294,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
             <PanelSection>
               <Facts>
                 <Fact name="State">
-                  <TicketStateBadge state={ticket.state} kind={ticket.kind} />
+                  {label === stateLabel ? <TicketStateBadge state={ticket.state} kind={ticket.kind} /> : label}
                 </Fact>
                 {/* A run review belongs to no project: it says what it is where the project would be. */}
                 {ticket.kind === "review" ? <Fact name="Kind">Run review</Fact>
@@ -413,7 +414,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
                   )}
                 </>}
                 <div className="flex flex-wrap gap-2">
-                  {approvingChange && <Button variant="success" className="flex-1 sm:flex-none" onClick={() => setApproving(true)}>
+                  {approvingChange && <Button variant="success" className="flex-1 sm:flex-none" onClick={() => setApproving(shown.head_commit)}>
                     <GitMergeIcon /> Approve and merge
                   </Button>}
                   {done ? (
@@ -546,9 +547,10 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
       <Confirm open={closing} onOpenChange={setClosing} title="Close this ticket for good?" yes="Yes, close it"
                yesBusy="Closing…" no="Keep it" request={close} done="Ticket closed."
                onConfirm={() => asOwner(signed, () => change(() => api.closeTicket(id)))} />
-      {ticket.state === "approval" && shown && (
-        <Confirm open={approving} onOpenChange={setApproving} title="Approve and merge this change?" calm
-                 description={"It merges into the main branch as it is shown on this page." + (ticket.floor.length > 0
+      {ticket.state === "approval" && shown?.can_approve && (
+        <Confirm open={approving === shown.head_commit} onOpenChange={(open) => !open && setApproving(null)}
+                 title="Approve and merge this change?" calm
+                 description={"Revision " + shown.head_commit.slice(0, 8) + " merges into the main branch." + (ticket.floor.length > 0
                    ? " It touches the safety floor: " + ticket.floor.join("; ") + "." : "")
                    + (trial ? " It changes the repository's setup script: see the trial build on this page first." : "")}
                  yes="Approve and merge" yesBusy="Merging…" no="Not yet" request={menu}
@@ -717,6 +719,12 @@ function phaseMark(ticket: Ticket, index: number): MarkStatus {
 /** Only call it passed when every check actually succeeded. */
 function CheckSummary({ change }: { change: Change }) {
   const marks = change.checks.map((check) => runStands(check).mark);
+  if (change.verification) return (
+    <div className="space-y-1 text-sm">
+      <p className="font-medium">Revision <code>{change.head_commit.slice(0, 8)}</code></p>
+      <p>{change.verification}</p>
+    </div>
+  );
   if (!marks.length) return null;
   const failed = marks.filter((m) => m === "Failed").length;
   const passed = marks.filter((m) => m === "Completed").length;
@@ -776,12 +784,13 @@ function ChangeSection({ change, checking }: { change: Change; checking: boolean
             </p>
           )}
         </PanelSection>
+        {change.verification && <PanelSection><CheckSummary change={change} /></PanelSection>}
         {change.checks.length > 0 ? (
           <PanelSection>
             <PanelTitle>Checks</PanelTitle>
             <Runs runs={change.checks} watching={checking} label="Checks" className="mt-1" />
           </PanelSection>
-        ) : checking && (
+        ) : checking && !change.verification && (
           <PanelSection>
             <p className="flex gap-2 text-sm text-muted-foreground">
               <Mark status="Waiting" />Waiting for checks to be reported.

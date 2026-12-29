@@ -445,12 +445,53 @@ class GitHubCodeHost:
             for r in runs
         ]
 
+    async def _requirements(self, repo: Repo, main: str) -> tuple[bool, set[str]]:
+        """Use the branch read available to the App without asking for administration access."""
+        root = f"/repos/{repo.host_ref}"
+        branch = (await self._call("GET", f"{root}/branches/{quote(repo.main_branch, safe='')}")).json()
+        if branch["commit"]["sha"] != main or not isinstance(branch["protected"], bool):
+            raise ValueError("The main revision could not be confirmed.")
+        rules = (branch.get("protection") or {}).get("required_status_checks") or {}
+        contexts = rules.get("contexts", [])
+        if not isinstance(contexts, list):
+            raise ValueError("Unreadable required checks.")
+        return branch["protected"], set(contexts) | {check["context"] for check in rules.get("checks", [])}
+
+    async def missing_checks(self, repo: Repo, main: str, names: set[str]) -> bool:
+        _, required = await self._requirements(repo, main)
+        return bool(required - names)
+
+    async def checks_expected(self, repo: Repo, commit: str, main: str) -> bool:
+        """Only a known unprotected branch with no check suites on either revision can be check-free."""
+        protected, required = await self._requirements(repo, main)
+        if protected or required:
+            return True
+        root = f"/repos/{repo.host_ref}"
+        for sha in (commit, main):
+            suites = (await self._call("GET", f"{root}/commits/{sha}/check-suites?per_page=1")).json()
+            if suites["total_count"] != 0 or suites["check_suites"] != []:
+                return True
+        return False
+
     async def check_snapshot(
         self, repo: Repo, commit: str, previous: list[dict] | None = None
     ) -> tuple[list[dict], list[dict]]:
         """Use the very same check runs for the decision and the record, even during a rerun."""
         runs = (await self._call("GET", f"/repos/{repo.host_ref}/commits/{commit}/check-runs?per_page=100")).json()
         checks = runs["check_runs"]
+        total = runs.get("total_count", len(checks))
+        if not isinstance(checks, list) or not isinstance(total, int):
+            raise ValueError("Unreadable check list.")
+        while len(checks) < total:
+            if not checks or len(checks) % 100 or len(checks) >= 1000:
+                raise ValueError("The check list is incomplete.")
+            path = f"/repos/{repo.host_ref}/commits/{commit}/check-runs?per_page=100&page={len(checks) // 100 + 1}"
+            page = (await self._call("GET", path)).json()
+            if page["total_count"] != total or not page["check_runs"]:
+                raise ValueError("The check list changed while reading it.")
+            checks.extend(page["check_runs"])
+        if len(checks) != total or (total > 100 and len({r["id"] for r in checks}) != total):
+            raise ValueError("Inconsistent check list.")
         outcomes = self._outcomes(checks)
         # Capture the runner and trigger even if a push or closure interrupts the watch.
         # An unchanged in-progress poll leaves the saved snapshot alone.
@@ -574,7 +615,7 @@ class GitHubCodeHost:
             return ChangeStatus("closed", head, base, actor.get("login") or actor.get("slug") or "")
         if pull["state"] != "open":
             raise ValueError("GitHub did not return a known pull request state.")
-        return ChangeStatus("open", head, base)
+        return ChangeStatus("open", head, base, base_commit=pull["base"].get("sha", ""))
 
     async def merge_if_at(self, repo: Repo, change: Change, commit: str) -> str | None:
         """Merge only if the change is still at `commit`: GitHub refuses with 409 when it has moved.

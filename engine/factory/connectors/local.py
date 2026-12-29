@@ -66,6 +66,10 @@ class LocalCodeHost:
     async def comment(self, repo: Repo, change: Change, body: Doc) -> str:
         raise NotBuiltYet("comments on a change")
 
+    async def checks_expected(self, repo: Repo, commit: str, main: str) -> bool:
+        """The stand-in has no configured checks. Only explicitly reported runs exist."""
+        return bool(self._runs(repo.host_ref))
+
     async def checks(self, repo: Repo, commit: str) -> list[dict]:
         """What was said to have run for a commit (`report_run`). Nothing runs here by itself."""
         return [

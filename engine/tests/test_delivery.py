@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from factory import builds, check_activity, delivery, images, modules, stream, work
+from factory import builds, check_activity, delivery, images, modules, stream, verification, work
 from factory.agents.fake import steps
 from factory.auth import Refused
 from factory.connectors.base import ChangeStatus
@@ -102,10 +102,12 @@ def test_only_changed_observations_refresh_the_list(live, host, monkeypatch):
     # The same response on a new commit must still replace the watcher.
     with live.store.write() as conn:
         conn.execute("UPDATE changes SET head_commit = '456'")
+        assert conn.execute("SELECT checks FROM changes").fetchone()[0] == "[]"
     writes.clear()
     look(live)
     assert any("builds" in tables and ("tickets", None) in hints for tables, hints in writes)
-    assert all("changes" not in tables for tables, _ in writes)
+    assert any("changes" in tables for tables, _ in writes)
+    assert live.view(row["id"])["change"]["checks"] == host.checks  # read again for the new head
     [row] = live.http.get("/api/tickets").json()["tickets"]
     assert row["check_activity"] == "queued"
 
@@ -603,7 +605,10 @@ def test_a_closed_change_stops_checks_and_asks_the_owner(live, host):
 
 
 @pytest.fixture
-def approving(desk):
+def approving(desk, monkeypatch):
+    # A synthetic commit with no Git repository. Supply both fresh checks and a clean comparison.
+    desk.engine.local_host.checks = AsyncMock(return_value=PASSED)
+    monkeypatch.setattr(verification, "compare", AsyncMock(return_value=("base", None)))
     ticket = desk.ticket(desk.project()["id"])
     with desk.store.write() as conn:
         conn.execute(
@@ -612,6 +617,8 @@ def approving(desk):
             (ticket["id"], ticket["repo_id"], now()),
         )
         work.set_state(conn, ticket["id"], "approval")
+        change = conn.execute("SELECT * FROM changes").fetchone()
+        verification.record(conn, change, "base", verification.PASSED, "approval")
     return ticket["id"]
 
 
@@ -696,6 +703,7 @@ def test_a_lost_merge_race_is_recorded_as_external(desk, approving):
     host.change_status = AsyncMock(
         side_effect=[
             ChangeStatus("open", "123", "main"),
+            ChangeStatus("open", "123", "main"),
             ChangeStatus("merged", "123", "main", "other", "abc"),
         ]
     )
@@ -733,7 +741,8 @@ def test_approval_refuses_when_the_host_cannot_verify_the_change(desk, approving
     host.change_status = AsyncMock(side_effect=GitHubError(503, "service unavailable"))
     host.merge_if_at = AsyncMock()
     answer = desk.http.post(f"/api/tickets/{approving}/approve", json={"commit": "123"})
-    assert answer.status_code == 503 and desk.view(approving)["state"] == "approval"
+    assert answer.status_code == 503 and desk.view(approving)["state"] == "checks"
+    assert verification.HOST in desk.view(approving)["change"]["verification"]
     host.merge_if_at.assert_not_awaited()
 
 
@@ -897,23 +906,27 @@ def approved_then_behind(live, host, tmp_path) -> tuple[dict, str]:
     to_main(live, project, "OTHER.md", "Another change merged first.\n", tmp_path)
     approved = live.http.post(f"/api/tickets/{ticket['id']}/approve", json={"commit": seen})
     assert approved.status_code == 409 and approved.json()["error"]["code"] == "change_updated"
-    assert "without asking you again" in approved.json()["error"]["message"]
+    assert "approve the new revision" in approved.json()["error"]["message"]
     return ticket, seen
 
 
-def test_an_approved_change_that_fell_behind_is_updated_and_merges_without_asking_again(live, host, tmp_path):
+def test_a_clean_update_requires_approval_of_the_new_revision(live, host, tmp_path):
     ticket, seen = approved_then_behind(live, host, tmp_path)
     updated = live.view(ticket["id"])
     head = updated["change"]["head_commit"]
     assert updated["state"] == "checks" and head != seen
-    assert "merges without asking you again" in updated["comments"][-1]["body"]
+    assert "approve the new revision" in updated["comments"][-1]["body"]
 
     look(live)  # the checks on the commit the factory made pass
 
+    waiting = live.view(ticket["id"])
+    assert waiting["state"] == "approval" and host.merged == [seen]
+    assert [phase["state"] for phase in waiting["phases"]].count("approval") == 2
+    path = f"/api/tickets/{ticket['id']}/approve"
+    assert live.http.post(path, json={"commit": seen}).status_code == 409
+    assert live.http.post(path, json={"commit": head}).status_code == 200
     done = live.view(ticket["id"])
     assert done["state"] == "done" and host.merged == [seen, head] and len(done["sessions"]) == 1
-    assert [phase["state"] for phase in done["phases"]].count("approval") == 1  # it was not asked for again
-    assert "merged without asking you again" in done["comments"][-1]["body"]
     assert done["phases"][-1]["by"] not in (None, work.FACTORY)  # merged as the owner's approval
 
 
@@ -1060,3 +1073,175 @@ def test_a_closed_pull_request_is_noticed_while_waiting_for_the_owner(desk, appr
     assert stopped["state"] == "needs_owner"
     words = "Your change was closed on GitHub without merging, by sam. The branch is kept."
     assert stopped["comments"][-1]["body"] == words
+
+
+@pytest.fixture
+def checking(desk, approving, monkeypatch):
+    with desk.store.write() as conn:
+        work.set_state(conn, approving, "checks")
+        conn.execute("UPDATE tickets SET approval = 1")
+        conn.execute("UPDATE changes SET checks_since = '2026-01-01T00:00:00Z'")
+    monkeypatch.setattr(delivery, "_floor", AsyncMock(return_value=[]))
+    monkeypatch.setattr(images, "trial", AsyncMock(return_value=None))
+    monkeypatch.setattr(delivery.gate, "has_workflows", AsyncMock(return_value=False))
+    desk.engine.local_host.merge_if_at = AsyncMock(return_value="merged")
+    return approving
+
+
+def test_delayed_checks_cannot_time_out_into_approval(desk, checking):
+    host = desk.engine.local_host
+    host.checks = AsyncMock(side_effect=[[], [], PASSED, []])
+    host.checks_expected = AsyncMock(return_value=True)
+    for _ in range(2):
+        look(desk)
+        ticket = desk.view(checking)
+        assert ticket["state"] == "checks" and verification.PENDING in ticket["change"]["verification"]
+        assert ticket["builds"][0]["state"] == "running"
+    look(desk)
+    assert desk.view(checking)["state"] == "approval"
+    # Even if the host now reports no configuration, the actual observations rule out absence.
+    host.checks_expected.return_value = False
+    assert desk.http.post(f"/api/tickets/{checking}/approve", json={"commit": "123"}).status_code == 409
+    assert desk.view(checking)["state"] == "checks"
+    host.merge_if_at.assert_not_awaited()
+
+
+def test_empty_with_a_workflow_on_main_never_merges(desk, checking, monkeypatch):
+    with desk.store.write() as conn:
+        conn.execute("UPDATE tickets SET approval = 0")
+    host = desk.engine.local_host
+    host.checks = AsyncMock(return_value=[])
+    monkeypatch.setattr(delivery.gate, "has_workflows", AsyncMock(side_effect=[False, True]))
+    look(desk)
+    assert desk.view(checking)["state"] == "checks"
+    host.merge_if_at.assert_not_awaited()
+
+
+@pytest.mark.parametrize("fault", ["unreadable", "old", "invalid", "unknown merge", "missing checks"])
+def test_unknown_evidence_retries_then_stops_once_without_host_output(desk, checking, fault, monkeypatch):
+    host = desk.engine.local_host
+    reason = verification.UNAVAILABLE
+    if fault == "unreadable":
+        host.checks = AsyncMock(side_effect=GitHubError(503, "raw host output"))
+    elif fault == "old":
+        host.checks_ran = AsyncMock(return_value=ran(PASSED, "old", "runner"))
+        reason = verification.OLD
+    elif fault == "invalid":
+        host.checks = AsyncMock(return_value=[dict(PASSED[0], conclusion=None)])
+    elif fault == "missing checks":
+        host.checks = AsyncMock(return_value=[])
+        host.checks_expected = AsyncMock(return_value=True)
+        reason = verification.PENDING
+    else:
+        monkeypatch.setattr(verification, "compare", AsyncMock(side_effect=RuntimeError("raw host output")))
+        reason = verification.MAIN
+    for _ in range(verification.LIMIT - 1):
+        look(desk)
+        assert desk.view(checking)["state"] == "checks"
+    look(desk)
+    look(desk)
+    ticket = desk.view(checking)
+    assert ticket["state"] == "needs_owner" and "Press Start" in ticket["comments"][-1]["body"]
+    assert len([c for c in ticket["comments"] if reason in c["body"]]) == 1
+    assert ticket["builds"][0]["state"] == "cancelled"
+    with desk.store.read() as conn:
+        report = reviews.report(conn)
+        assert "raw host output" not in report and reason in report
+        assert "Unsupported no-check approvals: 0 in 1 check round" in report
+        assert conn.execute("SELECT count(*) FROM verifications WHERE attempt > 0").fetchone()[0] == verification.LIMIT
+    host.merge_if_at.assert_not_awaited()
+
+
+def test_verified_absence_is_immediate_and_still_requires_sign_off(desk, checking):
+    host = desk.engine.local_host
+    host.checks = AsyncMock(return_value=[])
+    with desk.store.write() as conn:
+        conn.execute("UPDATE changes SET checks_since = ?", (now(),))
+    look(desk)
+    ticket = desk.view(checking)
+    assert ticket["state"] == "approval" and ticket["change"]["verification"] == verification.ABSENT
+    host.merge_if_at.assert_not_awaited()
+    with desk.store.read() as conn:
+        report = reviews.report(conn)
+    assert "Unsupported no-check approvals: 0" in report and "3 in 47 rounds" in report
+    assert "change 123, main base" in report
+
+
+def test_conflict_while_approval_waits_is_repaired_and_approved_once(live, host, tmp_path):
+    ticket = waiting_on_checks(live)
+    key, seen = ticket["id"], ticket["change"]["head_commit"]
+    look(live)
+    assert live.view(key)["state"] == "approval"
+    [project] = live.http.get("/api/projects").json()["projects"]
+    to_main(live, project, "FACTORY-DEMO.md", "A competing change.\n", tmp_path)
+    live.fake.script = steps(
+        "git fetch -q origin && git -c user.name=A -c user.email=a@localhost.invalid merge -q -X ours "
+        "-m 'Merge main' origin/main && git push -q origin HEAD",
+        "factory report --done 'Resolved.'",
+    )
+    look(live)
+    back = live.wait(key, "checks")
+    fresh = back["change"]["head_commit"]
+    assert fresh != seen and not back["change"]["checks"] and not back["change"]["verification"]
+    assert len(live.fake.turns) == 2 and not host.merged
+    host.checks = RUNNING
+    look(live)
+    assert live.view(key)["state"] == "checks"
+    host.checks = PASSED
+    look(live)
+    look(live)
+    assert live.view(key)["state"] == "approval"
+    path = f"/api/tickets/{key}/approve"
+    assert live.http.post(path, json={"commit": seen}).status_code == 409
+    assert live.http.post(path, json={"commit": fresh}).status_code == 200
+    assert host.merged == [fresh]
+    with live.store.read() as conn:
+        report = reviews.report(conn)
+        assert "Approvals withdrawn for conflict: 1" in report and "Decision: repair." in report
+        assert conn.execute("SELECT main_conflicts FROM changes").fetchone()[0] == 1
+
+
+def test_a_changed_main_during_the_final_read_defers_approval(desk, checking):
+    host = desk.engine.local_host
+    host.change_status = AsyncMock(side_effect=[
+        ChangeStatus("open", "123", "main", base_commit="base"),
+        ChangeStatus("open", "123", "main", base_commit="new"),
+    ])
+    look(desk)
+    ticket = desk.view(checking)
+    assert ticket["state"] == "checks" and verification.MAIN in ticket["change"]["verification"]
+    host.merge_if_at.assert_not_awaited()
+
+
+def test_the_report_separates_a_withdrawn_approval_from_real_owner_wait(desk, checking):
+    with desk.store.write() as conn:
+        work.comment(conn, checking, "factory", "Factory", "This repository has no checks. It waits for your approval.")
+        work.set_state(conn, checking, "approval")
+        work.set_state(conn, checking, "working", why=verification.CONFLICT)
+        change = conn.execute("SELECT * FROM changes").fetchone()
+        verification.record(conn, change, "base", verification.CONFLICT, "repair")
+        conn.execute("UPDATE changes SET main_conflicts = 1")
+        # The fixture has an earlier approval phase. Give that wait 30s and the withdrawn one 120s.
+        conn.execute("UPDATE ticket_phases SET at = '2026-12-20T00:00:00Z'")
+        conn.execute("UPDATE ticket_phases SET at = '2026-12-20T00:00:30Z' WHERE state = 'checks'")
+        conn.execute(
+            "UPDATE ticket_phases SET at = '2026-12-20T00:01:00Z' "
+            "WHERE id = (SELECT max(id) FROM ticket_phases WHERE state = 'approval')"
+        )
+        conn.execute("UPDATE ticket_phases SET at = '2026-12-20T00:03:00Z' WHERE state = 'working'")
+        work.set_state(conn, checking, "done")
+        report = reviews.report(conn)
+    assert "Unsupported no-check approvals: 1" in report
+    assert "Approvals withdrawn for conflict: 1 (2m excluded from owner wait)" in report
+    assert "Time tickets waited on the owner: 30s" in report
+
+
+def test_a_replaced_revision_cannot_inherit_the_open_request(desk, approving):
+    host = desk.engine.local_host
+    host.merge_if_at = AsyncMock()
+    with desk.store.write() as conn:
+        conn.execute("UPDATE changes SET head_commit = 'new'")
+    assert not desk.view(approving)["change"]["can_approve"]
+    assert desk.http.post(f"/api/tickets/{approving}/approve", json={"commit": "new"}).status_code == 409
+    assert desk.view(approving)["state"] == "checks"
+    host.merge_if_at.assert_not_awaited()

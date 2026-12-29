@@ -111,7 +111,7 @@ Foreman leaves the pull request alone.
 
 The Engine controls the merges Foreman requests. It merges automatically only when all of these hold:
 
-- its checks passed;
+- its checks passed or Foreman verified that none apply to this revision,
 - it touches nothing on the safety floor;
 - its ticket is not marked for approval.
 
@@ -178,16 +178,15 @@ the repository. An agent cannot change what it says.
 
 ### Approving a change
 
-1. A ticket waits for approval. The Console shows the change, its evidence, and which
-   safety-floor rules it touches.
+1. Foreman checks for conflicts with the current main branch before asking you and while
+   you decide. If a conflict appears, it withdraws the request and sends the files in conflict
+   back to the agent. The Console shows the change, its evidence and the safety rules it touches.
 2. You approve. The approval is for the commit you saw.
 3. The Engine asks the code host to merge at that exact commit. If the change has moved since,
    the code host refuses, and the newer commit needs your approval again.
 4. If the code host refuses because the main branch moved on, the factory merges the main
-   branch into the change itself, when that has no conflict, and runs its checks again. When
-   they pass, it merges without asking you again: the only new thing is the main branch. It asks
-   again if the agent pushed anything since, or if the update makes the change touch more of the
-   safety floor than you saw, or breaks its setup script's trial build.
+   branch into the change when that has no conflict. The resulting commit needs fresh checks
+   and a fresh approval, even when the factory made the only edit.
 
 ### The rest of the boundary
 
