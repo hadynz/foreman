@@ -2,12 +2,14 @@
 title: Evidence
 terms:
   - Evidence
+  - Assessment
   - Baseline
   - Evidence browser
   - Upload token
 covers:
   - engine/factory/modules/github/uploads.py
   - engine/factory/evidence.py
+  - engine/factory/criteria.py
   - engine/factory/cli.py
   - engine/factory/api/session.py
   - engine/factory/api/console.py
@@ -159,8 +161,8 @@ It contains the supplied fields with **reported_by** set to `agent` when present
 **ticket_round**, **change_id** once known, and **preview_rev** for an accessible prototype. With
 Ideas off, both prototype fields are omitted. Older rows have no review record.
 
-Migration 038 keeps the following keys together. Only file and work records are populated
-today. The remaining tables reserve storage for later review features.
+Migration 038 keeps the following keys together. Citing a file in an assessment leaves
+its capture details and any separate record of reuse alone.
 
 | Store table | Identity and constraints |
 | --- | --- |
@@ -170,6 +172,56 @@ today. The remaining tables reserve storage for later review features.
 | `criteria`, **criterion_versions** | A stable ticket item has a position and optional retirement time. Each numbered version records wording, source reference and words, authority, author and time. |
 | **criterion_reports** | Each report refers to a version on the same ticket and a work round, with its own target, session, agent, result, explanation, gaps, optional reason evidence does not apply and time. A retry key is unique within the work. |
 | **criterion_files** | One link per report and file, both in the same work. A report can have no files and a file can support several reports. |
+
+### Assessments
+
+An **assessment** records what the agent demonstrated for one
+[acceptance criterion](tickets.md#acceptance-criteria), what it saw and what remains
+unchecked. Checks and approval still decide whether the change can merge.
+
+For example, the agent can show that all three books kept their order, cite a recording
+and command output, and separately mark large text unverified because it had no device.
+One recording can support several items. A report on commit B citing a recording made on
+A still shows A as the source. The report alone never confirms reuse.
+
+`factory criteria list` shows the ticket round, current target and each item with its
+authority and assessment. Use `factory criteria list --json` for the full private response
+from `GET /session-api/criteria`. The [owner's list](tickets.md#private-console-api) has
+the same shape.
+
+| Field | Meaning |
+| --- | --- |
+| **done_when**, **has_done_when**, `structure` | The original text, whether it is present, and `listed` or `missing` for the separate breakdown. |
+| `sources`, `criteria` | Available quotes by reference, then ordered items with ID, version, wording, reference, quoted words, author, time and authority (`owner`, `confirmed` or `proposed`). A null `assessment` means unassessed for the current wording, round and target. |
+| **ticket_round**, **change_id**, **target_commit** | The current work. The change and target are null until this round's change opens. |
+| `files` | File IDs with capture details where known. Use `factory evidence list` for names and captions. Old files with no known round remain unclassified. |
+| `history`, **earlier_versions** | Older reports, newest first, with the reason each stopped applying, and earlier or retired wording. A push puts the previous assessment here with its original target. |
+
+The running turn can POST JSON to the following routes. Both require **ticket_round** and
+**target_commit** from the list. Use JSON null for no target, or `--target none` on the
+command line. Read again after a conflict. The Engine takes the ticket, session and
+reporting agent from the running turn.
+
+- `/session-api/criteria/propose` takes the three wording fields used to add an item.
+  The agent must quote this ticket or an owner comment. It cannot supply authority or
+  a private clarification. The answer gives the criterion `id` and `version`.
+- `/session-api/criteria/report` takes **criterion_id**, `version`, `result` and
+  `explanation`. Choose `demonstrated`, **partly_demonstrated** or `unverified`. Include
+  `gaps` for remaining work and **file_ids** for any supporting files in this round.
+  When evidence does not apply, give **not_applicable_reason** and omit files. Each
+  explanation, gap or reason takes at most 2,000 characters. The answer gives the report
+  `id`. Repeating the same report returns the same ID, even with files in a different order.
+
+For example, before opening a change, in round 1 with the quoted words in the ticket
+and a proposal that returns ID 3, the agent could run the following commands.
+
+```sh
+factory criteria propose --round 1 --target none --source done_when --quote "Keep titles readable with large text" --wording "Large titles stay readable"
+factory criteria report --round 1 --target none --id 3 --version 1 --result unverified --explanation "No device available" --gaps "Check large text on a phone"
+```
+
+These details stay private. The pull request still includes the usual files and captions.
+Keep private words out of both and out of the change description.
 
 ### On the pull request
 

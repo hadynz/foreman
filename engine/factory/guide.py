@@ -54,7 +54,7 @@ from factory.refusals import NO_EXPLORING, NO_PROJECT, NO_REVIEW
 
 CORE_COMMANDS = {
     "help", "ticket show", "ticket picture", "ticket draft", "ask", "evidence add", "evidence list",
-    "report", "change open",
+    "criteria list", "criteria propose", "criteria report", "report", "change open",
 }
 KINDS = {"ship": "a ticket to ship", "idea": "an idea to explore", "plan": "a plan to write", "review": "a run review"}
 ROUNDS = "Rounds belong to exploring an idea. This ticket is to be built: do the work."
