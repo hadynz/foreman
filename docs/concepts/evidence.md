@@ -2,17 +2,24 @@
 title: Evidence
 terms:
   - Evidence
+  - Assessment
   - Baseline
   - Comparison
+  - Freshness
   - Evidence browser
   - Upload token
 covers:
-  - console/src/components/evidence-viewer.tsx
   - console/src/components/evidence-comparison.tsx
   - console/src/lib/evidence.ts
-  - console/src/pages/ticket.tsx
   - engine/factory/modules/github/uploads.py
   - engine/factory/evidence.py
+  - engine/factory/sessions.py
+  - engine/factory/stream.py
+  - console/src/pages/ticket.tsx
+  - console/src/components/evidence-version.tsx
+  - console/src/components/evidence-viewer.tsx
+  - console/src/lib/api.ts
+  - engine/factory/criteria.py
   - engine/factory/cli.py
   - engine/factory/api/session.py
   - engine/factory/api/console.py
@@ -143,6 +150,44 @@ to move to another gallery entry.
   screen. The viewer displays markup literally. Use the original links for text over
   128 KiB and other file types.
 
+### Which revision a result shows
+
+**Freshness** tells you how the agent's reported capture relates to the revision you are
+reviewing. Read the label under the preview or open **View all evidence**. In the full-screen
+viewer, tap a single picture for its caption. A comparison shows both captions and labels. The short versions identify commits. Foreman compares
+the full IDs. The labels describe After files and verification output independently of checks.
+
+| Label | What it tells you |
+| --- | --- |
+| No change open yet | You can see what the agent captured. There is no revision to compare it with in this round. |
+| Matches | The agent reported a clean working copy at exactly the revision shown. A check can still fail. |
+| Different revision | The file came from another commit. Both versions are shown. |
+| Changed working copy | The agent ran with edits. A base version only tells you where those edits started. |
+| Unknown origin | The agent supplied no usable capture version. |
+| Agent confirmed reuse | The agent explained why a clean capture from a different commit still applies. Read the reason beside the two versions. |
+| Captured in an earlier round | The file belongs to previous work on this ticket, even if the version is the same. |
+
+A Before or prototype is a reference. Files without a role stay **Unclassified**.
+When the agent pushes or Foreman merges main into the branch, the open ticket flags the new
+revision. An open viewer stays on the same file. Previous reuse ends, and its explanation
+stays in the history. A completed ticket keeps its final reviewed revision. Reopening starts
+a round without a target until its own change opens. A separate follow-up starts empty.
+
+### Explaining reuse
+
+Suppose a recording showed three books staying in order on refresh. The next commit changed
+only the test setup. After the push, the agent can check the full target ID and explain why
+the recording still applies. Here the recording has ID 19.
+
+```sh
+factory evidence list --review
+factory evidence reuse 19 --target b493fe12b493fe12b493fe12b493fe12b493fe12 --reason "Only the test setup changed. Refresh still uses the same book order."
+```
+
+The explanation stays private. It changes no approval, starts no work and sends no file or
+caption to the code host. The agent can read the history after resuming. If the change moved,
+the request is refused. Review the new revision before explaining reuse again.
+
 ### Recording a capture
 
 Use the version and time at capture, even if the attachment follows a push. For example, with
@@ -189,8 +234,19 @@ It contains the supplied fields with **reported_by** set to `agent` when present
 **ticket_round**, **change_id** once known, and **preview_rev** for an accessible prototype. With
 Ideas off, both prototype fields are omitted. Older rows have no review record.
 
-Migration 038 keeps the following keys together. Only file and work records are populated
-today. The remaining tables reserve storage for later review features.
+The Console and `GET /session-api/evidence?review=true` include `freshness` for results.
+It holds `source` (the clean commit or null), `target` (this round's head or null), `reason`
+and `status` (**no_target**, `match`, `different`, `changed`, `unknown`, `reused` or **earlier_round**).
+A file's optional `reuse` list keeps its explanations with the target, agent and time.
+
+`POST /session-api/evidence/reuse` accepts **evidence_id**, **target_commit** and `reason`.
+The running turn, ticket round, branch, repository, open change and exact head must still
+agree when the explanation is saved. Only a clean After or verification file in this work at
+a different commit qualifies. An identical retry keeps the first record. Changing its reason
+is refused.
+
+Migration 038 keeps the following keys together. Citing a file in an assessment leaves
+its capture details and any separate record of reuse alone.
 
 | Store table | Identity and constraints |
 | --- | --- |
@@ -200,6 +256,56 @@ today. The remaining tables reserve storage for later review features.
 | `criteria`, **criterion_versions** | A stable ticket item has a position and optional retirement time. Each numbered version records wording, source reference and words, authority, author and time. |
 | **criterion_reports** | Each report refers to a version on the same ticket and a work round, with its own target, session, agent, result, explanation, gaps, optional reason evidence does not apply and time. A retry key is unique within the work. |
 | **criterion_files** | One link per report and file, both in the same work. A report can have no files and a file can support several reports. |
+
+### Assessments
+
+An **assessment** records what the agent demonstrated for one
+[acceptance criterion](tickets.md#acceptance-criteria), what it saw and what remains
+unchecked. Checks and approval still decide whether the change can merge.
+
+For example, the agent can show that all three books kept their order, cite a recording
+and command output, and separately mark large text unverified because it had no device.
+One recording can support several items. A report on commit B citing a recording made on
+A still shows A as the source. The report alone never confirms reuse.
+
+`factory criteria list` shows the ticket round, current target and each item with its
+authority and assessment. Use `factory criteria list --json` for the full private response
+from `GET /session-api/criteria`. The [owner's list](tickets.md#private-console-api) has
+the same shape.
+
+| Field | Meaning |
+| --- | --- |
+| **done_when**, **has_done_when**, `structure` | The original text, whether it is present, and `listed` or `missing` for the separate breakdown. |
+| `sources`, `criteria` | Available quotes by reference, then ordered items with ID, version, wording, reference, quoted words, author, time and authority (`owner`, `confirmed` or `proposed`). A null `assessment` means unassessed for the current wording, round and target. |
+| **ticket_round**, **change_id**, **target_commit** | The current work. The change and target are null until this round's change opens. |
+| `files` | File IDs with capture details where known. Use `factory evidence list` for names and captions. Old files with no known round remain unclassified. |
+| `history`, **earlier_versions** | Older reports, newest first, with the reason each stopped applying, and earlier or retired wording. A push puts the previous assessment here with its original target. |
+
+The running turn can POST JSON to the following routes. Both require **ticket_round** and
+**target_commit** from the list. Use JSON null for no target, or `--target none` on the
+command line. Read again after a conflict. The Engine takes the ticket, session and
+reporting agent from the running turn.
+
+- `/session-api/criteria/propose` takes the three wording fields used to add an item.
+  The agent must quote this ticket or an owner comment. It cannot supply authority or
+  a private clarification. The answer gives the criterion `id` and `version`.
+- `/session-api/criteria/report` takes **criterion_id**, `version`, `result` and
+  `explanation`. Choose `demonstrated`, **partly_demonstrated** or `unverified`. Include
+  `gaps` for remaining work and **file_ids** for any supporting files in this round.
+  When evidence does not apply, give **not_applicable_reason** and omit files. Each
+  explanation, gap or reason takes at most 2,000 characters. The answer gives the report
+  `id`. Repeating the same report returns the same ID, even with files in a different order.
+
+For example, before opening a change, in round 1 with the quoted words in the ticket
+and a proposal that returns ID 3, the agent could run the following commands.
+
+```sh
+factory criteria propose --round 1 --target none --source done_when --quote "Keep titles readable with large text" --wording "Large titles stay readable"
+factory criteria report --round 1 --target none --id 3 --version 1 --result unverified --explanation "No device available" --gaps "Check large text on a phone"
+```
+
+These details stay private. The pull request still includes the usual files and captions.
+Keep private words out of both and out of the change description.
 
 ### On the pull request
 

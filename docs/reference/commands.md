@@ -104,6 +104,54 @@ factory ask [--preview PREVIEW] [--not-blocking] [--option WORDS] question
 | `--not-blocking` | Leave the owner a choice without waiting for it: carry on and finish your work |
 | `--option WORDS` | With --not-blocking: one option to pick (repeat for each) |
 
+## `factory criteria list`
+
+Read the criteria, assessments, round and target revision.
+
+```
+factory criteria list [--json]
+```
+
+| Word or flag | What it is |
+| --- | --- |
+| `--json` | Include source references and complete history as JSON |
+
+## `factory criteria propose`
+
+Propose one item quoting the ticket or an owner comment.
+
+```
+factory criteria propose --wording WORDING --source SOURCE --quote QUOTE --round ROUND --target TARGET
+```
+
+| Word or flag | What it is |
+| --- | --- |
+| `--wording WORDING` | The proposed criterion |
+| `--source SOURCE` | Use wanted, done_when or comment:ID from criteria list --json |
+| `--quote QUOTE` | Exact words from that source |
+| `--round ROUND` | Ticket round from criteria list |
+| `--target TARGET` | Full target commit from criteria list, or none |
+
+## `factory criteria report`
+
+Record a private assessment of one criterion version.
+
+```
+factory criteria report --id ID --version VERSION --result {demonstrated,partly_demonstrated,unverified} --explanation EXPLANATION [--gaps GAPS] [--file ID] [--not-applicable REASON] --round ROUND --target TARGET
+```
+
+| Word or flag | What it is |
+| --- | --- |
+| `--id ID` | Criterion ID |
+| `--version VERSION` | Wording version |
+| `--result {demonstrated,partly_demonstrated,unverified}` | What was demonstrated for this version |
+| `--explanation EXPLANATION` | What the agent saw or could not verify |
+| `--gaps GAPS` | What remains to check |
+| `--file ID` | Evidence ID, repeatable |
+| `--not-applicable REASON` | Why evidence does not apply |
+| `--round ROUND` | Ticket round from criteria list |
+| `--target TARGET` | Full target commit from criteria list, or none |
+
 ## `factory evidence add`
 
 Attach one file to the ticket and return its evidence ID.
@@ -136,8 +184,26 @@ Record the source, time and version when taking the file. Supply those facts her
 Read this ticket's evidence IDs, capture facts and links.
 
 ```
-factory evidence list
+factory evidence list [--review]
 ```
+
+| Word or flag | What it is |
+| --- | --- |
+| `--review` | Include revision comparisons and reuse history |
+
+## `factory evidence reuse`
+
+Explain why a clean result still applies to one revision.
+
+```
+factory evidence reuse --target SHA --reason REASON ID
+```
+
+| Word or flag | What it is |
+| --- | --- |
+| `ID` | An after or verification file in this ticket round |
+| `--target SHA` | Full current change commit ID |
+| `--reason REASON` | Why the earlier capture still applies, kept private |
 
 ## `factory report`
 

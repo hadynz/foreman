@@ -58,6 +58,10 @@ judge the result. You never read the code. AI coding agents do the work.
 You write a ticket. An agent works on it, shows evidence of what it did, and opens a change. The
 factory watches the change's checks and merges it when they pass, or waits for your approval.
 
+The agent can also [assess each criterion](evidence.md#assessments) privately. Changes to
+that list or its reports tell the Console to refresh the ticket. They leave the checks,
+approval and merge decision unchanged.
+
 The parts:
 
 - The **Engine** is the one long-running program. It decides what to work on, runs agent
@@ -128,7 +132,9 @@ drift apart.
    Branch names for issue tickets include a factory identifier so a handoff starts on a separate branch.
 6. **The agent opens the change** and reports its work done. The session stops working and holds
    no slot. The change is linked to the evidence already attached in this round. A push leaves
-   the reported capture versions intact. When the ticket has a GitHub issue, Foreman adds a closing link such as
+   the reported capture versions intact. The ticket refreshes the version labels when the
+   revision changes or the agent explains reuse. An update from main also ends reuse for
+   the previous revision. When the ticket has a GitHub issue, Foreman adds a closing link such as
    `Closes #251` to the pull request and keeps it when the evidence changes.
 7. **The Engine watches the change's checks**, every twenty seconds.
    - Home refreshes when a check or trial starts, even while the ticket stays in Checks.

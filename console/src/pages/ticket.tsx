@@ -36,6 +36,7 @@ import { Confirm } from "../components/confirm";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator,
          DropdownMenuTrigger } from "../components/ui/dropdown-menu";
 import { ConfirmationSlot, useConfirm } from "../components/confirmation";
+import { EvidenceVersion } from "../components/evidence-version";
 import { useEvidenceViewer } from "../components/evidence-viewer";
 import { type Comparison, comparisonKind, evidenceEntries, isViewable, sourceLabel } from "../lib/evidence";
 import { CheckField, Field, TextField } from "../components/fields";
@@ -74,6 +75,13 @@ const STARTED = "Ticket started. It is in the queue for an agent.";
 
 export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
   const { ticket, activity, error, missing, moduleOff, refresh, change } = useTicket(id, signed.onSignedOut);
+  const head = ticket?.change?.head_commit;
+  const previous = React.useRef(head);
+  const [newRevision, setNewRevision] = React.useState<string>();
+  React.useEffect(() => {
+    if (previous.current && previous.current !== head) setNewRevision(head);
+    previous.current = head;
+  }, [head]);
   const start = useRequest();
   const close = useRequest();
   const menu = useRequest();                 // what the actions sheet asks of the Engine; its refusal shows at the top
@@ -347,6 +355,11 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
               </summary>
               <div className="flex min-w-0 flex-col gap-3 px-3.5 pb-3.5 sm:px-3 sm:pb-3">
                 {!ticket.follow_up_context && <ConfirmationSlot />}
+                {newRevision && ticket.evidence.length > 0 && (
+                  <p role="status" className="rounded-md bg-info/10 px-3 py-2 text-sm text-info">
+                    New revision <code>{newRevision.slice(0, 8)}</code> · Evidence labels updated.
+                  </p>
+                )}
                 {(question || word) && (
                   <Markdown lines className="text-sm text-muted-foreground [&>p:first-child]:text-lg [&>p:first-child]:leading-snug [&>p:first-child]:font-semibold [&>p:first-child]:text-foreground">
                     {question || word!.body}
@@ -391,7 +404,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
                 )}
                 {trial && <TrialBuildPanel trial={trial} />}
                 {!question && shown && <CheckSummary change={shown} />}
-                {!question && shown && ticket.evidence.length > 0 && <EvidencePreview items={ticket.evidence} />}
+                {!question && ticket.evidence.length > 0 && <EvidencePreview items={ticket.evidence} revision={newRevision} />}
                 {(shown || ticket.evidence.length > 0) && (
                   <div className="flex flex-wrap gap-x-4 text-sm font-medium text-primary">
                     {shown && <button type="button" className="min-h-8" onClick={jump("ticket-change")}>Change and checks</button>}
@@ -490,7 +503,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
           )}
           {ticket.evidence.length > 0 && (
             <Fold id="ticket-evidence" title="Evidence" icon={PaperclipIcon} count={ticket.evidence.length}>
-              <EvidenceSection items={ticket.evidence} request={shown && onTheWeb(shown.url) ? shown.url : undefined} compact />
+              <EvidenceSection items={ticket.evidence} revision={newRevision} request={shown && onTheWeb(shown.url) ? shown.url : undefined} compact />
             </Fold>
           )}
           <Fold id="ticket-activity" title="Activity" icon={ActivityIcon}>
@@ -739,15 +752,24 @@ function CheckSummary({ change }: { change: Change }) {
   );
 }
 
-function EvidencePreview({ items }: { items: Evidence[] }) {
+function EvidencePreview({ items, revision }: { items: Evidence[]; revision?: string }) {
+  const description = React.useId();
   const { gallery } = evidenceEntries(items);
   const index = gallery.map(entry => isViewable(entry.item)).lastIndexOf(true);
-  const { open, viewer } = useEvidenceViewer(gallery);
-  if (index < 0) return null;
+  const { open, viewer } = useEvidenceViewer(gallery, revision);
+  if (index < 0) {
+    const output = items.filter(item => item.freshness).at(-1);
+    const pair = gallery.at(-1)?.comparison;
+    if (pair && (!output || pair.sides[1].id === output.id)) {
+      return <><ComparisonCard pair={pair} onOpen={trigger => open(gallery.length - 1, trigger)} />{viewer}</>;
+    }
+    return output ? <EvidenceLink item={output} /> : null;
+  }
   const { item: latest, comparison } = gallery[index];
   return (
     <>
       <button type="button" onClick={e => open(index, e.currentTarget)}
+              aria-label={comparison ? "Compare · " + comparison.title : latest.caption || latest.name} aria-describedby={description}
               className="relative block w-full overflow-hidden rounded-lg border border-border text-left hover:bg-background">
         {latest.media_type.startsWith("image/")
           ? <img src={latest.url} alt="" className="h-28 w-full bg-background object-contain sm:h-44" />
@@ -756,6 +778,9 @@ function EvidencePreview({ items }: { items: Evidence[] }) {
         <span className="flex min-h-11 items-center gap-2 px-3 py-2 text-sm">
           <PaperclipIcon className="size-4 shrink-0 text-primary" />
           <span className="line-clamp-2 break-words">{comparison ? "Compare · " + comparison.title : latest.caption || latest.name}</span>
+        </span>
+        <span id={description}>
+          {(!comparison || latest.freshness) && <EvidenceVersion item={latest} className="block px-3 pb-2" />}
         </span>
       </button>
       {viewer}
@@ -972,6 +997,17 @@ function ChoiceBox({ choice, signed, change }: { choice: Choice; signed: Signed;
   );
 }
 
+function EvidenceLink({ item }: { item: Evidence }) {
+  return (
+    <Panel className="divide-y-0 px-3 py-2 text-sm">
+      <a href={item.url} target="_blank" rel="noreferrer" className="text-primary underline break-all">{item.name}</a>
+      {item.caption && <p className="mt-0.5 break-words text-muted-foreground">{item.caption}</p>}
+      {sourceLabel(item) && <p className="break-words text-muted-foreground">{sourceLabel(item)}</p>}
+      <EvidenceVersion item={item} className="mt-1 block" />
+    </Panel>
+  );
+}
+
 function ComparisonCard({ pair, onOpen }: { pair: Comparison; onOpen: (trigger: HTMLElement) => void }) {
   const kind = comparisonKind(pair);
   const sources = pair.sides.map(sourceLabel);
@@ -996,15 +1032,18 @@ function ComparisonCard({ pair, onOpen }: { pair: Comparison; onOpen: (trigger: 
         <span className="block text-sm text-muted-foreground">
           {kind}{sources.some(Boolean) && " · " + sources.map((value, i) => value || pair.labels[i]).join(" → ")}
         </span>
+        {pair.sides[1].freshness && <EvidenceVersion item={pair.sides[1]} className="mt-1 block" />}
       </span>
     </button>
   );
 }
 
 /** Count original files, even when one Before appears in several comparisons. */
-export function EvidenceSection({ items, request, compact }: { items: Evidence[]; request?: string; compact?: boolean }) {
+export function EvidenceSection({ items, request, compact, revision }: {
+  items: Evidence[]; request?: string; compact?: boolean; revision?: string;
+}) {
   const { gallery, files } = evidenceEntries(items);
-  const { open, viewer } = useEvidenceViewer(gallery);
+  const { open, viewer } = useEvidenceViewer(gallery, revision);
   return (
     <>
       {!compact && <SectionHeader title="Evidence" count={items.length} />}
@@ -1031,17 +1070,14 @@ export function EvidenceSection({ items, request, compact }: { items: Evidence[]
                 )}
                 <p className="px-3 py-2 text-sm break-words text-muted-foreground">{item.caption || item.name}</p>
                 {sourceLabel(item) && <p className="px-3 pb-2 text-sm break-words text-muted-foreground">{sourceLabel(item)}</p>}
+                <EvidenceVersion item={item} className="block px-3 pb-2" />
               </Panel>
             )}
           </li>
         ))}
         {files.map(({ item }) => (
           <li key={item.id} className={compact ? undefined : "sm:col-span-2"}>
-            <Panel className="px-3 py-2 text-sm">
-              <a href={item.url} target="_blank" rel="noreferrer" className="text-primary underline break-all">{item.name}</a>
-              {sourceLabel(item) && <p className="break-words text-muted-foreground">{sourceLabel(item)}</p>}
-              {item.caption && <p className="mt-0.5 break-words text-muted-foreground">{item.caption}</p>}
-            </Panel>
+            <EvidenceLink item={item} />
           </li>
         ))}
       </ul>

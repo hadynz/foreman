@@ -15,9 +15,9 @@ export function sourceLabel({ review }: Evidence) {
     : review.source === "machine" ? review.machine : review.source === "external" ? review.external
     : review.source === "unknown" ? "Unknown source" : "";
   const version = review.state === "changed"
-    ? "Changed copy" + (review.base_commit ? " from " + review.base_commit.slice(0, 7) : "")
-    : review.commit_id?.slice(0, 7);
-  return [source, version, review.preview_rev && "Prototype " + review.preview_rev].filter(Boolean).join(" · ");
+    ? "Changed copy" + (review.base_commit ? " from " + review.base_commit.slice(0, 8) : "")
+    : review.commit_id?.slice(0, 8);
+  return [source, !source && version, review.preview_rev && "Prototype " + review.preview_rev].filter(Boolean).join(" · ");
 }
 
 export function comparisonKind({ sides }: Comparison) {

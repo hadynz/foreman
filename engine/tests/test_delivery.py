@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from factory import builds, check_activity, delivery, images, modules, stream, verification, work
+from factory import builds, check_activity, delivery, evidence, images, modules, stream, verification, work
 from factory.agents.fake import steps
 from factory.auth import Refused
 from factory.connectors.base import ChangeStatus
@@ -1245,3 +1245,62 @@ def test_a_replaced_revision_cannot_inherit_the_open_request(desk, approving):
     assert desk.http.post(f"/api/tickets/{approving}/approve", json={"commit": "new"}).status_code == 409
     assert desk.view(approving)["state"] == "checks"
     host.merge_if_at.assert_not_awaited()
+
+
+def test_evidence_follows_agent_push_then_clean_main_update_without_approving_either(live, host, tmp_path):
+    strict(live, host)
+    project = live.project()
+    live.fake.script = steps(
+        "echo percentages > list.txt && git add list.txt && git commit -qm 'Progress'",
+        "git push -q origin HEAD",
+        'factory evidence add list.txt --role verification --state clean --commit "$(git rev-parse HEAD)"',
+        "factory change open --title 'Reading list' --body 'Show progress.'",
+        "factory report --done 'Progress shown.'",
+    )
+    asked = dict(project_id=project["id"], title="Reading list", wanted="Show progress", start=True, approval=True)
+    key = live.http.post("/api/tickets", json=asked).json()["ticket"]["id"]
+    first = live.wait(key, "checks")
+    a = first["change"]["head_commit"]
+    assert first["evidence"][0]["freshness"]["status"] == "match"
+    assert first["evidence"][0]["freshness"]["source"] == a
+    host.checks = FAILED
+    live.fake.script = steps(
+        "echo setup > tests.txt && git add tests.txt && git commit -qm 'Test setup' && git push -q origin HEAD",
+        "factory evidence list --review > .git/after-push",
+        'factory evidence reuse 1 --target "$(git rev-parse HEAD)" --reason "Only test setup changed."',
+        'factory evidence add list.txt --role verification --state clean --commit "$(git rev-parse HEAD)"',
+        "factory report --done 'Test setup fixed.'",
+    )
+    look(live)
+    second = live.wait(key, "checks")
+    b = second["change"]["head_commit"]
+    assert b != a and not second["change"]["can_approve"]
+    after_push = (live.fake.turns[-1].workdir / ".git/after-push").read_text()
+    assert a in after_push and b in after_push and '"status": "different"' in after_push
+    assert [i["freshness"]["status"] for i in second["evidence"]] == ["reused", "match"]
+    host.checks = PASSED
+    look(live)
+    waiting = live.view(key)
+    assert waiting["change"]["can_approve"]
+    # An attachment arriving during review cannot decide the approval or wake the parked session.
+    with live.store.write() as conn:
+        evidence.add(conn, tmp_path, {"ticket_id": key, "id": None}, "extra.txt", "Approved", b"Notes")
+    still_waiting = live.view(key)
+    assert still_waiting["change"] == waiting["change"]
+    assert still_waiting["state"] == "approval" and still_waiting["sessions"] == waiting["sessions"]
+    assert "freshness" not in still_waiting["evidence"][-1]
+    to_main(live, project, "OTHER.md", "An unrelated change.\n", tmp_path)
+    approve = f"/api/tickets/{key}/approve"
+    assert live.http.post(approve, json={"commit": b}).status_code == 409
+    updated = live.view(key)
+    c = updated["change"]["head_commit"]
+    assert c != b and not updated["change"]["can_approve"]
+    assert [i["freshness"]["status"] for i in updated["evidence"][:2]] == ["different", "different"]
+    assert all(i["freshness"]["target"] == c for i in updated["evidence"][:2])
+    assert updated["evidence"][0]["reuse"][0]["target_commit"] == b
+    look(live)
+    assert live.http.post(approve, json={"commit": b}).status_code == 409
+    assert live.http.post(approve, json={"commit": c}).status_code == 200
+    done = live.view(key)
+    assert done["state"] == "done" and done["evidence"] == updated["evidence"]
+    assert len(live.fake.turns) == 2

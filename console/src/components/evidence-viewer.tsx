@@ -1,15 +1,16 @@
 /* The ticket preview and list open the same gallery. Each comparison occupies one
-   place. Keep its files fixed until close, even if the ticket refreshes underneath. */
+   place. Keep the open file in place while the ticket refreshes its labels. */
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
+import { EvidenceVersion } from "./evidence-version";
 import type { Evidence } from "../lib/api";
 import { type GalleryEntry, sourceLabel } from "../lib/evidence";
 import { EvidenceComparison } from "./evidence-comparison";
 
 type OpenGallery = { entries: GalleryEntry[]; start: number; trigger: HTMLElement };
 
-export function useEvidenceViewer(entries: GalleryEntry[]) {
+export function useEvidenceViewer(entries: GalleryEntry[], revision?: string) {
   const [gallery, setGallery] = React.useState<OpenGallery | null>(null);
   function open(start: number, trigger: HTMLElement) {
     history.pushState({ ...history.state, evidence: true }, "");
@@ -21,12 +22,21 @@ export function useEvidenceViewer(entries: GalleryEntry[]) {
     window.addEventListener("popstate", close);
     return () => window.removeEventListener("popstate", close);
   }, [gallery]);
-  return { open, viewer: gallery && <EvidenceViewer {...gallery} /> };
+  if (!gallery) return { open, viewer: null };
+  // A new After may consume a previously standalone Before. Preserve the original
+  // positions for this visit, refreshing labels by ID and appending new entries.
+  const latest = new Map(entries.map(entry => [entry.item.id, entry]));
+  const updated = gallery.entries.map(entry => {
+    const current = latest.get(entry.item.id);
+    latest.delete(entry.item.id);
+    return current ?? entry;
+  });
+  return { open, viewer: <EvidenceViewer {...gallery} entries={updated.concat([...latest.values()])} revision={revision} /> };
 }
 
 const round = "flex size-11 shrink-0 items-center justify-center rounded-full outline-none hover:bg-[#ffffff26] focus-visible:ring-2 disabled:opacity-30";
 
-function EvidenceViewer({ entries, start, trigger }: OpenGallery) {
+function EvidenceViewer({ entries, start, trigger, revision }: OpenGallery & { revision?: string }) {
   const track = React.useRef<HTMLDivElement>(null);
   const [at, setAt] = React.useState(start);
   const [labels, setLabels] = React.useState(false);
@@ -78,6 +88,8 @@ function EvidenceViewer({ entries, start, trigger }: OpenGallery) {
             {comparison && arrows}
             <DialogPrimitive.Close className={round} aria-label="Close the viewer"><XIcon /></DialogPrimitive.Close>
           </div>
+          {revision && <span role="status" className={"z-10 self-center rounded-md bg-[#000c] px-2 py-1 text-sm " +
+              (comparison ? "" : "absolute top-3")}>New revision <code>{revision.slice(0, 8)}</code></span>}
           {!comparison && arrows}
           <div ref={track} data-testid="evidence-track"
                onScroll={e => {
@@ -95,17 +107,20 @@ function EvidenceViewer({ entries, start, trigger }: OpenGallery) {
             ))}
           </div>
           {!comparison && <>
-            {entries.length > 1 && (
-              <div className={"pointer-events-none absolute inset-x-0 z-10 flex justify-center gap-1.5 " + (labels ? "bottom-24" : "bottom-3")} aria-hidden>
-                {entries.map(({ item }, i) => <i key={item.id} className={"size-1.5 rounded-full " + (i === at ? "bg-[#fff]" : "bg-[#ffffff59]")} />)}
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex max-h-1/2 flex-col gap-3 pb-3">
+              {entries.length > 1 && (
+                <div className="flex justify-center gap-1.5" aria-hidden>
+                  {entries.map(({ item }, i) => <i key={item.id} className={"size-1.5 rounded-full " + (i === at ? "bg-[#fff]" : "bg-[rgb(255_255_255/0.35)]")} />)}
+                </div>
+              )}
+              <div data-testid="evidence-label" hidden={!labels}
+                   className="pointer-events-auto min-h-0 overflow-auto bg-[rgb(0_0_0/0.85)] px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-[15px] break-words">
+                {item.caption || item.name}
+                <EvidenceVersion item={item} className="mt-1 block text-[#fff] [&_strong]:text-[#fff]" />
+                <span className="mt-0.5 block text-sm text-[rgb(255_255_255/0.70)]">{[item.name, sourceLabel(item)].filter(Boolean).join(" · ")}</span>
               </div>
-            )}
-            <div data-testid="evidence-label" hidden={!labels}
-                 className="absolute inset-x-0 bottom-0 z-10 max-h-1/2 overflow-auto bg-gradient-to-t from-[#000d] to-transparent px-4 pt-8 pb-[max(1rem,env(safe-area-inset-bottom))] text-[15px] break-words">
-              {item.caption || item.name}
-              <span className="mt-0.5 block text-sm text-[#ffffffb3]">{[item.name, sourceLabel(item)].filter(Boolean).join(" · ")}</span>
             </div>
-            {!labels && <p className="pointer-events-none absolute inset-x-0 bottom-8 text-center text-xs text-[#fff9]">Tap the picture for its caption</p>}
+            {!labels && <p className="pointer-events-none absolute inset-x-0 bottom-8 text-center text-xs text-[rgb(255_255_255/0.60)]">Tap the picture for its caption</p>}
           </>}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>

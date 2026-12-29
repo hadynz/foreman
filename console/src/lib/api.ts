@@ -198,16 +198,24 @@ export type Change = {
   branch: string; host_number: number | null; url: string; title: string; body: string; head_commit: string; created_at: string;
   checks: Check[]; verification: string; can_approve: boolean; merged_at: string | null;
 };
+export type Freshness = {
+  source: string | null; target: string | null;
+  status: "no_target" | "earlier_round" | "match" | "different" | "changed" | "unknown" | "reused";
+  reason: string;
+};
 /** `on_change`: the code host has the file too, so the pull request shows it. */
 export type Evidence = {
   id: number; name: string; caption: string; media_type: string; size: number; created_at: string; url: string;
   on_change: boolean;
   review?: {
-    ticket_round: number; role?: "before" | "after" | "verification" | "prototype" | "unspecified";
-    before_id?: number; scenario?: string; source?: "browser" | "machine" | "external" | "unknown";
-    machine?: string; external?: string; state?: "clean" | "changed" | "unknown";
-    commit_id?: string; base_commit?: string; preview_rev?: number;
+    ticket_round: number; change_id?: number; role?: "before" | "after" | "verification" | "prototype" | "unspecified";
+    state?: "clean" | "changed" | "unknown"; commit_id?: string; base_commit?: string;
+    source?: "browser" | "machine" | "external" | "unknown"; machine?: string; external?: string;
+    scenario?: string; before_id?: number; preview_id?: number; preview_rev?: number; captured_at?: string;
+    reported_by?: "agent";
   };
+  freshness?: Freshness;
+  reuse?: { evidence_id: number; target_commit: string; agent: string; created_at: string; reason: string }[];
 };
 /** Something the agent left the owner to decide. It does not block the work. */
 export type Choice = {

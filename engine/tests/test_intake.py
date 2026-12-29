@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import pytest
 
-from factory import connections, intake, outbox, settings, work
+from factory import connections, criteria, intake, outbox, settings, work
 from factory.auth import Refused
 from factory.engine import Engine
 from factory.modules.github import runtime
@@ -2062,3 +2062,27 @@ def test_a_closed_issue_checks_who_closed_the_pull_request_after_checks_stopped(
         assert words in reviews.report(conn)
         assert conn.execute("SELECT state FROM tickets WHERE id=?", (ticket,)).fetchone()[0] == "closed"
     assert factory.said(ticket).count(words) == 1
+
+
+def test_private_criteria_leave_issue_text_and_approval_alone_and_track_incoming_edits(factory):
+    project = factory.project()
+    with factory.store.write() as conn:
+        ticket = work.add_ticket(conn, project, "Reading", "Use percentages.", "Keep the order.", "Sam", False, True)
+        words = criteria.Words(wording="Private phone design", source_ref="wanted", source_words="Use percentages.")
+        criteria.write_words(conn, ticket, words, "Sam")
+    factory.show()
+    issue = factory.github.issues["sam/demo"][1]
+    assert issue["body"] == (
+        "Use percentages.\n\n## Done when\n\nKeep the order.\n\n---\n*Written in the factory's Console by Sam.*"
+    )
+    assert "approval" in factory.github.names("sam/demo", 1)
+    factory.poll()
+    with factory.store.read() as conn:
+        assert len(criteria.listing(conn, ticket)["criteria"]) == 1
+    issue.update(body="Use page numbers.", updated_at=factory.github.tick())
+    factory.poll()
+    with factory.store.read() as conn:
+        view = criteria.listing(conn, ticket)
+        assert view["structure"] == "missing" and view["earlier_versions"][0]["wording"] == words.wording
+    assert not factory.comments(ticket) and factory.tickets()[0]["approval"]
+    assert "Private phone design" not in str(factory.github.calls)

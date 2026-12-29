@@ -2,6 +2,7 @@
 title: Tickets and their states
 terms:
   - Ticket
+  - Acceptance criterion
   - Ticket source
   - State label
   - Phase
@@ -19,6 +20,7 @@ covers:
   - console/src/lib/creation.ts
   - engine/factory/modules/github/__init__.py
   - engine/factory/work.py
+  - engine/factory/criteria.py
   - engine/factory/owner_pictures.py
   - console/src/components/pictures.tsx
   - engine/factory/check_activity.py
@@ -126,6 +128,46 @@ So each fact has one writer:
 | What the factory is doing: the state, the agent's comments | The factory | The store. It is shown on the issue and never read back from there |
 
 ## How it works
+
+### Acceptance criteria
+
+An **acceptance criterion** identifies one part of what you want. You can keep writing
+**What done looks like** as ordinary text, or leave it empty. Foreman never splits that
+text into requirements. The separate, ordered list is optional. It is available through
+the private Console API and the ticket's running session.
+
+The agent can propose an item and [assess it](evidence.md#assessments) straight away.
+A proposal stays labelled as such until you confirm or correct it. Confirming the same
+words keeps their version and any assessment. A correction keeps the item's ID and
+position and starts a new version, even if only the quoted source changes. If an edit
+to the ticket or its issue removes a quoted passage, the items relying on that quote
+move to history. Other quotes can still stand. Restoring text never revives old claims.
+
+Saving a criterion leaves the ticket, approval choice, issue and comments alone. It
+doesn't wake the agent. To ask for different work, still send a comment. Reopening the
+same ticket keeps its criteria and requires fresh assessments. A linked new ticket
+starts with its own empty list and no evidence.
+
+#### Private Console API
+
+Sign in as an owner. Script tokens cannot read or write this list. Use
+`GET /api/tickets/{ticket_id}/criteria` to read it. The [response](evidence.md#assessments)
+includes the original text, available sources, items in order and history. Send JSON by
+POST to that same address or append the suffix below. Use the usual Console request header.
+
+| Operation | Request |
+| --- | --- |
+| Add at the end | Send `wording`, **source_ref** and **source_words** to the list address. |
+| Confirm | Send **criterion_id** and `version` to `/confirm`. |
+| Correct | Send the ID and version with all three wording fields to `/correct`. |
+| Retire | Send the ID and version to `/retire` to keep the item in history only. |
+| Reorder | Send `ids` to `/order`, an array of all current IDs in the new order, each once. |
+
+For **source_ref**, choose `wanted`, **done_when** or `comment:ID` from `sources`. Give
+an exact, nonempty quote in **source_words**. Only owner comments on this ticket qualify.
+You can also use `clarification` to supply agreed words privately yourself. The wording
+can have up to 2,000 characters and the quote up to 20,000. Add and correct return
+`id` and `version`. Read the list again if the version has changed.
 
 ### Writing and starting a ticket
 
@@ -339,7 +381,11 @@ The count includes each attachment once, even when two results share a Before.
 A new round keeps earlier files in the list. Comparisons use a baseline from the same round.
 A separate follow-up ticket has its own attachments.
 
-When a change is open, the latest picture or recording appears with the agent's update.
+The latest picture or recording appears with the agent's update. For output alone, look
+for a link to the result. Before the change opens, a result shows its capture state. After
+it opens, check the versions below the caption. **Agent confirmed reuse** keeps the original
+version visible with the agent's reason. A new revision ends that reuse, including when
+Foreman brings the branch up to date with main.
 Choose **View all evidence** for every attachment and **Change and checks** for the full
 description and check results. If the change needs your approval, choose **Approve and merge**
 and confirm, or **Ask for a change** to send the agent back. The ticket's card on the Bench

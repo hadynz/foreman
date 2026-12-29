@@ -1,5 +1,6 @@
 import * as React from "react";
 import { ChevronsLeftRightIcon, PauseIcon, PlayIcon } from "lucide-react";
+import { EvidenceVersion } from "./evidence-version";
 import type { Evidence } from "../lib/api";
 import { type Comparison, comparisonKind, sourceLabel } from "../lib/evidence";
 
@@ -31,6 +32,8 @@ export function EvidenceComparison({ comparison }: { comparison: Comparison }) {
                  aria-label={`Original ${comparison.labels[i]} · ${file.name}`} title={file.name}>Original ↗</a>
             </div>
             <p className="whitespace-pre-wrap text-[#ccc]">{file.caption || file.name}</p>
+            {(file.freshness || file.review?.role === "before") &&
+              <EvidenceVersion item={file} className="mt-1 block text-[#fff] [&_strong]:text-[#fff]" />}
           </div>
         ))}
       </div>
@@ -116,7 +119,8 @@ function Pictures({ pair }: { pair: Comparison }) {
       <Separate pair={pair} render={(file, i) => (i ? right : left)
         ? <img src={file.url} alt={file.caption || file.name} className="mx-auto max-h-[60dvh] max-w-full object-contain" />
         : <p className={notice}>Picture unavailable</p>} />
-      : <div className="max-w-full" style={{ width: `min(${left.width}px, max(36dvh, 100dvh - 320px) * ${left.width / left.height})` }}>
+      : <div className="max-w-full [--controls:392px] sm:[--controls:320px]"
+             style={{ width: `min(${left.width}px, max(36dvh, 100dvh - var(--controls)) * ${left.width / left.height})` }}>
           <div className="mb-1 flex justify-between gap-2 text-[13px] text-[#ccc]">
             <span>{mode !== "right" && label(pair, 0)}</span><span>{mode !== "left" && label(pair, 1)}</span>
           </div>
@@ -240,7 +244,7 @@ function Recordings({ pair }: { pair: Comparison }) {
     <Separate pair={pair} render={(file, i) => (
       <video ref={video => { if (video) players.current[i] = video; }} aria-label={label(pair, i)}
              src={file.url} playsInline controls={!!reason} preload="metadata"
-             className="mx-auto max-h-[27dvh] w-full bg-[#121212] object-contain sm:max-h-[54dvh]"
+             className="mx-auto max-h-[22dvh] w-full bg-[#121212] object-contain sm:max-h-[54dvh]"
              onLoadedMetadata={metadata} onDurationChange={metadata} onTimeUpdate={update}
              onError={() => separate(`${pair.labels[i]} couldn’t play. Try its original or play the other recording separately.`)}
              onEnded={() => { if (!reason) { pause(); setTime(duration); } }} />

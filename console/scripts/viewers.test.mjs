@@ -49,6 +49,8 @@ test("evidence opens full screen, swipes between pictures, and shows its caption
   assert.equal(await caption.isVisible(), false);
   await viewer.locator("img").nth(1).click();
   await caption.getByText("After: the tabs have their own space.").waitFor();
+  const dots = await viewer.locator("i").first().boundingBox();
+  assert.ok(dots.y + dots.height <= (await viewer.getByTestId("evidence-label").boundingBox()).y);
   await shot(page, "viewer-evidence");
   await viewer.locator("img").nth(1).click();
   await caption.waitFor({ state: "hidden" });
@@ -323,14 +325,21 @@ test("recordings share transport, stop on close and explain separate playback", 
   const players = viewer.locator("video");
   const seek = viewer.getByRole("slider", { name: "Seek both recordings" });
   await button("Play both").click();
-  await page.waitForFunction(() => [...document.querySelectorAll("video")].every(v => v.currentTime > 0));
+  await page.waitForFunction(() => {
+    const playing = document.querySelectorAll('[role="dialog"] video');
+    return playing.length === 2 && [...playing].every(v => v.currentTime > 0);
+  });
+  assert.ok(await page.locator("video").evaluateAll(all => all.filter(v => !v.closest('[role="dialog"]')).every(v => v.paused)));
   await button("Pause both").click();
   assert.deepEqual(await players.evaluateAll(all => all.map(v => v.paused)), [true, true]);
   await seek.press("Home");
   await seek.press("ArrowRight");
   await viewer.getByText("1 of 3").waitFor();
   await seek.click();
-  await page.waitForFunction(() => [...document.querySelectorAll("video")].every(v => !v.seeking && v.currentTime === 4));
+  await page.waitForFunction(() => {
+    const pair = document.querySelectorAll('[role="dialog"] video');
+    return pair.length === 2 && [...pair].every(v => !v.seeking && v.currentTime === 4);
+  });
   await button("Play both").click();
   const handles = await players.elementHandles();
   await page.keyboard.press("Escape");

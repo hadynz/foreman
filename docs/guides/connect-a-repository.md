@@ -184,6 +184,8 @@ Check the setting before making a private repository public.
 
 This setting controls incoming issues. With sync on, Console tickets and comments can
 still appear on GitHub. Keep private information out of tickets for public repositories.
+The optional [criteria list](../concepts/tickets.md#acceptance-criteria) and assessments
+stay private. If an issue edit removes quoted words, check the affected criteria again.
 The separate ideas repository has its own sync switch. Keep it private.
 
 ### Add safety-floor patterns for a project

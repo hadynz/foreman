@@ -16,6 +16,7 @@ from factory import (
     cleanup,
     clock,
     connections,
+    criteria,
     delivery,
     evidence,
     floor,
@@ -231,6 +232,8 @@ def mount(web: FastAPI, engine: Engine, require_owner: Callable[..., Owner]) -> 
 
     def _view(ticket_id: int, request: Request | None = None) -> dict:
         with store.read() as conn:
+            # The change, its approval prompt and all evidence labels must describe one snapshot.
+            conn.execute("BEGIN")
             private = request is None or "authorization" not in request.headers
             return {"ticket": work.ticket_view(conn, ticket_id, engine, private_evidence=private)}
 
@@ -807,6 +810,40 @@ def mount(web: FastAPI, engine: Engine, require_owner: Callable[..., Owner]) -> 
     async def get_ticket(ticket_id: int, request: Request, owner: Owner = signed_in):
         return _view(ticket_id, request)
 
+    @web.get("/api/tickets/{ticket_id}/criteria")
+    async def list_criteria(ticket_id: int, owner: Owner = signed_in):
+        with store.read() as conn:
+            conn.execute("BEGIN")
+            return criteria.listing(conn, ticket_id)
+
+    @web.post("/api/tickets/{ticket_id}/criteria")
+    async def add_criterion(ticket_id: int, body: criteria.Words, owner: Owner = signed_in):
+        with store.write() as conn:
+            return criteria.write_words(conn, ticket_id, body, owner.name)
+
+    @web.post("/api/tickets/{ticket_id}/criteria/correct")
+    async def correct_criterion(ticket_id: int, body: criteria.Correction, owner: Owner = signed_in):
+        with store.write() as conn:
+            return criteria.write_words(conn, ticket_id, body, owner.name)
+
+    @web.post("/api/tickets/{ticket_id}/criteria/confirm")
+    async def confirm_criterion(ticket_id: int, body: criteria.Version, owner: Owner = signed_in):
+        with store.write() as conn:
+            criteria.confirm(conn, ticket_id, body)
+            return {"message": "Criterion confirmed."}
+
+    @web.post("/api/tickets/{ticket_id}/criteria/retire")
+    async def retire_criterion(ticket_id: int, body: criteria.Version, owner: Owner = signed_in):
+        with store.write() as conn:
+            criteria.retire(conn, ticket_id, body)
+            return {"message": "Criterion retired."}
+
+    @web.post("/api/tickets/{ticket_id}/criteria/order")
+    async def order_criteria(ticket_id: int, body: criteria.Order, owner: Owner = signed_in):
+        with store.write() as conn:
+            criteria.reorder(conn, ticket_id, body)
+            return {"message": "Order saved."}
+
     @web.post("/api/tickets/{ticket_id}/start")
     async def start_ticket(ticket_id: int, request: Request, owner: Owner = signed_in):
         with store.write() as conn:
@@ -818,8 +855,7 @@ def mount(web: FastAPI, engine: Engine, require_owner: Callable[..., Owner]) -> 
     async def approve_ticket(ticket_id: int, body: ApproveBody, owner: Owner = signed_in):
         """The owner approves the change as they saw it. Only that exact commit is merged."""
         await delivery.approve(engine, ticket_id, body.commit, owner.name)
-        with store.read() as conn:
-            return {"ticket": work.ticket_view(conn, ticket_id, engine)}
+        return _view(ticket_id)
 
     @web.post("/api/tickets/{ticket_id}/comments")
     async def add_comment(ticket_id: int, body: CommentBody, request: Request, owner: Owner = signed_in):
