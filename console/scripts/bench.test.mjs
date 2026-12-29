@@ -2035,8 +2035,18 @@ test("hidden work settles after the first new list instead of showing stale acti
     if (suspend) await pending.promise;
     await r.fulfill({ json: { tickets: [row] } });
   });
+  // The page reads the list when it opens, and once more when its live connection first says hello. Replies are held
+  // only once the page has both and has drawn them: a read still on its way would hold back the one the reopened tab
+  // makes, and one that lands after the tab is shown again would be shown as new.
+  const opened = Promise.withResolvers();
+  let answered = 0;
+  page.on("requestfinished", (r) => {
+    if (r.url().endsWith("/api/tickets") && ++answered === 2) opened.resolve();
+  });
   await open();
   await scene.getByText("1 running", { exact: true }).waitFor();
+  await opened.promise;
+  await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => setTimeout(drawn))));
   const visibility = (hidden) =>
     page.evaluate((hidden) => {
       Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
