@@ -121,9 +121,10 @@ function Filter({ list, field }: { list: WorkList; field: Field }) {
 type Tools = {
   list: WorkList; reload: () => void; onSignedOut: () => void; actions?: BulkAction[];
   shown?: TicketRow[]; // By stage can limit how many completed tickets it renders.
+  flush?: boolean;      // The first thing on the page: the row meets the bar over the page, with no gap above it.
 };
 
-export function WorkTools({ list, reload, onSignedOut, actions, shown = list.visible }: Tools) {
+export function WorkTools({ list, reload, onSignedOut, actions, shown = list.visible, flush }: Tools) {
   const { fields, filters, selected, select, errors, setErrors, change } = list;
   const dismiss = useDismissConfirmation();
   const desktop = useMedia("(min-width: 640px)");
@@ -137,10 +138,10 @@ export function WorkTools({ list, reload, onSignedOut, actions, shown = list.vis
   }
   return (
     <>
-      <div ref={start} className="scroll-mt-12 sm:scroll-mt-10 in-data-paused:scroll-mt-19 sm:in-data-paused:scroll-mt-17" />
+      <div ref={start} className={cn(flush && "-mt-4", "scroll-mt-12 sm:scroll-mt-10 in-data-paused:scroll-mt-19 sm:in-data-paused:scroll-mt-17")} />
       <div className={cn(
-        "sticky top-12 z-10 -mx-4 flex min-h-14 items-center gap-2 border-b border-border bg-card px-4 py-2",
-        "sm:top-10 sm:mx-0 sm:min-h-11 sm:border-0 sm:px-0",
+        "sticky top-12 z-10 -mx-4 flex min-h-15 items-center gap-2 border-b border-border bg-card px-4 py-2",
+        "sm:top-10 sm:mx-0 sm:min-h-13 sm:border-0 sm:px-0",
         "in-data-paused:top-19 sm:in-data-paused:top-17",
       )}>
         {selected ? (
@@ -162,7 +163,7 @@ export function WorkTools({ list, reload, onSignedOut, actions, shown = list.vis
           </div>
         ) : (
           <>
-            <div className="flex min-w-0 flex-wrap items-center gap-1">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               {fields.map((key) => key === "Assignee" && desktop ? (
                 <Segmented key={key} aria-label="Assignment" value={filters.Assignee[0] ?? "All"}
                            onValueChange={(v) => change({ ...filters, Assignee: v === "All" ? [] : [v] })}>
@@ -170,7 +171,7 @@ export function WorkTools({ list, reload, onSignedOut, actions, shown = list.vis
                 </Segmented>
               ) : <Filter key={key} list={list} field={key} />)}
               {!!shown.length && fields.some((k) => filters[k].length) && (
-                <Button size="icon" variant="ghost" className="size-7" aria-label="Clear filters" onClick={() => change(clear)}><XIcon /></Button>
+                <Button size="icon" variant="ghost" className="size-9 sm:size-7" aria-label="Clear filters" onClick={() => change(clear)}><XIcon /></Button>
               )}
             </div>
             {!!shown.length && (
@@ -190,11 +191,11 @@ export function WorkTools({ list, reload, onSignedOut, actions, shown = list.vis
   );
 }
 
-export function WorkRows({ name, repoOf, ...tools }: Tools & { name: string; repoOf?: (ticket: TicketRow) => string | null }) {
+export function WorkRows({ name, repoOf, flush = true, ...tools }: Tools & { name: string; repoOf?: (ticket: TicketRow) => string | null }) {
   const { list } = tools;
   return (
     <>
-      <WorkTools {...tools} />
+      <WorkTools flush={flush} {...tools} />
       {list.visible.length ? (
         <Rows label={name} className="-mx-4 sm:mx-0 sm:rounded-md sm:border sm:border-border">
           {list.visible.map((ticket) => <WorkRow key={ticket.id} ticket={ticket} list={list} repo={repoOf?.(ticket)} />)}
