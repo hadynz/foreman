@@ -89,6 +89,10 @@ No project is made by hand. You add repositories, and each one becomes a project
    uploaded to the issue too, which needs an [upload token](set-an-upload-token.md); without one
    the issue says the pictures are on the ticket in the Console.
 
+   When you [create a new ticket as a follow-up](../concepts/tickets.md#after-a-ticket-is-done),
+   it uses the same repository. With sync on, GitHub gets a separate issue for the new request.
+   The earlier issue stays closed. Foreman keeps the attached discussion out of the new issue.
+
    With [Automatic](../concepts/sessions.md#automatic-difficulty), Foreman checks assignment
    before sending issue text for assessment and again before starting implementation.
    The assessed difficulty and any provider chosen by [remaining allowance](../concepts/sessions.md#model-routing)
