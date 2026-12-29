@@ -970,3 +970,126 @@ def test_criteria_follow_ups_and_unlabelled_legacy_files_with_modules_off(factor
     assert reopened.post(REPORT, json=report | dict(file_ids=[file_id])).status_code == 400
     post(reopened, REPORT, **report)
     assert reopened.get(CRITERIA).json()["criteria"][0]["assessment"]["ticket_round"] == 2
+
+
+def test_only_the_owner_agrees_and_the_agent_maps_a_private_snapshot(factory, monkeypatch, capsys):
+    client = turn(factory)
+    path = f"/api/tickets/{factory.ticket_id}"
+    owner = factory.web
+    image = _design_image(factory)
+    with factory.store.write() as conn:
+        work.set_state(conn, factory.ticket_id, "working")
+        project = conn.execute("SELECT project_id FROM tickets WHERE id=?", (factory.ticket_id,)).fetchone()[0]
+        other = work.add_ticket(conn, project, "Other", "Other", "", "Sam", False)
+        for n, ticket in [(1, factory.ticket_id), (2, factory.ticket_id), (4, other)]:
+            conn.execute(
+                "INSERT INTO previews(id,ticket_id,rev,path,created_at,folder,has_thumbnail) "
+                "VALUES (?,?,?,?,?,'list',?)", (n, ticket, n, f"opaque-{n}", now(), n != 1),
+            )
+        work.comment(conn, factory.ticket_id, "agent", "Agent", "Choose this?", preview_id=1)
+        work.comment(conn, factory.ticket_id, "owner", "Sam", "Reject it", preview_id=1)
+    assert owner.post("/api/prototypes/1/selection").is_success
+    assert owner.get(path).json()["ticket"]["designs"] == []
+    after = attach(client, role="after", state="clean", commit_id=B, caption="Built")
+    before = attach(client, role="before")
+    output = attach(client, role="verification", name="order.txt")
+    route = ROUTE + "/design"
+    pair = dict(evidence_id=after, preview_id=2)
+    assert client.post(route, json=pair).is_success
+    assert owner.get(path).json()["ticket"]["designs"] == []
+    assert client.get(ROUTE + "?review=true").json()["evidence"][0]["design"]["decision_id"] is None
+    for bad in [dict(evidence_id=before), dict(evidence_id=output), dict(evidence_id=999), dict(preview_id=1),
+                dict(preview_id=4), dict(preview_id=999), dict(agreed=True)]:
+        assert client.post(route, json=pair | bad).status_code == 400
+    foreign = turn(factory, other)
+    assert foreign.post(route, json=dict(evidence_id=after, preview_id=4)).status_code == 400
+    choice = dict(preview_id=2, adjustments={"Progress": "Percentages"}, expected=None)
+    assert client.post(path + "/design", json=choice).status_code in (401, 403)
+    assert owner.post(path + "/design", json=choice | {"preview_id": 4}).status_code == 400
+    [decision] = owner.post(path + "/design", json=choice).json()["ticket"]["designs"]
+    assert owner.post(path + "/design", json=choice).status_code == 409
+    with factory.store.write() as conn:
+        conn.execute("INSERT INTO previews(ticket_id,rev,path,created_at) VALUES (?,3,'opaque-3',?)",
+                     (factory.ticket_id, now()))
+    factory.open()
+    assert turn(factory, branch="elsewhere").post(route, json=pair).status_code == 400
+    monkeypatch.setattr(cli, "_call", lambda method, path, body=None:
+                        client.request(method, path, json=body).raise_for_status().json())
+    cli.main(["evidence", "design", str(after), "--preview", "2"])
+    cli.main(["evidence", "list", "--review"])
+    text = capsys.readouterr().out
+    assert "Agreed design" in text and "Percentages" in text and "Prototype only" in text
+    assert "opaque-" not in text and "Reject it" not in text
+    ticket = owner.get(path).json()["ticket"]
+    assert ticket["designs"] == [decision] and ticket["previews"][0]["selected"]
+    assert ticket["evidence"][0]["design"]["decision_id"] == decision["id"]
+    with factory.store.read() as conn:
+        public = work.ticket_view(conn, factory.ticket_id, private_evidence=False)
+        assert "designs" not in public and "design" not in public["evidence"][0]
+    factory.send()
+    assert all("Percentages" not in body and "opaque-" not in body and "thumbnail" not in body
+               for body in factory.app.texts())
+    assert [request.content for request in factory.uploads] == [b"phone picture"]
+    image.unlink()
+    assert client.post(route, json=pair).status_code == 400
+    assert owner.get("/api/prototypes/2/thumbnail").status_code == 404
+    assert owner.get(path).json()["ticket"]["evidence"][0]["id"] == after
+    replace = dict(preview_id=1, expected=decision["id"])
+    replacement, original = owner.post(path + "/design", json=replace).json()["ticket"]["designs"]
+    clear = dict(preview_id=None, expected=replacement["id"])
+    cleared = owner.post(path + "/design", json=clear).json()["ticket"]["designs"]
+    assert [d["preview_id"] for d in cleared] == [None, 1, 2] and original == decision
+    with factory.store.write() as conn:
+        conn.execute("INSERT OR REPLACE INTO module_switches VALUES ('ideas',0)")
+    assert "designs" not in owner.get(path).json()["ticket"]
+    assert "design" not in client.get(ROUTE + "?review=true").json()["evidence"][0]
+    assert client.post(route, json=pair).status_code == 409
+    assert owner.post(path + "/design", json=choice).status_code == 404
+    assert "factory evidence design" not in client.get("/session-api/help").json()["text"]
+
+
+def _design_image(factory):
+    from factory.modules.ideas import runtime
+
+    root = runtime(factory.engine).prototypes_dir / "list"
+    root.mkdir(parents=True)
+    image = root / "thumbnail.png"
+    image.write_bytes(base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+    ))
+    return image
+
+
+def test_mapping_uses_the_handover_and_rechecks_access_when_read(factory):
+    from factory import designs
+    from factory.modules.ideas import discovery
+
+    _design_image(factory)
+    with factory.store.write() as conn:
+        project = conn.execute("SELECT project_id FROM tickets WHERE id=?", (factory.ticket_id,)).fetchone()[0]
+        idea = work.add_ticket(conn, project, "Books", "Reading list", "", "Sam", False, kind="idea")
+        finding = json.dumps({"kind": "finding", "brief": "List", "summary": "Three books"})
+        conn.execute("INSERT INTO rounds(ticket_id,n,kind,data,created_at) VALUES (?,1,'finding',?,?)",
+                     (idea, finding, now()))
+        conn.execute("INSERT INTO previews(ticket_id,rev,path,created_at,folder,has_thumbnail) "
+                     "VALUES (?,2,'opaque',?,'list',1)", (idea, now()))
+        designs.decide(conn, idea, 1, {"Progress": "Percentages"}, None)
+        child = discovery.one_ticket(conn, idea, "", "Sam")
+        work.set_state(conn, child, "working")
+        designs.decide(conn, idea, None, {}, designs.decisions(conn, idea)[0]["id"])
+
+    client = turn(factory, child)
+    file = attach(client, role="after", preview_id=1)
+    link = dict(evidence_id=file, preview_id=1)
+    assert client.post(ROUTE + "/design", json=link).is_success
+    result = client.get(ROUTE + "?review=true").json()
+    [ref] = result["references"]
+    assert ref["adjustments"] == {"Progress": "Percentages"}
+    assert result["evidence"][0]["design"]["decision_id"] == ref["id"]
+    with factory.store.write() as conn:
+        conn.execute("UPDATE tickets SET parent_id=? WHERE id=?", (factory.ticket_id, child))
+    assert client.post(ROUTE + "/design", json=link).status_code == 400
+    result = client.get(ROUTE + "?review=true").json()
+    assert "references" not in result
+    [item] = result["evidence"]
+    assert item["id"] == file and "design" not in item and "preview_id" not in item["review"]

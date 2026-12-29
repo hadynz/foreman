@@ -9,7 +9,7 @@ const link = "inline-flex min-h-11 items-center text-[#c9bcff] underline underli
 const notice = "w-full max-w-3xl rounded-md bg-[#222] px-3 py-2 text-[14px]";
 
 function label(pair: Comparison, i: number) {
-  return [pair.labels[i], sourceLabel(pair.sides[i])].filter(Boolean).join(" · ");
+  return [pair.labels[i], pair.sides[i].id < 0 ? pair.sides[i].name : sourceLabel(pair.sides[i])].filter(Boolean).join(" · ");
 }
 
 export function EvidenceComparison({ comparison }: { comparison: Comparison }) {

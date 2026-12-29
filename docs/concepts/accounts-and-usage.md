@@ -218,6 +218,8 @@ Select a ticket on Bench to see its status, including on a busy conveyor where o
 number may be visible. When checks pass after a merge,
 the ticket shows **Done**. Failures still appear on the Bench. Open the ticket for the full results.
 
+The [evidence preview](evidence.md#review-the-design) identifies the result and its version.
+An agreed prototype revision has its own label and adds nothing to the file count.
 Scroll inside the card to read a long update, or choose **Maximize card** for more room.
 Select a running ticket to see its agent and any model and reasoning level the agent has
 reported for this turn. Choose

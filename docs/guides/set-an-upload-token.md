@@ -16,7 +16,8 @@ ticket in the Console. This is optional. [Evidence](../concepts/evidence.md) exp
 
 The token changes which files appear on GitHub. Capture details, comparison links, reuse
 explanations, criteria and [assessments](../concepts/evidence.md#assessments) stay private
-either way. Explaining reuse never uploads a file again. Keep private information out of
+either way. Linking an agreed design never uploads the prototype or its adjustments.
+Explaining reuse never uploads a file again. Keep private information out of
 files, names and captions.
 
 The token is needed because GitHub takes an upload from a person's token and refuses one from a

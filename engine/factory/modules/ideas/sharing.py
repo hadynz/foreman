@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 from fastapi import FastAPI, Response
 from pydantic import BaseModel
 
-from factory import intake, modules, work
+from factory import designs, intake, modules, work
 from factory.auth import Owner, Refused
 from factory.connectors.base import UploadHost
 from factory.engine import Engine
@@ -98,8 +98,7 @@ def _items(conn):
 
 
 def _thumbnail(engine, conn, item):
-    found = previews.file(conn, runtime(engine).prototypes_dir, item["path"], "thumbnail.png")
-    image = previews.snapshot(found[0]) if item["has_thumbnail"] and found else None
+    image = previews.thumbnail(conn, runtime(engine).prototypes_dir, item)
     if not image:
         raise Refused("no_thumbnail", "This revision has no snapshot.", 404)
     return image
@@ -171,7 +170,10 @@ def mount(web: FastAPI, engine: Engine, signed_in):
     @web.get("/api/prototypes/{preview_id}/thumbnail")
     def thumbnail(preview_id: int, owner: Owner = signed_in):
         with store.read() as conn:
-            image = _thumbnail(engine, conn, _one(conn, preview_id))
+            item = _one(conn, preview_id)
+            if preview_id not in designs.references(conn, item["ticket_id"]):
+                raise Refused("missing_preview", "No such prototype.", 404)
+            image = _thumbnail(engine, conn, item)
         return Response(image, media_type="image/png", headers=previews.HEADERS | {"Cache-Control": "no-store"})
 
     @web.post("/api/prototypes/{preview_id}/selection")

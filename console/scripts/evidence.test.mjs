@@ -139,6 +139,33 @@ const readingList = (before) => `<svg xmlns="http://www.w3.org/2000/svg" width="
     <text x="280" y="26" text-anchor="end" font-size="16" font-family="sans-serif" fill="#365b54">${before ? "" : ["68%", "42%", "15%"][i]}</text>
   </g>`).join("")}</svg>`;
 
+function recording(page) {
+  // A local video made from the same three titles keeps the recording usable without a fixture file.
+  return page.evaluate(async (svg) => {
+    const image = new Image();
+    image.src = "data:image/svg+xml," + encodeURIComponent(svg);
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const ctx = canvas.getContext("2d");
+    const stream = canvas.captureStream(12);
+    const recorder = new MediaRecorder(stream, { mimeType: "video/webm" });
+    const bytes = new Promise((resolve) => {
+      recorder.ondataavailable = async ({ data }) => resolve(Array.from(new Uint8Array(await data.arrayBuffer())));
+    });
+    recorder.start();
+    for (let frame = 0; frame < 24; frame++) {
+      ctx.drawImage(image, 0, 0);
+      if (frame >= 8 && frame < 15) ctx.fillText("Refreshing…", 228, 29);
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
+    recorder.stop();
+    stream.getTracks().forEach((track) => track.stop());
+    return bytes;
+  }, readingList(false));
+}
+
 function sample(ticket, step) {
   const target = [null, A, B, B, C][step];
   const result = (file, source, status, reason) => ({
@@ -178,30 +205,7 @@ function sample(ticket, step) {
 for (const [name, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 900 }]]) {
   test(`reading list evidence follows the revision without moving the open viewer: ${name}`, async (t) => {
     const { engine, page, ticket, shown } = await owner(t, viewport);
-    // A local video made from the same three titles keeps the recording usable without a fixture file.
-    const video = await page.evaluate(async (svg) => {
-      const image = new Image();
-      image.src = "data:image/svg+xml," + encodeURIComponent(svg);
-      await image.decode();
-      const canvas = document.createElement("canvas");
-      canvas.width = image.width;
-      canvas.height = image.height;
-      const ctx = canvas.getContext("2d");
-      const stream = canvas.captureStream(12);
-      const recorder = new MediaRecorder(stream, { mimeType: "video/webm" });
-      const bytes = new Promise((resolve) => {
-        recorder.ondataavailable = async ({ data }) => resolve(Array.from(new Uint8Array(await data.arrayBuffer())));
-      });
-      recorder.start();
-      for (let frame = 0; frame < 24; frame++) {
-        ctx.drawImage(image, 0, 0);
-        if (frame >= 8 && frame < 15) ctx.fillText("Refreshing…", 228, 29);
-        await new Promise((resolve) => requestAnimationFrame(resolve));
-      }
-      recorder.stop();
-      stream.getTracks().forEach((track) => track.stop());
-      return bytes;
-    }, readingList(false));
+    const video = await recording(page);
     let step = 0;
     shown.sample = (ticket) => sample(ticket, step);
     await page.route("**/api/evidence/*", (route) => {
@@ -314,3 +318,118 @@ test("text-only results keep C when a response for B arrives late", async (t) =>
   await list.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
   await shot(page, "output-phone");
 });
+
+for (const [name, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 900 }]]) {
+  test(`agreed design stays beside B on the ticket and Bench: ${name}`, async t => {
+    const { engine, page, ticket, shown } = await owner(t, viewport);
+    const endpoint = "/api/tickets/" + ticket.id;
+    const settings = { Progress: "Percentages" };
+    const video = await recording(page);
+    const designs = [];
+    let published = 2, mode = "reading";
+    const original = readingList(false).replace("68%", "p. 204").replace("42%", "p. 126").replace("15%", "p. 45");
+    function populate(data) {
+      sample(data, 3);
+      data.comments.push({ id: 93, who: "owner", author: "Reader", created_at: data.created_at,
+        body: "Use percentages.", preview_id: 42, adjustments: settings });
+      data.previews = [1, 2, 3].slice(0, published).map(rev => ({
+        id: rev + 40, rev, title: ["Titles only", "Reading progress", "Compact list"][rev-1],
+        created_at: data.created_at, has_thumbnail: true, path: "/previews/sample-" + rev + "/",
+      }));
+      data.designs = designs;
+      const agreed = designs[0];
+      if (agreed?.preview_id) data.evidence[3].design = { ...agreed, decision_id: agreed.id };
+      const past = { ...item(6, "phone.png", "Previous round", "image/png"),
+        review: { role: "after", ticket_round: 1 }, freshness: { status: "earlier_round", reason: "Previous round" } };
+      data.round = 2;
+      for (const file of data.evidence) file.review.ticket_round = 2;
+      data.evidence.push(past);
+      if (mode === "output") data.evidence = [data.evidence[4]];
+      if (mode === "off" || mode === "output") {
+        data.previews = [];
+        data.designs = [];
+        for (const file of data.evidence) delete file.design;
+      }
+    }
+    shown.sample = populate;
+    await page.route("**/api/prototypes/*/thumbnail", route => mode === "missing" ? route.fulfill({ status: 404 })
+      : route.fulfill({ contentType: "image/svg+xml", body: original }));
+    await page.route("**/api/evidence/*", route => {
+      const id = route.request().url().split("/").at(-1);
+      if (id === "2") return route.fulfill({ contentType: "video/webm", body: Buffer.from(video) });
+      if (id === "5") return route.fulfill({ contentType: "text/plain", body: "The Paper Sea, Orchard Lane, A Quiet Sky" });
+      return route.fulfill({ contentType: "image/svg+xml", body: readingList(id === "1") });
+    });
+    const decisions = [];
+    await page.route("**" + endpoint + "/design", async route => {
+      const body = route.request().postDataJSON();
+      decisions.push(body);
+      designs.unshift({ ...body, id: designs.length + 1, rev: body.preview_id && body.preview_id - 40,
+        title: "Reading progress", created_at: ticket.created_at, kind: "ship", ticket_id: ticket.id, has_thumbnail: true });
+      const data = structuredClone(ticket);
+      populate(data);
+      await route.fulfill({ json: { ticket: data } });
+    });
+    await page.goto(engine.base + "/tickets/" + ticket.id);
+    await page.locator("#ticket-prototypes > summary").click();
+    for (const n of [1, 2]) {
+      const card = page.locator("#prototype-" + (40 + n));
+      await card.getByText("Links and sharing").click();
+      await card.getByRole("button", { name: "Use as agreed design" }).click();
+      if (n === 2) {
+        assert.equal(await card.getByRole("checkbox", { name: /Percentages/ }).isChecked(), true);
+        await shot(page, "agree-" + name);
+      }
+      await card.getByRole("button", { name: n === 1 ? "Confirm design" : "Replace agreed design" }).click();
+      await card.getByText("Agreed design", { exact: true }).waitFor();
+    }
+    assert.deepEqual(decisions[1], { expected: 1, preview_id: 42, adjustments: settings });
+    published = 3;
+    await page.reload();
+    const latest = page.getByRole("region", { name: "Latest update" });
+    await latest.getByText("Matches b493fe12").waitFor();
+    await page.getByRole("button", { name: "View all evidence" }).click();
+    const list = page.locator("#ticket-evidence");
+    await list.getByText("4 active · 2 earlier").waitFor();
+    await list.getByText("Progress: Percentages").waitFor();
+    await list.getByText("Agent confirmed reuse").waitFor();
+    await list.getByText("How we checked it").waitFor();
+    const history = list.getByText("Earlier evidence", { exact: true });
+    assert.equal(await list.getByText(/Earlier design/).isVisible(), false);
+    await history.click();
+    await list.getByText(/Earlier design · Revision 1/).waitFor();
+    await history.click();
+    const compare = list.getByRole("button", { name: /Design vs Built/ });
+    await compare.click();
+    const viewer = page.getByRole("dialog");
+    await viewer.getByRole("slider").waitFor();
+    await viewer.getByText(/Snapshot predates adjustments/).waitFor();
+    assert.deepEqual(await viewer.getByRole("link").evaluateAll(links => links.map(a => a.pathname)),
+      ["/api/prototypes/42/thumbnail", "/api/evidence/4"]);
+    await viewer.getByRole("button", { name: "Before vs After" }).click();
+    await viewer.getByRole("link", { name: /Original Before/ }).waitFor();
+    await page.goBack();
+    await viewer.waitFor({ state: "hidden" });
+    assert.ok(await compare.evaluate(el => el === document.activeElement));
+    await page.goto(engine.base + "/");
+    await page.getByRole("button", { name: "Inspect " + ticket.title }).first().click();
+    const strip = page.getByRole("link", { name: "See the evidence, 6" });
+    await strip.getByText("Agreed design · Rev 2").waitFor();
+    assert.equal(await strip.getByRole("img").first().getAttribute("src"), "/api/evidence/4");
+    await strip.click();
+    mode = "missing";
+    await page.reload();
+    await page.locator("#ticket-evidence > summary").click();
+    await list.getByText("Snapshot unavailable.").waitFor();
+    mode = "off";
+    await page.reload();
+    await latest.getByText("Matches b493fe12").waitFor();
+    assert.equal(await page.getByText("What we agreed").count(), 0);
+    mode = "output";
+    await page.reload();
+    await latest.getByRole("link", { name: "order.txt" }).waitFor();
+    await page.goto(engine.base + "/");
+    await page.getByRole("button", { name: "Inspect " + ticket.title }).first().click();
+    await page.getByRole("link", { name: "Output · order.txt" }).waitFor();
+  });
+}

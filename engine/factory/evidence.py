@@ -37,7 +37,7 @@ from typing import TYPE_CHECKING
 
 from pydantic import BaseModel, StrictInt
 
-from factory import modules
+from factory import designs, modules
 from factory.auth import Refused
 from factory.connectors.base import CodeHost, Repo, UploadHost
 from factory.store import hint, now
@@ -116,10 +116,9 @@ class Details(BaseModel, extra="forbid"):
             except ValueError:
                 raise Refused("bad_time", "Give an ISO 8601 capture time with a time zone.") from None
         if self.preview_id is not None:
-            from factory import work  # noqa: PLC0415 - work reads the evidence list
-
             modules.require(conn, "ideas")
-            work.preview_revision(conn, ticket_id, self.preview_id)
+            if self.preview_id not in designs.references(conn, ticket_id):
+                raise Refused("bad_preview", "Choose a prototype available to this ticket.")
         if self.before_id is not None:
             if self.role != "after" or not 0 < self.before_id < 2**63:
                 raise Refused("bad_before", "Only an after can link to a positive before ID.")
@@ -270,20 +269,21 @@ def listing(conn: sqlite3.Connection, ticket_id: int, *, private: bool = True) -
             "WHERE ticket_id = ? ORDER BY id", (ticket_id,)
         ):
             reuse_by_file.setdefault(entry["evidence_id"], []).append(dict(entry))
+    links = designs.mappings(conn, ticket_id) if private else {}
+    refs = designs.references(conn, ticket_id) if private else {}
     rows = conn.execute(
         "SELECT t.round AS current_round, c.head_commit AS target, e.id, e.name, e.caption, "
         "e.media_type, e.size, e.created_at, "
         "e.host_url IS NOT NULL AND e.host_url != '' AS on_change, "
         "d.ticket_round, w.change_id, d.role, d.scenario, d.source, d.machine, d.external, "
-        "d.state, d.commit_id, d.base_commit, d.captured_at, p.id AS preview_id, p.rev AS preview_rev, d.before_id "
+        "d.state, d.commit_id, d.base_commit, d.captured_at, d.preview_id, d.before_id "
         "FROM evidence e JOIN tickets t ON t.id = e.ticket_id "
         "LEFT JOIN evidence_work current ON current.ticket_id = t.id AND current.ticket_round = t.round "
         "LEFT JOIN changes c ON c.id = current.change_id "
         "LEFT JOIN evidence_details d ON d.evidence_id = e.id AND ? "
         "LEFT JOIN evidence_work w ON w.ticket_id = d.ticket_id AND w.ticket_round = d.ticket_round "
-        "LEFT JOIN previews p ON p.id = d.preview_id AND p.ticket_id = e.ticket_id AND ? "
         "WHERE e.ticket_id = ? ORDER BY e.id",
-        (private, modules.enabled(conn, "ideas"), ticket_id),
+        (private, ticket_id),
     )
     items = []
     for row in rows:
@@ -291,10 +291,14 @@ def listing(conn: sqlite3.Connection, ticket_id: int, *, private: bool = True) -
         item.update(on_change=bool(row["on_change"]), url=f"/api/evidence/{row['id']}")
         if row["ticket_round"] is not None:
             facts = {key: row[key] for key in Details.model_fields if row[key] is not None}
+            if ref := refs.get(row["preview_id"]):
+                facts["preview_rev"] = ref["rev"]
+            else:
+                facts.pop("preview_id", None)
             if facts:
                 facts["reported_by"] = "agent"
-            if row["preview_rev"] is not None:
-                facts["preview_rev"] = row["preview_rev"]
+            if link := links.get(row["id"]):
+                item["design"] = link
             if row["change_id"] is not None:
                 facts["change_id"] = row["change_id"]
             item["review"] = {"ticket_round": row["ticket_round"], **facts}

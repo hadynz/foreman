@@ -91,6 +91,8 @@ MODULE = Module(
         "/api/rounds",
         "/previews",
         "/api/prototypes",
+        "/session-api/evidence/design",
+        "/api/tickets/{ticket_id}/design",
         "/session-api/preview",
         "/session-api/round",
         *(
@@ -99,7 +101,7 @@ MODULE = Module(
         ),
     ),
     tickets=("idea", "plan"),
-    commands=("preview publish", "round publish"),
+    commands=("preview publish", "round publish", "evidence design"),
     runtime=State,
     needs=needs,
     restart=restart,

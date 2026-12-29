@@ -59,8 +59,9 @@ You write a ticket. An agent works on it, shows evidence of what it did, and ope
 factory watches the change's checks and merges it when they pass, or waits for your approval.
 
 The agent can also [assess each criterion](evidence.md#assessments) privately. Changes to
-that list or its reports tell the Console to refresh the ticket. They leave the checks,
-approval and merge decision unchanged.
+that list or its reports tell the Console to refresh the ticket. The ticket also refreshes
+when you confirm or clear an agreed design, or the agent links a picture to a prototype.
+These updates leave the checks, approval and merge decision unchanged.
 
 The parts:
 

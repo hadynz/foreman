@@ -11,7 +11,13 @@ terms:
   - Prototype
   - Previews
   - Adjustment
+  - Agreed design
 covers:
+  - engine/factory/designs.py
+  - engine/factory/store/migrations/039_agreed_designs.sql
+  - engine/factory/drafts.py
+  - console/src/components/adjustments.tsx
+  - console/src/modules/ideas/sharing.tsx
   - console/src/modules/ideas/bench.tsx
   - console/src/modules/ideas/bench-create.tsx
   - console/src/modules/ideas/build-it.tsx
@@ -47,6 +53,7 @@ belongs to a project, or to no project. Either way it is never one of a project'
   Console's own address.
 - An **adjustment** is a named setting you changed while trying a prototype. It is sent back to
   the agent with your reply.
+- An **agreed design** is the prototype revision and adjustments you explicitly choose for the work.
 
 ## Why it exists
 
@@ -189,9 +196,24 @@ A ticket can ask for a prototype first. Mark it when you write it, in its settin
 `prototype` label on its issue. Its agent is told to publish a prototype, ask you, and write no
 code until you answer.
 
-An agent can reference a revision on this ticket when attaching [evidence](evidence.md).
-That reference leaves your selection alone. It includes no sharing address and sends no snapshot
-to the code host.
+### Choose the agreed design
+
+Open **All prototypes** on the idea, plan or ticket. Under **Links and sharing**, choose
+**Use as agreed design**. Check the revision and the settings from your reply or the changes
+you just tried. Untick any you want to leave out and choose **Confirm design**. For example,
+you can agree to revision 2 with percentages even though its original picture shows pages.
+
+Only confirmation records agreement. A question, reply, rejection, **Select revision**, a new
+publication or a comparison leaves it alone. To change it, choose **Review adjustments** or
+open a different revision and confirm **Replace agreed design**. To remove it, choose
+**Clear agreement** and confirm. Prior decisions stay under **Evidence → Earlier evidence**.
+
+When you make a plan, it receives a copy of the decision at that moment. Each draft filed by
+that plan receives the plan's decision at filing. **Make one ticket** copies the decision
+directly to the draft. Later changes at the source leave those copies alone. A separate
+follow-up or an agent's suggestion gets no such copy. The decision travels privately, outside
+the draft text. The agent can [compare the snapshot with a result](evidence.md#review-the-design)
+without sharing it or sending it to the code host.
 
 ### Find and share a revision
 

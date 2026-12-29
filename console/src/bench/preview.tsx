@@ -1,6 +1,6 @@
 import { afterMergeSays } from "../components/after-merge";
 import { ArrowUpRight, Layers, Pin, PinOff } from "lucide-react";
-import { api, ticketPath, type Evidence, type Ticket, type TicketRow, type NeedsYou } from "../lib/api";
+import { api, ticketPath, type Ticket, type TicketRow, type NeedsYou } from "../lib/api";
 import { Link } from "../lib/router";
 import { BenchCard, type CardControls } from "./card";
 import { needLabels } from "./decisions";
@@ -14,6 +14,8 @@ import { levelLabel, modelLabel } from "../lib/picks";
 import { ProviderIcon } from "../components/provider-icon";
 import { submitShortcut } from "./shortcut";
 import { usage } from "./usage";
+import { distinctFiles, leadEvidence } from "../lib/evidence";
+import { EvidenceVersion } from "../components/evidence-version";
 import { usePreview } from "./use-preview";
 
 export function TicketUsage({ ticket, breakdown = false }: { ticket: Ticket; breakdown?: boolean }) {
@@ -45,16 +47,28 @@ export function TicketUsage({ ticket, breakdown = false }: { ticket: Ticket; bre
 
 const SHOWN = 4; // pictures on the card: the ticket has the rest
 
-/** The newest pictures an agent attached, small, each opening the ticket where all its evidence is. */
-function EvidenceStrip({ items, to }: { items: Evidence[]; to: string }) {
-  if (!items.length) return null;
-  const pictures = items.filter((item) => item.media_type.startsWith("image/")).slice(-SHOWN);
-  return (
-    <Link to={to} className="bench-evidence" aria-label={"See the evidence, " + items.length}>
-      {pictures.map((item) => <img key={item.id} src={item.url} alt={item.caption || item.name} title={item.caption || item.name} />)}
-      <span>{items.length === 1 ? "1 piece of evidence" : items.length + " pieces of evidence"}</span>
+function EvidenceStrip({ ticket, to }: { ticket: Ticket; to: string }) {
+  const items = distinctFiles(ticket.evidence);
+  if (!items.length) return ticket.designs?.[0]?.preview_id ? (
+    <Link to={to} className="bench-evidence">
+      Agreed design · Rev {ticket.designs[0].rev} · No implementation attached.
     </Link>
-  );
+  ) : null;
+  const { lead, visuals, note } = leadEvidence(items);
+  const design = ticket.designs?.[0];
+  const output = lead && !visuals.includes(lead);
+  return <>
+    <Link to={to} className="bench-evidence" aria-label={"See the evidence, " + items.length}>
+      {!output && visuals.slice(0, SHOWN).map(item => item.media_type.startsWith("image/")
+        ? <img key={item.id} src={item.url} alt={item.caption || item.name} title={item.caption || item.name} />
+        : <span key={item.id}>Recording · {item.caption || item.name}</span>)}
+      <span>{items.length} {items.length === 1 ? "file" : "files"}</span>
+      {lead?.freshness && <EvidenceVersion item={lead} />}
+      {!!design?.preview_id && <span>Agreed design · Rev {design.rev}</span>}
+      {note && <small>{note}</small>}
+    </Link>
+    {output && <a className="bench-evidence underline" href={lead.url} target="_blank" rel="noreferrer">Output · {lead.name}</a>}
+  </>;
 }
 
 type Props = CardControls & {
@@ -301,7 +315,7 @@ export function Preview({
           )}
           {question && current?.question_preview_id && !asked && <p>Open the ticket to review the prototype and reply.</p>}
           {answer.error && <p role="alert">{answer.error}</p>}
-          {data && <EvidenceStrip items={data.evidence} to={ticketPath(row.kind, row.id)} />}
+          {data && <EvidenceStrip ticket={signed.meta.modules.ideas ? data : { ...data, designs: undefined }} to={ticketPath(row.kind, row.id)} />}
         </>
       )}
       {error ? (

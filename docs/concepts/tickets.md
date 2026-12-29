@@ -381,7 +381,9 @@ The count includes each attachment once, even when two results share a Before.
 A new round keeps earlier files in the list. Comparisons use a baseline from the same round.
 A separate follow-up ticket has its own attachments.
 
-The latest picture or recording appears with the agent's update. For output alone, look
+The agent's update favours a result matching the change, then one with explained reuse.
+Open **Evidence** to [compare the agreed design with the build](evidence.md#review-the-design).
+Open **Earlier evidence** for earlier results and design decisions. For output alone, look
 for a link to the result. Before the change opens, a result shows its capture state. After
 it opens, check the versions below the caption. **Agent confirmed reuse** keeps the original
 version visible with the agent's reason. A new revision ends that reuse, including when
@@ -389,7 +391,7 @@ Foreman brings the branch up to date with main.
 Choose **View all evidence** for every attachment and **Change and checks** for the full
 description and check results. If the change needs your approval, choose **Approve and merge**
 and confirm, or **Ask for a change** to send the agent back. The ticket's card on the Bench
-shows its newest pictures.
+uses the same preference and counts each attached file once, including earlier files.
 
 The latest update identifies the revision when results are missing, unreadable or from another
 commit. It says when Foreman has verified that no checks apply. A conflict sends the work back
