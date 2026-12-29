@@ -1,13 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chromium } from "playwright";
-import { startEngine } from "./harness.mjs";
+import { startJourney } from "./harness.mjs";
 
 test("an idea page shows its status in the bar and keeps its actions in a sheet", async (t) => {
-  const engine = await startEngine({ FACTORY_DEV: "1" });
-  t.after(() => engine.stop());
-  const browser = await chromium.launch();
-  t.after(() => browser.close());
+  const { engine, browser } = await startJourney(t, { FACTORY_DEV: "1" });
   const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   const post = async (path, data) => {
     const response = await page.request.post(engine.base + path, { headers: { "X-Factory-Request": "1" }, data });
@@ -56,10 +52,7 @@ test("an idea page shows its status in the bar and keeps its actions in a sheet"
 });
 
 test("an idea keeps the discussion in its round and opens the revision each comment names", async (t) => {
-  const engine = await startEngine({ FACTORY_DEV: "1" });
-  t.after(() => engine.stop());
-  const browser = await chromium.launch();
-  t.after(() => browser.close());
+  const { engine, browser } = await startJourney(t, { FACTORY_DEV: "1" });
   const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
   page.setDefaultTimeout(8000);
   const post = async (path, data) => {

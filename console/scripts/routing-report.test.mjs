@@ -1,14 +1,10 @@
 // Supply a fixed history at the report boundary. The ticket page and project picker use the real Engine.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chromium } from "playwright";
-import { shot, startEngine } from "./harness.mjs";
+import { shot, startJourney } from "./harness.mjs";
 
 test("Routing follows the first choice through filters, matching tickets and back, even without optional modules", async (t) => {
-  const engine = await startEngine({ FACTORY_DEV: "1" });
-  t.after(() => engine.stop());
-  const browser = await chromium.launch();
-  t.after(() => browser.close());
+  const { engine, browser } = await startJourney(t, { FACTORY_DEV: "1" });
   const page = await browser.newPage();
   page.setDefaultTimeout(5000);
   async function post(path, data) {

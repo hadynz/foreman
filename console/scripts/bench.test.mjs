@@ -1,13 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chromium } from "playwright";
-import { startEngine, shot } from "./harness.mjs";
+import { startJourney, shot } from "./harness.mjs";
 
 async function owner(t, width = 1024, deviceScaleFactor = 1) {
-  const engine = await startEngine({ FACTORY_DEV: "1" });
-  t.after(() => engine.stop());
-  const browser = await chromium.launch();
-  t.after(() => browser.close());
+  const { engine, browser } = await startJourney(t, { FACTORY_DEV: "1" });
   const page = await browser.newPage({ viewport: { width, height: 900 }, deviceScaleFactor, hasTouch: width <= 390 });
   page.setDefaultTimeout(6000);
   const post = async (path, data) => {

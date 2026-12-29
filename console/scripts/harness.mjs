@@ -11,6 +11,8 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { setTimeout as delay } from "node:timers/promises";
+import { chromium } from "playwright";
 
 const consoleDir = fileURLToPath(new URL("..", import.meta.url));
 const engineDir = join(consoleDir, "..", "engine");
@@ -36,6 +38,22 @@ async function freePort() {
   return port;
 }
 
+/** Close the page before stopping its Engine. Separate after hooks can leave Chromium running
+    if the first hook fails, so register both as soon as the Engine starts. */
+export async function startJourney(t, env) {
+  const engine = await startEngine(env);
+  let browser;
+  t.after(async () => {
+    try {
+      await browser?.close();
+    } finally {
+      await engine.stop();
+    }
+  });
+  browser = await chromium.launch();
+  return { engine, browser };
+}
+
 /** Start an Engine on a free port with an empty data folder, serving the built Console. `env` is added to its
     environment (FACTORY_DEV: "1" for development mode). The answer has:
       base        the Console's address
@@ -48,7 +66,7 @@ export async function startEngine(env = {}) {
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
   let output = "";
-  const engine = spawn(process.env.FACTORY_ENGINE_CMD || "uv run python -m factory", {
+  const engine = spawn(process.env.FACTORY_ENGINE_CMD || "exec uv run python -m factory", {
     cwd: engineDir, shell: true, detached: true, stdio: ["ignore", "pipe", "pipe"],
     env: { ...process.env, FACTORY_DATA: dataDir, FACTORY_PORT: String(port), FACTORY_HOST: "127.0.0.1", FACTORY_STATIC: dist, ...env },
   });
@@ -57,21 +75,32 @@ export async function startEngine(env = {}) {
 
   const gone = () => engine.exitCode !== null || engine.signalCode !== null;
 
-  // The Engine runs in its own process group, so whatever the command started stops with it.
+  // A launcher can exit while Python is still writing to SQLite. Signal the whole group
+  // even after the launcher exits. Signal 0 checks for remaining processes without killing any.
   function signal(name) {
-    if (gone()) return;
-    try { process.kill(-engine.pid, name); } catch { /* already gone */ }
+    try {
+      return process.kill(-engine.pid, name);
+    } catch (error) {
+      if (error.code === "ESRCH") return false;
+      throw error;
+    }
+  }
+
+  async function stopGroup(name) {
+    if (!signal(name)) return true;
+    const deadline = Date.now() + 5_000;
+    while (signal(0)) {
+      if (Date.now() >= deadline) return false;
+      await delay(25);
+    }
+    return true;
   }
   const atExit = () => signal("SIGKILL"); // if this process is stopped before `stop` is called
   process.on("exit", atExit);
 
   async function stop() {
-    if (!gone()) {
-      const exited = once(engine, "exit");
-      signal("SIGTERM");
-      const timer = setTimeout(() => signal("SIGKILL"), 5_000);
-      await exited;
-      clearTimeout(timer);
+    if (!(await stopGroup("SIGTERM")) && !(await stopGroup("SIGKILL"))) {
+      throw new Error(`The Engine is still running. Kept its data at ${dataDir}.`);
     }
     process.off("exit", atExit);
     await rm(dataDir, { recursive: true, force: true });
