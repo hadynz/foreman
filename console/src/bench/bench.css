@@ -1151,7 +1151,7 @@ body:has(.bench-deck[data-full]) { overflow: hidden; }
   }
   .bench-dock:has(.bench-deck:not([data-round], [data-full])) {
     position: sticky;
-    bottom: calc(1rem + env(safe-area-inset-bottom));
+    bottom: max(1rem, env(safe-area-inset-bottom));
   }
   .bench-deck:not([data-depth="0"], [data-round], [data-full]) > .bench-preview {
     height: clamp(310px, 100dvh - 414px, 64dvh);

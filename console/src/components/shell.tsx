@@ -226,7 +226,7 @@ function Frame({ homeOverview, brand, title, crumbs, heading = true, views, acti
            className={cn("bg-background px-4 text-xs text-muted-foreground md:hidden", notLive && "border-b border-border py-1")}>
           {notLive && "Not live: checking every few seconds"}
         </p>
-        <main data-paused={paused || undefined} className="min-w-0 flex-1 px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] md:pb-8">
+        <main data-paused={paused || undefined} className="min-w-0 flex-1 px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] md:pb-8">
           <ConfirmationSlot frame className="mb-3 max-w-160" />
           {form ? <div className="max-w-160">{children}</div> : children}
         </main>
@@ -236,7 +236,7 @@ function Frame({ homeOverview, brand, title, crumbs, heading = true, views, acti
           too, and the page behind keeps its place. */}
       <Dialog open={menu && !wide} onOpenChange={setMenu}>
         <DialogFrame dim={false} aria-describedby={undefined}
-                     className="inset-y-0 left-0 flex w-[min(85vw,22rem)] flex-col font-menu shadow-menu pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] motion-safe:data-[state=open]:animate-slide-in md:hidden">
+                     className="inset-y-0 left-0 flex w-[min(85vw,22rem)] flex-col font-menu shadow-menu pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] motion-safe:data-[state=open]:animate-slide-in md:hidden">
           <div className="flex shrink-0 items-center gap-3 py-4 pr-4 pl-6">
             <img src={foremanMark} alt="" className="size-7" />
             <DialogTitle className="min-w-0 flex-1 truncate text-2xl font-bold tracking-tight">Foreman</DialogTitle>
@@ -292,7 +292,7 @@ function Navigation({ nav, path, counts, visible, onChoose, notLive, build, newe
           )}
         </div>
       </div>
-      <div className="group/footer shrink-0 bg-card px-5 pb-5 md:bg-background md:px-3 md:pb-4">
+      <div className="group/footer shrink-0 bg-card px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] md:bg-background md:px-3 md:pb-4">
         <div className="flex items-center gap-2 px-1 py-1 text-sm text-muted-foreground group-has-[[data-state=open]]/footer:invisible">
           <StatusDot tone={notLive ? "warning" : "success"} />
           <p role="status" className="min-w-0 flex-1">{notLive ? "Not live: checking every few seconds" : "Live"}</p>
@@ -431,7 +431,7 @@ function PageStatus({ actions, open, onOpen }: {
       <Drawer open={open} onOpenChange={onOpen}>
         <DrawerContent aria-describedby={undefined}>
           <DrawerHeader className="pb-1"><DrawerTitle>{actions.title}</DrawerTitle></DrawerHeader>
-          <div role="menu" aria-label={actions.title} className="overflow-y-auto px-2 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+          <div role="menu" aria-label={actions.title} className="overflow-y-auto px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
             {actions.groups.map((group, n) => group.items.length > 0 && (
               <div key={n} role="group" aria-label={group.title} className={cn(n > 0 && "mt-2 border-t border-border pt-2")}>
                 {group.title && <p aria-hidden className="px-3 pt-1 pb-1 text-xs font-medium tracking-wider text-muted-foreground uppercase">{group.title}</p>}
