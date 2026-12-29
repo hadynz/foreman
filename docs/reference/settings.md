@@ -15,7 +15,7 @@ A change takes effect at once, unless the setting says otherwise. Every change i
 | `turn_minutes` | How long one turn may run before it is stopped. | `120` | A whole number of minutes from 5 to 1440 | Settings, Limits |
 | `model_routing` | Choose saved order or most allowance left, models and reasoning for each difficulty. | First checked provider for ordinary work | Provider order, mappings and an optional mode of `order` (default) or `allowance` per difficulty | Model routing |
 | `classify_tickets` | Assess Automatic implementation tickets once at start using an eligible Simple provider. This sends ticket text and can use provider allowance. | on | True or false | Model routing |
-| `muted_kinds` | The kinds of notification that are not pushed to your devices. A kind that is turned off is still listed in the Console. | none | A list of kinds from after_merge, approval, choice, image, limit, merged, question, review, stopped | Settings → Notifications |
+| `muted_kinds` | The kinds of notification that are not pushed to your devices. A kind that is turned off is still listed in the Console. | none | A list of kinds from after_merge, approval, choice, image, limit, merged, question, review, stopped, update | Settings → Notifications |
 | `after_merge_minutes` | How long after a merge the factory watches what runs on the main branch. Anything still running then is left to run, and the ticket says that the factory stopped watching. | `60` | A whole number of minutes from 5 to 1440 | Settings, Limits |
 | `public_address` | The public address for incoming notifications. With none, the factory asks for changes on a timer. | none | An https address with nothing after its path, such as https://factory.example.com. Leave it empty to have none | Settings, Public address |
 | `session_memory_mb` | The most memory a session's container may use, in megabytes, with no swap beyond it. A limit set too low makes real builds fail. | `0` | 0 for no limit, or a whole number of megabytes from 256 | Settings, Limits |
@@ -51,6 +51,7 @@ The three limits on a session's container take effect at that session's next tur
 | `after_merge` | Something failed after a merge |
 | `review` | A run review finished |
 | `image` | A repository's image could not be built |
+| `update` | Foreman updated |
 
 ## Install settings
 

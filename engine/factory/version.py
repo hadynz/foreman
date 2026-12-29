@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING
 
 import httpx
 
-from factory import settings, update
+from factory import __version__, notify, settings, update
 from factory.auth import Refused
 from factory.procs import engine_env
 from factory.store import now, seconds
@@ -415,6 +415,24 @@ async def _left(engine: Engine) -> None:
     own.inspected = True
 
 
+def _notify_update(engine: Engine, last: dict) -> None:
+    """The helper leaves its result on disk across restarts. Record it together with the notification."""
+    build = engine.versions.build
+    if not last["ok"] or last["to"] != build or not last["from"] or last["from"] == build:
+        return
+    with engine.store.write() as conn:
+        saved = conn.execute(
+            "INSERT INTO meta (key, value) VALUES ('notified_update', ?) "
+            "ON CONFLICT (key) DO UPDATE SET value = excluded.value WHERE meta.value != excluded.value",
+            (f"{last['at']}:{build}",),
+        )
+        if saved.rowcount:
+            notify.add(
+                conn, "update", None, f"Foreman updated to v{__version__} · {build}",
+                "Open About for update details.", link=notify.UPDATE_LINK,
+            )
+
+
 async def due(engine: Engine) -> None:
     """Once a minute: see what an update left behind, say in the log how the last one went, and
     check the registry if 15 minutes have passed and automatic checks are on."""
@@ -425,8 +443,10 @@ async def due(engine: Engine) -> None:
     await _left(engine)
     # How the last update went, from the helper that did it. It is written once this Engine
     # answers, or once the old one is back, so it is read here and not at the start.
-    last = update.state(engine.data_dir)["last"]
-    if last and last["at"] != own.told:
+    state = update.state(engine.data_dir)
+    last = state["last"]
+    if last and not state["running"] and last["at"] != own.told:
+        _notify_update(engine, last)
         own.told = last["at"]
         print(f"factory: the last update, {last['at']}: {last['message']}", flush=True)
     config, kept, _ = _read(engine)
