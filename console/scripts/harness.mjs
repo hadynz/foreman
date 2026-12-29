@@ -8,6 +8,7 @@ import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
+import { after } from "node:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,6 +51,32 @@ export async function startJourney(t, env = {}) {
   return { engine, browser, cleanup };
 }
 
+// Starting an Engine takes about a second and a half, most of it Python loading its modules, and a file's journeys
+// run one after another. So each Engine handed out starts the next one, which then starts while that journey runs.
+// Every journey still gets an Engine and a data folder of its own, started by the same command, that nothing else
+// has used. A spare goes only to a journey asking for the same command and environment; any other is stopped. The
+// file's last spare is stopped once its journeys are done, and a spare that failed to start fails the journey
+// that takes it, with the same error it would have met starting its own.
+let spare = null; // { key, engine: a promise of what startEngine answers, stop }
+const discarded = new Set(); // spares being stopped, waited for before the file ends
+
+function engineKey(env) {
+  return JSON.stringify({ ...process.env, ...env });
+}
+
+function discardSpare() {
+  if (!spare) return;
+  const stopping = spare.stop().finally(() => discarded.delete(stopping));
+  stopping.catch(() => {}); // reported by the hook below
+  discarded.add(stopping);
+  spare = null;
+}
+
+after(async () => {
+  discardSpare();
+  await Promise.all([...discarded]);
+});
+
 /** Start an Engine on a free port with an empty data folder, serving the built Console. `env` is added to its
     environment (FACTORY_DEV: "1" for development mode). The answer has:
       base        the Console's address
@@ -58,6 +85,36 @@ export async function startJourney(t, env = {}) {
       stop        stop the Engine and remove its data folder; call it when the journey ends, pass or fail */
 export async function startEngine(env = {}) {
   assert.ok(existsSync(join(dist, "index.html")), "The Console is not built. Run `pnpm build` first.");
+  const key = engineKey(env);
+  let next;
+  if (spare?.key === key) {
+    next = spare;
+    spare = null;
+  } else {
+    discardSpare();
+    next = launchEngine(key, env);
+  }
+  spare = launchEngine(key, env);
+  return next.engine;
+}
+
+function launchEngine(key, env) {
+  let stopEngine = null;
+  let cancelled = false;
+  const engine = bootEngine(env, (stop) => {
+    stopEngine = stop;
+    return cancelled;
+  });
+  engine.catch(() => {}); // a spare nobody takes may fail unwatched; one that is taken fails its journey
+  function stop() {
+    cancelled = true;
+    // Stopped before its process was there: its start stops it, and this waits for that.
+    return stopEngine ? stopEngine() : engine.then(() => stopEngine(), () => stopEngine?.());
+  }
+  return { key, engine, stop };
+}
+
+async function bootEngine(env, started) {
   const dataDir = await mkdtemp(join(tmpdir(), "factory-journey-"));
   const port = await freePort();
   const base = `http://127.0.0.1:${port}`;
@@ -94,12 +151,19 @@ export async function startEngine(env = {}) {
   const atExit = () => signal("SIGKILL"); // if this process is stopped before `stop` is called
   process.on("exit", atExit);
 
-  async function stop() {
+  let stopping;
+  async function stopOnce() {
     if (!(await stopGroup("SIGTERM")) && !(await stopGroup("SIGKILL"))) {
       throw new Error(`The Engine is still running. Kept its data at ${dataDir}.`);
     }
     process.off("exit", atExit);
     await rm(dataDir, { recursive: true, force: true });
+  }
+  // Once only: a spare can be stopped while it is still starting, and its start then stops it too.
+  const stop = () => (stopping ??= stopOnce());
+  if (started(stop)) {
+    await stop();
+    throw new Error("The spare Engine was stopped before it started.");
   }
 
   async function until(what, check, ms = 30_000) {
