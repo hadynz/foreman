@@ -23,6 +23,8 @@ import { api, notSignedIn, type Meta, type Overview, type Owner, type TicketKind
 import { useNotLive } from "../lib/live";
 import { installed, pageEnabled, ticketEnabled } from "../lib/modules";
 import { Link, useIsBehind, useLocation } from "../lib/router";
+import { THEMES, type Theme } from "../lib/theme";
+import { useTheme } from "../lib/use-theme";
 import { useMedia } from "../lib/use-media";
 import { useRequest } from "../lib/use-request";
 import { cn } from "../lib/utils";
@@ -37,9 +39,11 @@ import { Button } from "./ui/button";
 import { Dialog, DialogClose, DialogFrame, DialogTitle } from "./ui/dialog";
 import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from "./ui/drawer";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator,
+  DropdownMenuTrigger,
 } from "./ui/dropdown-menu";
 import { StatusDot } from "./ui/list";
+import { Segmented, SegmentedItem } from "./ui/segmented";
 import type { Tone } from "./ui/badge";
 
 /** The signed-in owner, what the Engine says about itself, and what to do when the sign-in ends. */
@@ -296,6 +300,7 @@ function Frame({ homeOverview, brand, title, crumbs, heading = true, views, acti
           </nav>
           <div className="shrink-0 border-t border-border px-2 pt-2 pb-2">
             <p className="truncate px-3 py-1 text-sm text-muted-foreground">{signed.owner.name}</p>
+            <ThemeChoice />
             <button type="button" disabled={signOut.busy} aria-busy={signOut.busy || undefined} className={sheetLine}
                     onClick={() => { setMenu(false); onSignOut(); }}>
               <LogOutIcon className="size-5 shrink-0 text-muted-foreground" aria-hidden />
@@ -316,6 +321,19 @@ function Frame({ homeOverview, brand, title, crumbs, heading = true, views, acti
 const ring = "outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50";
 const sheetLine = cn("flex min-h-12 w-full items-center gap-3 rounded-md px-3 text-left text-base",
   "hover:bg-accent disabled:opacity-50 aria-[current=page]:bg-secondary aria-[current=page]:font-medium", ring);
+
+/** Light, Dark or Auto (the device's own setting), for the phone's menu. It applies at once. */
+function ThemeChoice() {
+  const [theme, setTheme] = useTheme();
+  return (
+    <div className="flex min-h-12 items-center gap-3 px-3">
+      <span id="theme-choice" className="min-w-0 flex-1 text-base">Appearance</span>
+      <Segmented aria-labelledby="theme-choice" value={theme} onValueChange={(value) => setTheme(value as Theme)}>
+        {THEMES.map(({ value, label }) => <SegmentedItem key={value} value={value}>{label}</SegmentedItem>)}
+      </Segmented>
+    </div>
+  );
+}
 
 /** The running release and build share one shortcut to About, even before the first check. */
 function VersionLink({ build, newer, onOpen }: { build: string; newer: boolean; onOpen?: () => void }) {
@@ -472,9 +490,10 @@ function SheetLine({ item, onChoose }: { item: SheetItem; onChoose: () => void }
   );
 }
 
-/** The owner's own menu, at the foot of the sidebar: their initial and their name. It holds Sign out. */
+/** The owner's own menu, at the foot of the sidebar: their initial and their name. It holds the choice of Light, Dark or Auto, and Sign out. */
 function OwnerMenu({ owner, busy, onSignOut }: { owner: Owner; busy: boolean; onSignOut: () => void }) {
   const initial = owner.name.trim().charAt(0).toUpperCase() || "?";
+  const [theme, setTheme] = useTheme();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -489,6 +508,11 @@ function OwnerMenu({ owner, busy, onSignOut }: { owner: Owner; busy: boolean; on
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" side="top" className="w-48">
         <DropdownMenuLabel className="truncate font-normal text-muted-foreground">{owner.name}</DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Appearance</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={theme} onValueChange={(value) => setTheme(value as Theme)}>
+          {THEMES.map(({ value, label }) => <DropdownMenuRadioItem key={value} value={value}>{label}</DropdownMenuRadioItem>)}
+        </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={onSignOut}>
           <LogOutIcon aria-hidden />
