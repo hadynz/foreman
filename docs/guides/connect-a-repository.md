@@ -85,7 +85,9 @@ No project is made by hand. You add repositories, and each one becomes a project
    tickets written here become GitHub issues. Bring in existing issues from **Tickets →
    Import issues** or add `foreman` for a draft. An owner can also add `ready` to import
    and request work. Only the sole assignee’s factory starts it. Foreman creates the labels
-   it uses in the repository.
+   it uses in the repository. Pictures you paste into a ticket or a comment in the Console are
+   uploaded to the issue too, which needs an [upload token](set-an-upload-token.md); without one
+   the issue says the pictures are on the ticket in the Console.
 
    With [Automatic](../concepts/sessions.md#automatic-difficulty), Foreman checks assignment
    before sending issue text for assessment and again before starting implementation.

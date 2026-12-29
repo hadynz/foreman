@@ -110,7 +110,9 @@ holds no slot, so one waiting ticket never blocks the others.
      carries on that same session. Or you close the ticket.
    - Anything else: the session stopped. The ticket needs you and says why. Start tries again.
    An agent that wants a picture of the web pages it is serving asks for one, and the Engine
-   starts a browser beside the session for it. [Evidence](evidence.md) says how.
+   starts a browser beside the session for it. [Evidence](evidence.md) says how. Pictures you pasted
+   into the ticket or a comment are listed by `factory ticket show`, and `factory ticket picture`
+   saves one in the working copy for the agent to look at.
 9. **While it waits, the session holds no slot.** It waits on you, on its checks, on a
    [connected machine's](connected-machines.md) turn, or on its repository's image being built.
    With the same account, the next turn can reuse the container.

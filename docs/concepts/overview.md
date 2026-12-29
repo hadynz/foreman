@@ -119,7 +119,8 @@ drift apart.
    ticket, in a container of its own, with its own copy of one repository's code.
    [Sessions](sessions.md) has the details.
 4. **The agent works.** It talks to the factory only with the `factory` command. It can ask you a
-   question, which makes the ticket wait for you. It attaches evidence of what it did.
+   question, which makes the ticket wait for you. It attaches evidence of what it did. It can look at
+   the pictures you pasted into the ticket.
 5. **The agent pushes its branch** to the push gate. The gate lets through only that one branch.
    The Engine sends it on to the code host with a credential the agent never holds.
    Branch names for issue tickets include a factory identifier so a handoff starts on a separate branch.
