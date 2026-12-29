@@ -68,8 +68,8 @@ Two words first:
 7. **Set an upload token**, if you want an agent's pictures shown on the pull request itself.
    Under **Setup → Modules → GitHub**, expand **Advanced**. See [Set an upload token](set-an-upload-token.md).
 
-8. **Write your first ticket.** Under Tickets, New ticket. Say what you want and what done looks
-   like. Press Start.
+8. **Write your first ticket.** Choose **New ticket** in the phone menu or on **Home** on a larger
+   screen. Say what you want and what done looks like. Press Start.
 
 9. **Watch it.** Open **Activity** on the ticket to follow the session as it happens. Answer the agent
    if it asks. When the change's checks pass, the change merges by itself, unless you marked the

@@ -16,7 +16,7 @@ import * as React from "react";
 import foremanMark from "../foreman.svg?no-inline";
 import {
   ActivityIcon, CheckIcon, CircleArrowUpIcon, BotIcon, ChevronRightIcon, ChevronsUpDownIcon,
-  EllipsisVerticalIcon, GitMergeIcon, HouseIcon, KanbanIcon, ListTodoIcon, LogOutIcon, MenuIcon, RouteIcon, SettingsIcon,
+  EllipsisVerticalIcon, GitMergeIcon, HouseIcon, KanbanIcon, ListTodoIcon, LogOutIcon, MenuIcon, PlusIcon, RouteIcon, SettingsIcon,
   XIcon, type LucideIcon,
 } from "lucide-react";
 import { api, notSignedIn, type Meta, type Overview, type Owner, type TicketKind } from "../lib/api";
@@ -266,7 +266,7 @@ function Frame({ homeOverview, brand, title, crumbs, heading = true, views, acti
           {notLive && "Not live: checking every few seconds"}
         </p>
         {signOut.error && <div className="px-4 pt-3"><Alert variant="destructive">{signOut.error}</Alert></div>}
-        <main className="min-w-0 flex-1 px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] md:pb-8">
+        <main data-paused={paused || undefined} className="min-w-0 flex-1 px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] md:pb-8">
           <ConfirmationSlot frame className="mb-3 max-w-160" />
           {form ? <div className="max-w-160">{children}</div> : children}
         </main>
@@ -293,6 +293,9 @@ function Frame({ homeOverview, brand, title, crumbs, heading = true, views, acti
                 <p aria-hidden className="px-3 pt-3 pb-1 text-xs font-medium tracking-wider text-muted-foreground uppercase">
                   {group.name}
                 </p>
+                {group.name === "Work" && (
+                  <Link to="/tickets/new" className={sheetLine}><PlusIcon className="size-5 text-muted-foreground" />New ticket</Link>
+                )}
                 {group.pages.filter(visible).map((page) => <MenuLink key={page.to} page={page} path={path} counts={counts} />)}
               </div>
             ))}
