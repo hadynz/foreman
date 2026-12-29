@@ -12,7 +12,7 @@ from collections.abc import Callable
 from fastapi import FastAPI, Request
 from pydantic import BaseModel, StrictInt
 
-from factory import gate, guide, modules, sessions
+from factory import evidence, gate, guide, modules, sessions
 from factory.auth import Refused
 from factory.engine import Engine
 
@@ -46,7 +46,7 @@ class DraftBody(BaseModel):
     repo: str | None = None  # the repository of that project it works in, when the project has several
 
 
-class EvidenceBody(BaseModel):
+class EvidenceBody(evidence.Details):
     name: str
     caption: str = ""
     data: str  # the file, base64
@@ -96,10 +96,15 @@ def mount(web: FastAPI, engine: Engine) -> Callable[[Request], sqlite3.Row]:
         sessions.leave_choice(store, session_of(request), body.question, body.options)
         return {"message": "Left for the owner to decide. It does not hold up your work: carry on."}
 
+    @web.get("/session-api/evidence")
+    async def list_evidence(request: Request):
+        return sessions.list_evidence(store, session_of(request))
+
     @web.post("/session-api/evidence")
     async def add_evidence(body: EvidenceBody, request: Request):
-        sessions.add_evidence(engine, session_of(request), body.name, body.caption, body.data)
-        return {"message": f"Attached {body.name} to the ticket as evidence."}
+        details = evidence.Details(**body.model_dump(exclude={"name", "caption", "data"}))
+        evidence_id = sessions.add_evidence(engine, session_of(request), body.name, body.caption, body.data, details)
+        return {"message": f"Attached {body.name} to the ticket as evidence.", "id": evidence_id}
 
     @web.post("/session-api/report")
     async def report(body: ReportBody, request: Request):

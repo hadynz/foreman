@@ -1334,7 +1334,7 @@ def check_outcomes(phases, checks) -> bool:
     return retried
 
 
-def ticket_view(conn: sqlite3.Connection, ticket_id: int, engine=None) -> dict:
+def ticket_view(conn: sqlite3.Connection, ticket_id: int, engine=None, *, private_evidence: bool = True) -> dict:
     """Everything the ticket's page shows."""
     ticket = dict(_ticket(conn, ticket_id))
     if ticket["follow_up_context"]:
@@ -1418,7 +1418,7 @@ def ticket_view(conn: sqlite3.Connection, ticket_id: int, engine=None) -> dict:
     ticket["floor"] = json.loads(ticket["floor"])
     last = next((c for c in reversed(ticket["comments"]) if c["who"] == "agent"), None)
     ticket["last_word"] = {"body": last["body"], "at": last["created_at"]} if last else None
-    ticket["evidence"] = evidence.listing(conn, ticket_id)
+    ticket["evidence"] = evidence.listing(conn, ticket_id, private=private_evidence)
     ticket["choices"] = choices(conn, ticket_id)
     ticket["builds"] = builds.of_ticket(conn, ticket_id)  # its jobs and checks runs, newest first
     from factory import after_merge, drafts, images, record  # noqa: PLC0415 - they use this module

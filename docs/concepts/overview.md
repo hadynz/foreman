@@ -127,7 +127,8 @@ drift apart.
    The Engine sends it on to the code host with a credential the agent never holds.
    Branch names for issue tickets include a factory identifier so a handoff starts on a separate branch.
 6. **The agent opens the change** and reports its work done. The session stops working and holds
-   no slot. When the ticket has a GitHub issue, Foreman adds a closing link such as
+   no slot. The change is linked to the evidence already attached in this round. A push leaves
+   the reported capture versions intact. When the ticket has a GitHub issue, Foreman adds a closing link such as
    `Closes #251` to the pull request and keeps it when the evidence changes.
 7. **The Engine watches the change's checks**, every twenty seconds.
    - Home refreshes when a check or trial starts, even while the ticket stays in Checks.
