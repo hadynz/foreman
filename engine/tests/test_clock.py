@@ -2,6 +2,7 @@
 factory's days are counted in (factory.clock)."""
 
 import asyncio
+import time
 from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
@@ -80,3 +81,45 @@ def test_the_daily_cleanup_starts_at_its_hour_on_the_factorys_clock(store, tmp_p
         settings.change(conn, {"time_zone": "Asia/Tokyo", "cleanup_hour": 9}, "Sam", {}, set())
     asyncio.run(cleanup.due(engine))
     assert swept == ["Factory"]  # it has in Tokyo
+
+
+def _times_on(store, day: str, *moments: str) -> list[tuple[str, str]]:
+    """The times Activity says for things that happened at these moments, newest first, on a day."""
+    with store.write() as conn:
+        for at in moments:
+            conn.execute(
+                "INSERT INTO events (at, kind, subject, details) VALUES (?, 'setting_changed', 'slots', ?)",
+                (at, '{"by": "Sam", "from": 1, "to": 2}'),
+            )
+    with store.read() as conn:
+        return [(item["time"], item["zone"]) for item in record.activity(conn, day, None, {})["items"]]
+
+
+def test_activity_says_each_time_with_the_clock_that_held_then(store, monkeypatch):
+    # It is summer in Auckland (NZDT, +13:00), and the day asked about is in winter (NZST, +12:00).
+    monkeypatch.setattr(clock, "now", lambda where: datetime(2026, 12, 29, 1, tzinfo=UTC).astimezone(where))
+    with store.write() as conn:
+        settings.change(conn, {"time_zone": "Pacific/Auckland"}, "Sam", {}, set())
+
+    winter = _times_on(store, "2026-06-19", "2026-06-19T04:19:00Z", "2026-06-19T11:30:00Z")
+    assert winter == [("23:30", "NZST (+12:00)"), ("16:19", "NZST (+12:00)")]  # not 00:30 and 17:19
+
+    # 5 April 2026: at 03:00 NZDT the clocks went back to 02:00 NZST, so 02:30 came twice.
+    back = _times_on(store, "2026-04-05", "2026-04-04T13:30:00Z", "2026-04-04T14:30:00Z", "2026-04-04T15:30:00Z")
+    assert back == [("03:30", "NZST (+12:00)"), ("02:30", "NZST (+12:00)"), ("02:30", "NZDT (+13:00)")]
+
+    # 27 September 2026: at 02:00 NZST the clocks went forward to 03:00 NZDT, so no time is said in that hour.
+    forward = _times_on(store, "2026-09-27", "2026-09-26T13:30:00Z", "2026-09-26T14:30:00Z")
+    assert forward == [("03:30", "NZDT (+13:00)"), ("01:30", "NZST (+12:00)")]
+
+
+def test_activity_on_the_servers_clock_says_each_time_with_the_clock_that_held_then(store, monkeypatch):
+    # No zone chosen: the process's own, which here is Auckland's.
+    monkeypatch.setenv("TZ", "Pacific/Auckland")
+    time.tzset()
+    try:
+        winter = _times_on(store, "2026-06-19", "2026-06-19T04:19:00Z")
+        assert winter == [("16:19", "NZST (+12:00)")]
+    finally:
+        monkeypatch.undo()
+        time.tzset()

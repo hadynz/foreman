@@ -241,9 +241,14 @@ def activity(conn: sqlite3.Connection, day: str | None, project_id: int | None, 
             return
         ticket_id = about.get("ticket_id")
         page = "ideas" if about.get("ticket_kind") == "idea" else "tickets"
+        moment = at(when)
         items.append(
             {
                 "at": when,
+                # The time of day on the factory's clock, with the distance from UTC that held at that moment, not
+                # today's: a day across a change of the clocks says each time as its clock said it.
+                "time": moment.astimezone(where).strftime("%H:%M"),
+                "zone": clock.says(where, moment),
                 "kind": kind,
                 "project": of["project"],
                 "project_id": of["project_id"],
