@@ -1,13 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chromium } from "playwright";
-import { startEngine } from "./harness.mjs";
+import { startJourney } from "./harness.mjs";
 
 test("import keeps a selection across searches and filters tickets by assignment", async (t) => {
-  const engine = await startEngine({ FACTORY_DEV: "1" });
-  t.after(() => engine.stop());
-  const browser = await chromium.launch();
-  t.after(() => browser.close());
+  const { engine, browser } = await startJourney(t, { FACTORY_DEV: "1" });
   const page = await browser.newPage();
   page.setDefaultTimeout(7000);
   const claim = await page.request.post(engine.base + "/api/setup/claim", {

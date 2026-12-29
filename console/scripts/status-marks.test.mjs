@@ -2,14 +2,10 @@
 // outcomes at the ticket boundary, including the same checks in the build details.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chromium } from "playwright";
-import { startEngine } from "./harness.mjs";
+import { startJourney } from "./harness.mjs";
 
 test("checks, runs, builds and phases distinguish active work from waits and terminal outcomes", async (t) => {
-  const engine = await startEngine({ FACTORY_DEV: "1" });
-  t.after(() => engine.stop());
-  const browser = await chromium.launch();
-  t.after(() => browser.close());
+  const { engine, browser } = await startJourney(t, { FACTORY_DEV: "1" });
   const page = await browser.newPage({ viewport: { width: 375, height: 800 } });
   page.setDefaultTimeout(5000);
   async function post(path, data) {

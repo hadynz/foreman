@@ -1,14 +1,10 @@
 // Both Settings forms show their secret once. Even a second visit to the form starts empty.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chromium } from "playwright";
-import { startEngine } from "./harness.mjs";
+import { startJourney } from "./harness.mjs";
 
 test("preview an event and make a read token, then remove both from Settings", async (t) => {
-  const engine = await startEngine();
-  t.after(() => engine.stop());
-  const browser = await chromium.launch();
-  t.after(() => browser.close());
+  const { engine, browser } = await startJourney(t);
   const page = await browser.newPage();
   page.setDefaultTimeout(5000);
   const claim = await page.request.post(engine.base + "/api/setup/claim", {

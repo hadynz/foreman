@@ -1,14 +1,10 @@
 // Project access and removal against a real development Engine.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { chromium } from "playwright";
-import { startEngine } from "./harness.mjs";
+import { startJourney } from "./harness.mjs";
 
 test("projects own machine access, removal is confirmed, and connection details fold away", async (t) => {
-  const engine = await startEngine({ FACTORY_DEV: "1" });
-  t.after(() => engine.stop());
-  const browser = await chromium.launch();
-  t.after(() => browser.close());
+  const { engine, browser } = await startJourney(t, { FACTORY_DEV: "1" });
   const page = await browser.newPage();
   page.setDefaultTimeout(5000);
   async function post(path, data) {
@@ -178,10 +174,7 @@ test("projects own machine access, removal is confirmed, and connection details 
 });
 
 test("a project owner can restrict issue authors without changing issue sync", async (t) => {
-  const engine = await startEngine({ FACTORY_DEV: "1" });
-  t.after(() => engine.stop());
-  const browser = await chromium.launch();
-  t.after(() => browser.close());
+  const { engine, browser } = await startJourney(t, { FACTORY_DEV: "1" });
   const page = await browser.newPage();
   page.setDefaultTimeout(7000);
   const post = async (path, data) => {
