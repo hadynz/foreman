@@ -2,28 +2,16 @@
 // sign out, sign in. The test starts its own Engine (harness.mjs) and stops it when it ends, pass or fail.
 //
 // Run: pnpm build && pnpm test   (harness.mjs lists the settings)
-import { test, before, after } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chromium } from "playwright";
-import { savingShots, shot, startEngine } from "./harness.mjs";
+import { savingShots, shot, startJourney } from "./harness.mjs";
 
 const NAME = "Sam";
 const PASSWORD = "a long enough password";
 
-let engine, browser, base;
-
-before(async () => {
-  engine = await startEngine();
-  base = engine.base;
-  browser = await chromium.launch();
-});
-
-after(async () => {
-  await browser?.close();
-  await engine?.stop();
-});
-
-test("a fresh install: claim it, see Home, sign out, sign in", async () => {
+test("a fresh install: claim it, see Home, sign out, sign in", async (t) => {
+  const { engine, browser } = await startJourney(t);
+  const { base } = engine;
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
   context.setDefaultTimeout(10_000);
   const page = await context.newPage();

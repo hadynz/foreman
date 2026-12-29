@@ -38,20 +38,16 @@ async function freePort() {
   return port;
 }
 
-/** Close the page before stopping its Engine. Separate after hooks can leave Chromium running
-    if the first hook fails, so register both as soon as the Engine starts. */
-export async function startJourney(t, env) {
+/** Stop the page's requests before stopping the Engine. Node skips later after hooks if one fails,
+    so register one stack that runs every cleanup in reverse order and still reports errors. */
+export async function startJourney(t, env = {}) {
+  const cleanup = new AsyncDisposableStack();
+  t.after(() => cleanup.disposeAsync());
   const engine = await startEngine(env);
-  let browser;
-  t.after(async () => {
-    try {
-      await browser?.close();
-    } finally {
-      await engine.stop();
-    }
-  });
-  browser = await chromium.launch();
-  return { engine, browser };
+  cleanup.defer(() => engine.stop());
+  const browser = await chromium.launch();
+  cleanup.defer(() => browser.close());
+  return { engine, browser, cleanup };
 }
 
 /** Start an Engine on a free port with an empty data folder, serving the built Console. `env` is added to its
