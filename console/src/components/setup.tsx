@@ -131,12 +131,13 @@ export function SetupDialog({ path, signed, children }: { path: string; signed: 
       <DialogFrame aria-describedby={undefined} onCloseAutoFocus={giveBack}
                    className={cn(
                      "inset-x-0 top-[max(1.5rem,env(safe-area-inset-top))] bottom-0 flex flex-col overflow-hidden rounded-t-[1.75rem]",
-                     "bg-background pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] shadow-xl",
+                     "pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] shadow-xl",
+                     index && "max-md:bg-background",
                      "md:inset-auto md:top-1/2 md:left-1/2 md:h-[min(46rem,calc(100dvh-4rem))] md:w-[min(64rem,calc(100vw-4rem))]",
                      "md:-translate-x-1/2 md:-translate-y-1/2 md:flex-row md:rounded-2xl md:border md:border-border md:p-0")}>
         <DialogTitle className="sr-only">Settings</DialogTitle>
         {beside ? <div className="absolute top-2 right-2 z-10">{close}</div> : (
-          <div className="grid shrink-0 font-menu grid-cols-[auto_1fr_auto] items-center px-4 pt-4 pb-2">
+          <div className="grid shrink-0 font-menu grid-cols-[auto_1fr_auto] items-center bg-background px-4 pt-4 pb-2">
             {index ? <span className="size-11" /> : (
               <Link to="/setup" className={cn(circle, ring)} aria-label="Back to Settings">
                 <ChevronLeftIcon className="size-5" aria-hidden />
@@ -147,13 +148,13 @@ export function SetupDialog({ path, signed, children }: { path: string; signed: 
           </div>
         )}
         <div className={cn("min-h-0 overflow-y-auto overscroll-contain px-4 pt-2 font-menu pb-[calc(1.5rem+env(safe-area-inset-bottom))]",
-                           "md:w-60 md:shrink-0 md:border-r md:border-border md:px-3 md:pt-4 md:pb-5",
+                           "md:w-60 md:shrink-0 md:border-r md:border-border md:bg-background md:px-3 md:pt-4 md:pb-5",
                            !index && "max-md:hidden")}>
           <p aria-hidden className="mb-4 ml-2 hidden text-xl font-bold tracking-tight md:block">Settings</p>
           <SetupMenu {...menu} />
         </div>
         {(beside || !index) && (
-          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col bg-card">
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
             <div key={path}
                  className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] md:px-6 md:pt-5 md:pb-6">
               <ConfirmationSlot className="mb-3" />

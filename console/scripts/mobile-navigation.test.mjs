@@ -32,7 +32,11 @@ test("the phone's pages are behind the menu, and nothing is fixed below the page
   const content = page.locator("[data-page-scroll]");
   const menu = page.getByRole("dialog", { name: "Foreman" });
   const pages = menu.getByRole("navigation", { name: "Pages" });
-  const open = () => page.getByRole("button", { name: /^Menu(,|$)/ }).click();
+  const open = async () => {
+    // While the page slides back, Playwright can scroll it to centre the moving Menu button.
+    await content.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)));
+    await page.getByRole("button", { name: /^Menu(,|$)/ }).click();
+  };
 
   // The page reaches the bottom of the screen: no bar of tabs under it, and no list of pages until the menu opens.
   const checkLayout = async () => {
