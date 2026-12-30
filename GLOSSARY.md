@@ -32,7 +32,7 @@ added, and is named after it.
 : One unit of work, stating what done looks like. Tickets hold the intent.
 
 **Acceptance criterion**
-: One identifiable part of what the owner wants, tied to the words it came from.
+: One identifiable part of what the owner wants, tied to the words it came from. Each current item has one row in **Criteria**.
 
 **Ticket source**
 : A system tickets come from: GitHub Issues, Jira, or the Console itself.
@@ -183,7 +183,7 @@ could not check. It is the agent's claim, not proof; the checks decide pass or f
 
 **Assessment**
 : The agent's account of one acceptance criterion for a particular version of the work,
-with its supporting files, explanation and gaps.
+with its supporting files, explanation and gaps. **Unassessed** means the current wording and revision have no such report.
 
 **Baseline**
 : The Before file an agent explicitly links to an After file for comparison. Several results

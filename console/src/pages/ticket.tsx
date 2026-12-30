@@ -36,6 +36,10 @@ import { Confirm } from "../components/confirm";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator,
          DropdownMenuTrigger } from "../components/ui/dropdown-menu";
 import { ConfirmationSlot, useConfirm } from "../components/confirmation";
+import {
+  CriteriaTable, earlierReports, hasEarlier, ReviewTabs, ReviewWording, useReviewFiles,
+  type ReviewFiles, type ReviewPage,
+} from "../components/criteria-review";
 import { EvidenceVersion } from "../components/evidence-version";
 import { useEvidenceViewer } from "../components/evidence-viewer";
 import { type Comparison, type GalleryEntry, comparisonKind, distinctFiles, evidenceEntries, historical, isViewable, leadEvidence, rank, sourceLabel, unclassified } from "../lib/evidence";
@@ -82,6 +86,15 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
     if (previous.current && previous.current !== head) setNewRevision(head);
     previous.current = head;
   }, [head]);
+  const [page, setPage] = React.useState<ReviewPage>("Criteria");
+  const review = ticket?.criteria_review;
+  const tabbed = !!review?.criteria.length;
+  const { modules } = signed.meta;
+  const Previews = installed.find((m) => modules[m.name] && m.Previews)?.Previews;
+  const designs = Previews ? ticket?.designs : undefined;
+  const evidence = ticket?.evidence ?? [];
+  const attachments = Previews ? evidence : evidence.map(({ design: _design, ...file }) => file);
+  const files = useReviewFiles(attachments, designs, newRevision);
   const start = useRequest();
   const close = useRequest();
   const menu = useRequest();                 // what the actions sheet asks of the Engine; its refusal shows at the top
@@ -92,7 +105,6 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
   const adjusting = useAdjustments(ticket); // what the owner staged in a prototype shown here, sent with their next reply
   const confetti = useMerged(ticket);
   const several = useSeveralRepos(signed.onSignedOut);
-  const { modules } = signed.meta;
   const [discussing, discuss] = React.useState(false);
   const [writing, writeIn] = React.useState<string>();
   const [following, setFollowing] = React.useState(false);
@@ -194,6 +206,11 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
   const { label: stateLabel, tone, hollow } = ticketStateSays(ticket.state, ticket.kind);
   const label = ticket.state === "checks" && shown?.verification ? "Verifying checks" : stateLabel;
   const jump = (id: string) => () => {
+    if (tabbed && (id === "ticket-evidence" || id === "ticket-change")) {
+      setPage(id === "ticket-change" ? "Checks" : "Evidence");
+      requestAnimationFrame(() => reveal("ticket-review"));
+      return;
+    }
     if (id === "ticket-comments") discuss(true);
     requestAnimationFrame(() => reveal(id));
   };
@@ -201,12 +218,9 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
     writeIn(id);
     requestAnimationFrame(() => reveal(id)?.querySelector("textarea")?.focus({ preventScroll: true }));
   };
-  const Previews = installed.find((m) => modules[m.name] && m.Previews)?.Previews;
   const hasPreviews = !!Previews && (ticket.previews.length > 0 || !!ticket.designs?.[0]?.preview_id);
   // Whether the page offers Start now, and may press it: the same test as the Start button further down.
-  const designs = Previews ? ticket.designs : undefined;
-  const attachments = Previews ? ticket.evidence : ticket.evidence.map(({ design: _design, ...file }) => file);
-  const hasEvidence = attachments.length > 0 || !!designs?.length;
+  const hasEvidence = attachments.length > 0 || !!designs?.length || !!review?.history.length || !!review?.earlier_versions.length;
   const startable = !heldForPrototype && (ticket.state === "draft" || stopped);
   const openChoices = ticket.choices.some((c) => c.state === "open");
   const done = ticket.state === "done" && ticket.kind !== "review" && ticket.kind !== "idea";
@@ -279,6 +293,28 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
   const replyId = question ? "ticket-question" : "ticket-comment";
   const replyLabel = question ? "Answer" : changeOpen ? "Ask for a change" : "Add a comment";
   const toggleReply = (target: string) => writing === target ? writeIn(undefined) : write(target)();
+  const selectPage = (next: ReviewPage) => {
+    setPage(next);
+    const panel = document.getElementById("ticket-review");
+    if (!panel || panel.getBoundingClientRect().top < 48) {
+      requestAnimationFrame(() => reveal("ticket-review"));
+    }
+  };
+  const showHistory = () => {
+    setPage("Evidence");
+    requestAnimationFrame(() => {
+      const history = document.getElementById("earlier-evidence") as HTMLDetailsElement | null;
+      if (!history) return;
+      history.open = true;
+      history.querySelector("summary")?.focus({ preventScroll: true });
+      history.scrollIntoView({ block: "start" });
+    });
+  };
+  const evidenceSection = (
+    <EvidenceSection items={attachments} designs={designs} round={ticket.round} revision={newRevision}
+      request={shown && onTheWeb(shown.url) ? shown.url : undefined} compact
+      reports={review && earlierReports(review, files)} reviewFiles={tabbed ? files : undefined} />
+  );
   const content = (prototypes?: TicketPrototypes) => (
     <div className="max-w-6xl space-y-3">
       <div>
@@ -348,7 +384,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
                       {question ? "Answer needed" : "Approval needed"}
                     </span>
                   )}
-                  {!question && shown?.host_number && (
+                  {!tabbed && !question && shown?.host_number && (
                     <span className="text-xs font-normal text-muted-foreground">Change #{shown.host_number}</span>
                   )}
                   {answer && <span className="rounded-sm bg-ok/10 px-1.5 py-0.5 text-xs font-medium text-ok">Answered</span>}
@@ -358,13 +394,14 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
               </summary>
               <div className="flex min-w-0 flex-col gap-3 px-3.5 pb-3.5 sm:px-3 sm:pb-3">
                 {!ticket.follow_up_context && <ConfirmationSlot />}
-                {newRevision && ticket.evidence.length > 0 && (
+                {!tabbed && newRevision && ticket.evidence.length > 0 && (
                   <p role="status" className="rounded-md bg-info/10 px-3 py-2 text-sm text-info">
                     New revision <code>{newRevision.slice(0, 8)}</code> · Evidence labels updated.
                   </p>
                 )}
                 {(question || word) && (
-                  <Markdown lines className="text-sm text-muted-foreground [&>p:first-child]:text-lg [&>p:first-child]:leading-snug [&>p:first-child]:font-semibold [&>p:first-child]:text-foreground">
+                  <Markdown lines className={tabbed && !question ? "text-sm leading-snug" :
+                    "text-sm text-muted-foreground [&>p:first-child]:text-lg [&>p:first-child]:leading-snug [&>p:first-child]:font-semibold [&>p:first-child]:text-foreground"}>
                     {question || word!.body}
                   </Markdown>
                 )}
@@ -406,10 +443,11 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
                   </div>
                 )}
                 {trial && <TrialBuildPanel trial={trial} />}
-                {!question && shown && <CheckSummary change={shown} />}
-                {!question && ticket.evidence.length > 0 && <EvidencePreview items={attachments} designs={designs} revision={newRevision} />}
-                {(shown || hasEvidence) && (
+                {!tabbed && !question && shown && <CheckSummary change={shown} />}
+                {!tabbed && !question && ticket.evidence.length > 0 && <EvidencePreview items={attachments} designs={designs} revision={newRevision} />}
+                {!tabbed && (shown || hasEvidence || review) && (
                   <div className="flex flex-wrap gap-x-4 text-sm font-medium text-primary">
+                    {review && <button type="button" className="min-h-8" onClick={() => selectPage("wording")}>Review wording</button>}
                     {shown && <button type="button" className="min-h-8" onClick={jump("ticket-change")}>Change and checks</button>}
                     {hasEvidence && <button type="button" className="min-h-8" onClick={jump("ticket-evidence")}>View all evidence</button>}
                   </div>
@@ -431,19 +469,21 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
                   )}
                 </>}
                 <div className="flex flex-wrap gap-2">
-                  {approvingChange && <Button variant="success" className="flex-1 sm:flex-none" onClick={() => setApproving(shown.head_commit)}>
+                  {approvingChange && <Button variant="success" className={cn("flex-1 sm:flex-none", tabbed && "max-sm:gap-1 max-sm:px-2 max-sm:text-[13px]")} onClick={() => setApproving(shown.head_commit)}>
                     <GitMergeIcon /> Approve and merge
                   </Button>}
                   {done ? (
                     <FollowUpMenu ticket={ticket} open={following} onOpenChange={setFollowing}
                                   reopen={write("ticket-follow-up")} />
                   ) : <Button variant={approvingChange ? "outline" : "default"} aria-expanded={writing === replyId}
-                          className="flex-1 px-3 font-semibold sm:flex-none" onClick={() => toggleReply(replyId)}>
+                          className={cn("flex-1 px-3 font-semibold sm:flex-none", tabbed && "max-sm:px-2 max-sm:text-[13px]")} onClick={() => toggleReply(replyId)}>
                     {replyLabel}{question && <ArrowRightIcon />}
                   </Button>}
-                  <Button variant="ghost" aria-expanded={discussing} className="flex-1 px-2 sm:flex-none"
+                  <Button variant="ghost" aria-expanded={discussing} className={cn("flex-1 px-2 sm:flex-none", tabbed && "max-sm:flex-none")}
                           onClick={() => discuss(!discussing)}>
-                    <MessageSquareIcon />{comments.length ? `${comments.length} comment${comments.length === 1 ? "" : "s"}` : "Comments"}
+                    <MessageSquareIcon /><span className={tabbed ? "max-sm:sr-only" : undefined}>
+                      {comments.length ? `${comments.length} comment${comments.length === 1 ? "" : "s"}` : "Comments"}
+                    </span>
                   </Button>
                 </div>
                 {question && (
@@ -478,6 +518,34 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
                 )}
               </div>
             </details>
+            {review && (tabbed || page === "wording") && (
+              <div id="ticket-review" className="scroll-mt-14">
+                {tabbed && <ReviewTabs page={page} select={selectPage} ticket={ticket} count={review.criteria.length}
+                  revision={newRevision} summary={shown && <CheckSummary change={shown} />} />}
+                <div id="review-panel" role={tabbed ? "tabpanel" : undefined} tabIndex={tabbed ? 0 : undefined}
+                     aria-labelledby={tabbed ? "review-" + (page === "wording" ? "Criteria" : page) : undefined}>
+                  {page === "wording" ? (
+                    <ReviewWording ticket={ticket} review={review} signed={signed} refresh={refresh} done={() => selectPage("Criteria")} />
+                  ) : page === "Criteria" ? (
+                    <CriteriaTable review={review} files={files} wording={() => selectPage("wording")} earlier={showHistory}
+                      hasPast={hasEarlier(review, attachments, designs)} />
+                  ) : page === "Evidence" ? (
+                    <div id="ticket-evidence" className="min-w-0 p-3">
+                      {!attachments.length && !designs?.length && <p className="text-sm text-muted-foreground">No evidence attached.</p>}
+                      {hasEvidence && evidenceSection}
+                    </div>
+                  ) : (
+                    <div id="ticket-change" className="space-y-2 p-3">
+                      {shown ? <ChangeSection change={shown} checking={ticket.state === "checks"} tabbed />
+                        : <p className="text-sm text-muted-foreground">No change open yet.</p>}
+                      {ticket.floor.length > 0 && <p className="text-sm">Safety floor · {ticket.floor.join(", ")}</p>}
+                      {trial && <TrialBuildPanel trial={trial} />}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+            {files.viewer}
           </section>
           <div id="ticket-choices" className="scroll-mt-14 empty:hidden">
             {openChoices && (
@@ -494,7 +562,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
           )}
         </div>
         <Panel className="min-w-0 rounded-lg">
-          {shown && (
+          {!tabbed && shown && (
             <Fold id="ticket-change" title="Change and checks" icon={GitPullRequestIcon} initial={ticket.state === "checks"}>
               <ChangeSection change={shown} checking={ticket.state === "checks"} />
             </Fold>
@@ -504,9 +572,9 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
               {prototypes?.list}
             </Fold>
           )}
-          {hasEvidence && (
+          {!tabbed && hasEvidence && (
             <Fold id="ticket-evidence" title="Evidence" icon={PaperclipIcon} count={distinctFiles(ticket.evidence).length}>
-              <EvidenceSection items={attachments} designs={designs} round={ticket.round} revision={newRevision} request={shown && onTheWeb(shown.url) ? shown.url : undefined} compact />
+              {evidenceSection}
             </Fold>
           )}
           <Fold id="ticket-activity" title="Activity" icon={ActivityIcon}>
@@ -572,7 +640,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
                    + (trial ? " It changes the repository's setup script: see the trial build on this page first." : "")}
                  yes="Approve and merge" yesBusy="Merging…" no="Not yet" request={menu}
                  done="Approved. The change merges next."
-                 onConfirm={() => approveCommit(shown.head_commit)} />
+                 onConfirm={async () => { if (approving === shown.head_commit) await approveCommit(approving); }} />
       )}
       {Previews ? <Previews adjusting={adjusting} ticket={ticket} change={change}>{content}</Previews> : content()}
     </Shell>
@@ -792,10 +860,10 @@ function EvidencePreview({ items, revision, designs }: { items: Evidence[]; revi
 }
 
 /** `checking`: the ticket waits on this change's checks. */
-function ChangeSection({ change, checking }: { change: Change; checking: boolean }) {
+function ChangeSection({ change, checking, tabbed }: { change: Change; checking: boolean; tabbed?: boolean }) {
   return (
     <>
-      <SectionHeader title="Change" />
+      {!tabbed && <SectionHeader title="Change" />}
       <Panel>
         <PanelSection>
           <p className="font-medium break-words">{change.title}</p>
@@ -815,11 +883,34 @@ function ChangeSection({ change, checking }: { change: Change; checking: boolean
           )}
         </PanelSection>
         {change.verification && <PanelSection><CheckSummary change={change} /></PanelSection>}
-        {change.checks.length > 0 ? (
+        {tabbed && change.checks.length ? (
+          <table aria-label="Checks" className="w-full table-fixed text-left text-sm [overflow-wrap:anywhere] [&_th]:px-3 [&_td]:px-3 [&_th]:py-1.5 [&_td]:py-2">
+            <thead className="bg-background text-xs text-muted-foreground">
+              <tr><th>Check</th><th>Revision</th><th>Result</th></tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {change.checks.map((check, i) => {
+                const { mark, label } = runStands(check, checking);
+                return <tr key={i}>
+                  <th scope="row" className="font-medium">
+                    {onTheWeb(check.url) ? <a href={check.url} target="_blank" rel="noreferrer" className="text-primary underline">{check.name}</a>
+                      : check.name}
+                  </th>
+                  <td><code title={change.head_commit}>{change.head_commit.slice(0, 8)}</code></td>
+                  <td><span className={cn("flex items-center gap-1", mark === "Completed" && "text-ok", mark === "Failed" && "text-destructive")}>
+                    <Mark status={mark} />{label}
+                  </span></td>
+                </tr>;
+              })}
+            </tbody>
+          </table>
+        ) : change.checks.length > 0 ? (
           <PanelSection>
             <PanelTitle>Checks</PanelTitle>
             <Runs runs={change.checks} watching={checking} label="Checks" className="mt-1" />
           </PanelSection>
+        ) : tabbed && !checking && !change.verification ? (
+          <PanelSection>No checks reported.</PanelSection>
         ) : checking && !change.verification && (
           <PanelSection>
             <p className="flex gap-2 text-sm text-muted-foreground">
@@ -1068,7 +1159,8 @@ function Decision({ design, earlier = false }: { design: Design; earlier?: boole
 }
 
 /** Group the existing gallery without changing viewer order, even for a shared Before. */
-export function EvidenceSection({ items, request, compact, revision, designs = [], round }: {
+export function EvidenceSection({ items, request, compact, revision, designs = [], round, reports = [], reviewFiles }: {
+  reports?: ReturnType<typeof earlierReports>; reviewFiles?: ReviewFiles;
   items: Evidence[]; request?: string; compact?: boolean; revision?: string; designs?: Design[]; round?: number;
 }) {
   const { gallery, files } = evidenceEntries(items, designs);
@@ -1079,11 +1171,27 @@ export function EvidenceSection({ items, request, compact, revision, designs = [
   const active = groups.map(() => [] as GalleryEntry[]);
   const earlierIds = new Set<number>();
   const liveIds = new Set<number>();
-  const past: { at: string; key: string; row: React.ReactNode }[] = [];
+  const past: { at: string; key: string; row: React.ReactNode }[] = [...reports];
   for (const design of designs) {
     if (design !== current) past.push({ at: design.created_at, key: "d" + design.id, row: <Decision design={design} earlier /> });
   }
   function fileRow({ item, comparison, design }: GalleryEntry) {
+    if (reviewFiles) return (
+      <div role="listitem" key={item.id} className="grid grid-cols-[32%_39%_29%] items-start border-t border-border py-2 text-[13px] [overflow-wrap:anywhere]">
+        <div className="pr-2">
+          <strong>{item.review?.scenario || item.caption || item.name}</strong>
+          {item.review?.scenario && item.caption && <p className="text-xs">{item.caption}</p>}
+          {comparison && <p className="mt-1 text-xs">Before · {comparison.sides[0].caption || comparison.sides[0].name}</p>}
+        </div>
+        <div className="pr-2 text-xs">
+          {comparison && <EvidenceVersion item={comparison.sides[0]} className="mb-1 block text-xs" />}
+          <EvidenceVersion item={item} className="block text-xs" />
+          {item.review?.source && <p>{sourceLabel(item)}</p>}
+          <a className="inline-block py-1 text-primary underline" href={item.url} download={item.name}>{item.name}</a>
+        </div>
+        {reviewFiles.links([item.id], false)}
+      </div>
+    );
     const i = positions.get(item.id) ?? -1;
     return (
       <div key={item.id} role="listitem" className="min-w-0">
@@ -1141,18 +1249,21 @@ export function EvidenceSection({ items, request, compact, revision, designs = [
       {earlierIds.size > 0 && <p className="mb-2 text-xs text-muted-foreground">
         {liveIds.size} active · {earlierIds.size} earlier
       </p>}
+      {reviewFiles && !!items.length && <div className="grid grid-cols-[32%_39%_29%] border-y border-border bg-background py-1.5 text-xs font-semibold text-muted-foreground">
+        <span>Item</span><span>Version</span><span>Open</span>
+      </div>}
       <div role="list" aria-label="Evidence" className="min-w-0 divide-y divide-border">
-        {current && <section className="space-y-2 pb-3">
+        {current && <section className={cn("space-y-2 pb-3", reviewFiles && "pt-2")}>
           <h3 className="font-semibold">What we agreed</h3>
           <Decision key={current.id} design={current} />
         </section>}
         {active.map((entries, i) => entries.length > 0 && (
           <section key={groups[i]} className="grid min-w-0 gap-2 py-3 first:pt-0">
-            <h3 className="font-semibold">{groups[i]}</h3>
+            <h3 className={cn("font-semibold", reviewFiles && "bg-background py-1 text-sm")}>{groups[i]}</h3>
             {entries.map(fileRow)}
           </section>
         ))}
-        {past.length > 0 && <details>
+        {past.length > 0 && <details id="earlier-evidence" className="scroll-mt-44">
           <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">Earlier evidence</summary>
           <div className="grid min-w-0 gap-3">
             {past.map(({ key, row }) => <div key={key} className="min-w-0">{row}</div>)}

@@ -56,7 +56,7 @@ function Separate({ pair, render }: {
   );
 }
 
-function Output({ file }: { file: Evidence }) {
+export function Output({ file }: { file: Evidence }) {
   const [text, setText] = React.useState<string>();
   const large = file.size > 128 * 1024;
   React.useEffect(() => {

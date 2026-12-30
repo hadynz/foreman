@@ -240,6 +240,21 @@ export type TicketCost = {
 export type FollowUpContext = {
   key: string; title: string; wanted: string; done_when: string; comments: Pick<Comment, "who" | "body">[];
 };
+export type CriterionVersion = { criterion_id: number; version: number };
+export type Assessment = CriterionVersion & {
+  id: number; ticket_round: number; target_commit: string | null; created_at: string;
+  result: "demonstrated" | "partly_demonstrated" | "unverified";
+  explanation: string; gaps: string; not_applicable_reason: string | null; file_ids: number[];
+};
+export type Criterion = {
+  id: number; version: number; wording: string; source_ref: string; source_words: string;
+  authority: "owner" | "confirmed" | "proposed"; created_at: string; assessment: Assessment | null;
+};
+export type CriteriaReview = {
+  ticket_round: number; target_commit: string | null; criteria: Criterion[];
+  earlier_versions: Omit<Criterion, "assessment">[];
+  history: (Assessment & { reason: "earlier_round" | "earlier_revision" | "earlier_wording" | "superseded" })[];
+};
 export type Ticket = TicketRow & TicketChoice & {
   follow_up_context: FollowUpContext | null;
   cost?: TicketCost;
@@ -251,6 +266,7 @@ export type Ticket = TicketRow & TicketChoice & {
   floor: string[];             // safety-floor rules its change touched
   last_word: { body: string; at: string } | null;
   evidence: Evidence[];
+  criteria_review?: CriteriaReview;
   designs?: Design[];
   choices: Choice[];
   repo: string | null; repo_id: number | null;
@@ -784,6 +800,11 @@ export const api = {
   tickets: (kind?: TicketKind) => request<{ tickets: TicketRow[] }>("GET", `/api/tickets${kind ? `?kind=${kind}` : ""}`),
   addTicket: (ticket: NewTicket) => request<{ ticket: Ticket }>("POST", "/api/tickets", ticket),
   ticket: (id: number) => request<{ ticket: Ticket }>("GET", `/api/tickets/${id}`),
+  saveCriterion: (id: number, wording: string, previous?: CriterionVersion) =>
+    request<{ id: number; version: number }>("POST", `/api/tickets/${id}/criteria${previous ? "/correct" : ""}`,
+      { ...previous, wording, source_ref: "clarification", source_words: wording }),
+  confirmCriterion: (id: number, item: CriterionVersion) =>
+    request<{ message: string }>("POST", `/api/tickets/${id}/criteria/confirm`, item),
   startTicket: (id: number) => request<{ ticket: Ticket }>("POST", `/api/tickets/${id}/start`),
   /** `body` may be empty when `adjustments` are given. */
   comment: (id: number, body: string, adjustments?: Adjustments, preview_id?: number, pictures?: number[]) =>

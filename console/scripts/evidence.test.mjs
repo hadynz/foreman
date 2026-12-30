@@ -433,3 +433,268 @@ for (const [name, viewport] of [["phone", { width: 390, height: 844 }], ["deskto
     await page.getByRole("link", { name: "Output · order.txt" }).waitFor();
   });
 }
+
+function reviewSample(data) {
+  sample(data, 3);
+  data.done_when = "Show revision 2 on phones with percentages instead of page numbers. Keep the same book order after refresh. Keep titles readable with large text.";
+  data.wanted = "Show reading progress on phones.";
+  data.last_word.body = "Progress now shows as a percentage. Book order stayed the same. I couldn’t check large text.";
+  data.round = 2;
+  for (const f of data.evidence) f.review.ticket_round = 2;
+  data.evidence.push({ ...item(6, "phone.png", "Previous round", "image/png"),
+    review: { role: "after", ticket_round: 1 }, freshness: { status: "earlier_round", reason: "Earlier round" } });
+  data.designs = [2, 1].map(rev => ({ id: rev, rev, preview_id: rev + 40, has_thumbnail: true,
+    title: rev === 2 ? "Reading progress" : "Titles only", adjustments: rev === 2 ? { Progress: "Percentages" } : {},
+    created_at: "2025-12-0" + rev + "T10:00:00Z", kind: "ship", ticket_id: data.id }));
+  data.evidence[3].design = { ...data.designs[0], decision_id: 2 };
+  const criteria = ["Show revision 2 on phones", "Keep the same book order", "Keep titles readable with large text"].map((wording, i) => ({
+    id: i + 1, wording, authority: i === 2 ? "proposed" : "confirmed", version: 1,
+    source_ref: "done_when", source_words: wording,
+    assessment: { id: i + 2, criterion_id: i + 1, version: 1, ticket_round: 2, target_commit: B,
+      explanation: ["Progress shows as a percentage.", "All three positions match.", "No device available."][i],
+      result: i === 2 ? "unverified" : "demonstrated", file_ids: [[4], [2, 5], []][i], gaps: "", created_at: data.created_at },
+  }));
+  data.criteria_review = { criteria, earlier_versions: [], ticket_round: 2, target_commit: B, history: [
+    { ...criteria[0].assessment, id: 1, target_commit: A, file_ids: [3], reason: "earlier_revision" },
+  ] };
+}
+
+for (const [name, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 900 }]]) {
+  test(`criteria review keeps each row, viewer and approval on its own revision: ${name}`, async t => {
+    const { engine, page, ticket, shown } = await owner(t, viewport);
+    const video = await recording(page);
+    const loads = [], approvals = [];
+    let moved = false, many = false, corrected = false;
+    shown.sample = data => {
+      reviewSample(data);
+      const review = data.criteria_review;
+      const [first, order, large] = review.criteria;
+      if (corrected) {
+        review.earlier_versions.push({ ...large });
+        review.history.unshift({ ...large.assessment, reason: "earlier_wording" });
+        Object.assign(large, { version: 2, wording: "Keep titles readable at 200%", authority: "owner", assessment: null });
+      }
+      if (many) {
+        first.wording += " on narrow screens ".repeat(16);
+        first.assessment.file_ids.push(2);
+        order.assessment = { ...order.assessment, file_ids: [3], result: "partly_demonstrated", gaps: "Only A was checked" };
+        for (let id = 7; id <= 15; id++) data.evidence.push({ ...data.evidence[5], id, url: "/api/evidence/" + id });
+        data.evidence.push(data.evidence[0]);
+      }
+      if (moved) {
+        review.target_commit = data.change.head_commit = C;
+        data.change.can_approve = false;
+        data.change.verification = "Verifying checks";
+        for (const row of review.criteria) {
+          if (row.assessment) review.history.unshift({ ...row.assessment, reason: "earlier_revision" });
+          row.assessment = null;
+        }
+        for (const f of data.evidence) {
+          if (f.freshness && f.review.ticket_round === 2) f.freshness = {
+            status: "different", reason: "Different revision", source: f.review.commit_id, target: C,
+          };
+        }
+        data.evidence.push({ ...data.evidence[3], id: 16, url: "/api/evidence/16",
+          review: { ...data.evidence[3].review, commit_id: C }, freshness: { status: "match", target: C, source: C } });
+      }
+    };
+    await page.route("**/api/prototypes/*/thumbnail", route => {
+      loads.push("design");
+      return route.fulfill({ contentType: "image/svg+xml", body: readingList(false).replace("68%", "p. 204") });
+    });
+    await page.route("**/api/evidence/*", route => {
+      const id = route.request().url().split("/").at(-1);
+      loads.push(id);
+      if (id === "2") return route.fulfill({ contentType: "video/webm", body: Buffer.from(video) });
+      if (id === "5") return route.fulfill({ contentType: "text/plain", body: "The Paper Sea, Orchard Lane, A Quiet Sky <b>3</b>" });
+      return route.fulfill({ contentType: "image/svg+xml", body: readingList(id === "1") });
+    });
+    await page.route("**/api/tickets/*/approve", route => {
+      approvals.push(route.request().postDataJSON());
+      return route.fulfill({ status: 409, json: {} });
+    });
+    const url = engine.base + "/tickets/" + ticket.id;
+    const refresh = () => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    const tab = name => page.getByRole("tab", { name });
+    const rows = page.getByRole("table", { name: "Criteria" }).locator("tbody tr");
+    const button = name => page.getByRole("button", { name });
+    const viewer = page.getByRole("dialog");
+    const position = () => page.evaluate(() => [scrollY, document.querySelector("[data-page-scroll]").scrollTop]);
+    await page.goto(url);
+    await rows.nth(2).getByText("No device available.").waitFor();
+    assert.equal(await rows.count(), 3);
+    assert.equal(await tab("Criteria 3").getAttribute("aria-selected"), "true");
+    assert.equal(await tab("Evidence 6").count(), 1);
+    assert.equal(await tab("Checks 3").count(), 1);
+    assert.deepEqual(loads, []);
+    const boxes = await page.getByRole("tab").evaluateAll(tabs => tabs.map(tab => tab.getBoundingClientRect().toJSON()));
+    assert.ok(boxes[1].left - boxes[0].right <= 18 && boxes[2].left - boxes[1].right <= 18);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await shot(page, "criteria-" + name);
+    const compare = button(/^Compare ·/);
+    await compare.focus();
+    const origin = await position();
+    await compare.press("Enter");
+    const divider = viewer.getByRole("slider");
+    await divider.press("End");
+    await viewer.getByRole("button", { name: "Design vs Built" }).click();
+    await viewer.getByText(/Snapshot predates adjustments/).waitFor();
+    await page.goBack();
+    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label")?.startsWith("Compare ·"));
+    assert.deepEqual(await position(), origin);
+    await button(/^Design ·/).click();
+    await viewer.getByText(/Snapshot predates adjustments/).waitFor();
+    await button("Close the viewer").click();
+    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label")?.startsWith("Design ·"));
+    await button(/^Recording ·/).click();
+    await viewer.getByText(reuseReason).waitFor();
+    await viewer.locator("video").evaluate(async el => { await el.play(); el.pause(); });
+    await page.keyboard.press("Escape");
+    await button(/^Output ·/).click();
+    await viewer.locator("pre").getByText(/A Quiet Sky <b>3<\/b>/).waitFor();
+    assert.equal(await viewer.locator("pre b").count(), 0);
+    await button("Close the viewer").click();
+    await page.waitForFunction(() => document.activeElement?.getAttribute("aria-label")?.startsWith("Output ·"));
+    await tab("Criteria").press("ArrowRight");
+    await page.getByText("4 active · 2 earlier").waitFor();
+    await page.getByText("Progress: Percentages").waitFor();
+    await page.getByText("Agent confirmed reuse").waitFor();
+    assert.equal(await page.locator("#earlier-evidence").evaluate(el => el.open), false);
+    await shot(page, "review-evidence-" + name);
+    await tab("Evidence").press("ArrowRight");
+    await page.getByRole("table", { name: "Checks", exact: true }).getByText("Layout").waitFor();
+    await shot(page, "review-checks-" + name);
+    await tab("Checks").press("Home");
+    await button("Review wording").click();
+    await page.getByText("Original · What done looks like").waitFor();
+    await shot(page, "wording-" + name);
+    await button(/^Correct Keep titles/).click();
+    await page.getByLabel("Correct criterion").fill("Keep titles readable at 200%");
+    await page.route("**/api/tickets/*/criteria/correct", route => {
+      assert.deepEqual(route.request().postDataJSON(), { criterion_id: 3, version: 1, wording: "Keep titles readable at 200%",
+        source_ref: "clarification", source_words: "Keep titles readable at 200%" });
+      corrected = true;
+      return route.fulfill({ json: { id: 3, version: 2 } });
+    });
+    await button("Save wording").click();
+    await page.getByText("Wording v2").waitFor();
+    await button(/^Done$/).click();
+    await rows.nth(2).getByText("Unassessed").waitFor();
+    assert.doesNotMatch(await rows.nth(2).innerText(), /Unverified/);
+    await button("Earlier evidence").click();
+    const history = page.locator("#earlier-evidence");
+    await history.getByText("No device available.").waitFor();
+    assert.equal(await history.locator("details").count(), 0);
+    assert.equal(await tab("Evidence").getAttribute("aria-selected"), "true");
+    assert.ok(await history.locator("summary").evaluate(el => el === document.activeElement));
+    await tab("Criteria").click();
+    many = true;
+    await refresh();
+    await tab("Evidence 15").waitFor();
+    await rows.nth(1).getByText("Partly demonstrated").waitFor();
+    await rows.nth(1).getByText("Only A was checked").waitFor();
+    await rows.nth(1).getByText("No current or reused result.").waitFor();
+    assert.match(await rows.nth(1).innerText(), /a17c9e21/);
+    assert.equal(await rows.count(), 3);
+    assert.equal(await rows.first().getByRole("button").first().innerText(), "Compare");
+    await rows.last().evaluate(el => el.scrollIntoView({ block: "center" }));
+    assert.ok(await tab("Checks").evaluate(el => el.getBoundingClientRect().top >= 40 && el.getBoundingClientRect().bottom <= innerHeight));
+    const approve = button("Approve and merge");
+    await approve.click();
+    await viewer.getByText(/Revision b493fe12/).waitFor();
+    moved = true;
+    await refresh();
+    await viewer.waitFor({ state: "hidden" });
+    assert.equal(await approve.count(), 0);
+    assert.deepEqual(approvals, []);
+    await rows.first().getByText("Unassessed").waitFor();
+    assert.match(await rows.first().innerText(), /Earlier revision only/);
+    assert.equal(await rows.count(), 3);
+    moved = false;
+    await page.reload();
+    await rows.first().getByRole("button", { name: /^Compare/ }).click();
+    await divider.press("Home");
+    moved = true;
+    await refresh();
+    await viewer.getByText(/New revision/).waitFor();
+    assert.equal(await divider.getAttribute("aria-valuenow"), "0");
+    assert.deepEqual(await viewer.getByRole("link").evaluateAll(links => links.map(a => a.pathname)),
+      ["/api/evidence/1", "/api/evidence/4"]);
+    await page.goBack();
+    await viewer.waitFor({ state: "hidden" });
+    assert.equal(await tab("Criteria 3").getAttribute("aria-selected"), "true");
+  });
+}
+
+test("compact free text and old files stay usable with optional modules off, including private edits", async t => {
+  const { engine, page, ticket, shown } = await owner(t, { width: 390, height: 844 });
+  const endpoint = "/api/tickets/" + ticket.id;
+  const read = async () => (await (await page.request.get(engine.base + endpoint)).json()).ticket;
+  const original = await read();
+  const writes = [];
+  page.on("request", req => { if (req.method() === "POST") writes.push(new URL(req.url()).pathname); });
+  await page.route("**/api/meta", async route => {
+    const response = await route.fetch();
+    const meta = await response.json();
+    for (const name of ["ideas", "browser", "machines", "reviews", "web_push"]) meta.modules[name] = false;
+    await route.fulfill({ response, json: meta });
+  });
+  const words = "Keep all three books in order after refresh.";
+  shown.sample = data => { data.done_when = words; };
+  await page.goto(engine.base + "/tickets/" + ticket.id);
+  const button = name => page.getByRole("button", { name });
+  await button("View all evidence").waitFor();
+  assert.equal(await page.getByRole("tablist", { name: "Review" }).count(), 0);
+  await button("Review wording").click();
+  await page.locator("#ticket-review").getByText(words, { exact: true }).waitFor();
+  await button("Add criterion").click();
+  await page.getByLabel("New criterion").fill("Keep the book order");
+  await button("Save wording").click();
+  await button(/^Correct Keep the book order/).click();
+  await page.getByLabel("Correct criterion").fill("Check the order after refresh");
+  await button("Save wording").click();
+  await page.getByText("Wording v2").waitFor();
+  await button(/^Done$/).click();
+  await page.getByRole("tab", { name: "Criteria 1" }).waitFor();
+  await page.getByText("Unassessed", { exact: true }).waitFor();
+  await page.getByRole("tab", { name: "Evidence 3" }).click();
+  await page.getByText("Files without a role").waitFor();
+  assert.equal(await page.getByText("Unclassified", { exact: true }).count(), 3);
+  assert.equal(await page.getByText("What we agreed").count(), 0);
+  const saved = await read();
+  assert.equal(saved.criteria_review.criteria[0].wording, "Check the order after refresh");
+  assert.equal(saved.done_when, original.done_when);
+  assert.deepEqual(saved.comments, original.comments);
+  assert.deepEqual(saved.sessions, original.sessions);
+  assert.deepEqual(writes, [endpoint + "/criteria", endpoint + "/criteria/correct"]);
+
+  let confirmed = false;
+  shown.sample = data => {
+    reviewSample(data);
+    data.evidence = [data.evidence[4]];
+    data.criteria_review.criteria = [{ ...data.criteria_review.criteria[2], authority: confirmed ? "confirmed" : "proposed" }];
+    data.criteria_review.history = [];
+  };
+  await page.route("**" + endpoint + "/criteria/confirm", route => {
+    assert.deepEqual(route.request().postDataJSON(), { criterion_id: 3, version: 1 });
+    confirmed = true;
+    return route.fulfill({ json: { message: "Criterion confirmed." } });
+  });
+  await page.reload();
+  await button("Review wording").click();
+  await button(/^Confirm Keep titles/).click();
+  await page.getByText("Wording confirmed.").waitFor();
+  await button(/^Done$/).click();
+  await page.getByText("Unverified", { exact: true }).waitFor();
+  assert.equal(await page.getByText("Proposed", { exact: true }).count(), 0);
+  await page.getByRole("tab", { name: "Evidence 1" }).click();
+  await page.getByText("How we checked it").waitFor();
+  assert.equal(await page.getByText("What we agreed").count(), 0);
+  shown.evidence = [];
+  shown.sample = data => { data.change = null; };
+  await page.reload();
+  await page.getByRole("tab", { name: "Evidence 0" }).click();
+  await page.getByText("No evidence attached.").waitFor();
+  await page.getByRole("tab", { name: "Checks 0" }).click();
+  await page.getByText("No change open yet.", { exact: true }).waitFor();
+});

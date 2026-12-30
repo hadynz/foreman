@@ -221,9 +221,8 @@ def submit(conn: sqlite3.Connection, session: sqlite3.Row, body: Proposal | Repo
     return dict(row)
 
 
-def listing(conn: sqlite3.Connection, ticket_id: int) -> dict:
+def _review(conn: sqlite3.Connection, ticket_id: int, work: sqlite3.Row) -> dict:
     """One ordered row per active item. Everything superseded stays accessible separately."""
-    work = _work(conn, ticket_id)
     items, versions = {}, []
     for row in conn.execute(
         "SELECT c.id, c.retired_at, v.version, v.wording, v.source_ref, v.source_words, v.authority, "
@@ -262,9 +261,22 @@ def listing(conn: sqlite3.Connection, ticket_id: int) -> dict:
             continue
         history.append(report | {"reason": reason})
     return {
-        "ticket_round": work["ticket_round"], "change_id": work["change_id"], "target_commit": work["target_commit"],
-        "done_when": work["done_when"], "has_done_when": bool(work["done_when"].strip()),
-        "sources": _sources(conn, ticket_id, work), "structure": "listed" if items else "missing",
+        "ticket_round": work["ticket_round"], "target_commit": work["target_commit"],
         "criteria": list(items.values()), "history": history, "earlier_versions": versions,
+    }
+
+
+def ticket_review(conn: sqlite3.Connection, ticket_id: int) -> dict:
+    """The owner ticket already carries its original words and files in this transaction."""
+    return _review(conn, ticket_id, _work(conn, ticket_id))
+
+
+def listing(conn: sqlite3.Connection, ticket_id: int) -> dict:
+    work = _work(conn, ticket_id)
+    result = _review(conn, ticket_id, work)
+    return result | {
+        "change_id": work["change_id"],
+        "done_when": work["done_when"], "has_done_when": bool(work["done_when"].strip()),
+        "sources": _sources(conn, ticket_id, work), "structure": "listed" if result["criteria"] else "missing",
         "files": [{k: f[k] for k in ("id", "review") if k in f} for f in evidence.listing(conn, ticket_id)],
     }

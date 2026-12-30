@@ -6,15 +6,28 @@ import { ChevronLeftIcon, ChevronRightIcon, XIcon } from "lucide-react";
 import { EvidenceVersion } from "./evidence-version";
 import type { Evidence } from "../lib/api";
 import { type GalleryEntry, sourceLabel } from "../lib/evidence";
-import { EvidenceComparison } from "./evidence-comparison";
+import { EvidenceComparison, Output } from "./evidence-comparison";
 
-type OpenGallery = { entries: GalleryEntry[]; start: number; trigger: HTMLElement; design: boolean };
+type OpenGallery = {
+  entries: GalleryEntry[]; start: number; design: boolean; restore: () => void;
+};
 
 export function useEvidenceViewer(entries: GalleryEntry[], revision?: string) {
   const [gallery, setGallery] = React.useState<OpenGallery | null>(null);
   function open(start: number, trigger: HTMLElement, design = false) {
     history.pushState({ ...history.state, evidence: true }, "");
-    setGallery({ entries, start, trigger, design });
+    const row = trigger.closest<HTMLElement>("[data-criterion]");
+    const page = trigger.closest<HTMLElement>("[data-page-scroll]");
+    const top = page?.scrollTop;
+    const viewport = window.scrollY;
+    const restore = () => {
+      // A new assessment can replace the original file link while its viewer is open.
+      const target = trigger.isConnected ? trigger : row?.isConnected ? row : document.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+      target?.focus({ preventScroll: true });
+      if (page && top !== undefined) page.scrollTop = top;
+      window.scrollTo({ top: viewport, behavior: "instant" });
+    };
+    setGallery({ entries, start, restore, design });
   }
   React.useEffect(() => {
     if (!gallery) return;
@@ -36,13 +49,15 @@ export function useEvidenceViewer(entries: GalleryEntry[], revision?: string) {
 
 const round = "flex size-11 shrink-0 items-center justify-center rounded-full outline-none hover:bg-[#ffffff26] focus-visible:ring-2 disabled:opacity-30";
 
-function EvidenceViewer({ entries, start, trigger, revision, design }: OpenGallery & { revision?: string }) {
+function EvidenceViewer({ entries, start, restore, revision, design }: OpenGallery & { revision?: string }) {
   const track = React.useRef<HTMLDivElement>(null);
   const [at, setAt] = React.useState(start);
   const [labels, setLabels] = React.useState(false);
   const [showDesign, selectDesign] = React.useState(design ? start : -1);
   const { item, comparison: baseline, design: reference } = entries[at];
   const comparison = reference && (showDesign === at || !baseline) ? reference : baseline;
+  const output = !comparison && item.media_type === "text/plain";
+  const video = item.media_type.startsWith("video/");
   const go = (n: number) => {
     if (n < 0 || n >= entries.length) return;
     const el = track.current!;
@@ -73,7 +88,7 @@ function EvidenceViewer({ entries, start, trigger, revision, design }: OpenGalle
           aria-describedby={undefined}
           data-slot="evidence-viewer"
           className="fixed inset-0 z-50 flex flex-col bg-[#000] text-[#fff] outline-none"
-          onCloseAutoFocus={e => { e.preventDefault(); trigger.focus({ preventScroll: true }); }}
+          onCloseAutoFocus={e => { e.preventDefault(); restore(); }}
           onKeyDown={e => {
             if ((e.target as HTMLElement).closest('input,video,[role="slider"],pre')) return;
             if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
@@ -113,25 +128,33 @@ function EvidenceViewer({ entries, start, trigger, revision, design }: OpenGalle
                     </div>}
                     <div className="min-h-0 flex-1"><EvidenceComparison key={comparison.sides[0].id} comparison={comparison} /></div>
                   </div>
-                  : <SingleFile item={entry.item} active={i === at} toggle={() => setLabels(on => !on)} />}
+                  : entry.item.media_type === "text/plain" ? i === at && (
+                    <div className="max-h-full w-full max-w-3xl space-y-3 overflow-y-auto px-5 py-16 text-sm [overflow-wrap:anywhere]">
+                      <strong>{item.caption || item.name}</strong>
+                      <EvidenceVersion item={item} className="block text-[#fff]" />
+                      <Output file={item} />
+                      <a className="inline-block py-2 underline" href={item.url} download={item.name}>Original · {item.name}</a>
+                    </div>
+                  ) : <SingleFile item={entry.item} active={i === at} toggle={() => setLabels(on => !on)} />}
               </div>
             ))}
           </div>
-          {!comparison && <>
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 flex max-h-1/2 flex-col gap-3 pb-3">
+          {!comparison && !output && <>
+            <div className={"pointer-events-none z-10 flex max-h-1/2 flex-col gap-3 pb-3 " +
+              (video ? "shrink-0" : "absolute inset-x-0 bottom-0")}>
               {entries.length > 1 && (
                 <div className="flex justify-center gap-1.5" aria-hidden>
                   {entries.map(({ item }, i) => <i key={item.id} className={"size-1.5 rounded-full " + (i === at ? "bg-[#fff]" : "bg-[rgb(255_255_255/0.35)]")} />)}
                 </div>
               )}
-              <div data-testid="evidence-label" hidden={!labels}
+              <div data-testid="evidence-label" hidden={!labels && !video}
                    className="pointer-events-auto min-h-0 overflow-auto bg-[rgb(0_0_0/0.85)] px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-[15px] break-words">
                 {item.caption || item.name}
                 <EvidenceVersion item={item} className="mt-1 block text-[#fff] [&_strong]:text-[#fff]" />
                 <span className="mt-0.5 block text-sm text-[rgb(255_255_255/0.70)]">{[item.name, sourceLabel(item)].filter(Boolean).join(" · ")}</span>
               </div>
             </div>
-            {!labels && <p className="pointer-events-none absolute inset-x-0 bottom-8 text-center text-xs text-[rgb(255_255_255/0.60)]">Tap the picture for its caption</p>}
+            {!labels && item.media_type.startsWith("image/") && <p className="pointer-events-none absolute inset-x-0 bottom-8 text-center text-xs text-[rgb(255_255_255/0.60)]">Tap the picture for its caption</p>}
           </>}
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>

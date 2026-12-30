@@ -836,6 +836,9 @@ def test_criteria_reading_list_survives_replacement_and_keeps_report_target_sepa
     assert all("Private" not in text and design not in text and reason not in text for text in factory.app.texts())
     ticket = factory.web.get(f"/api/tickets/{factory.ticket_id}").json()["ticket"]
     assert ticket["approval"] and ticket["done_when"] == done and len(ticket["comments"]) == 2
+    assert ticket["criteria_review"] == {
+        key: view[key] for key in ("criteria", "history", "earlier_versions", "ticket_round", "target_commit")
+    }
 
 
 def test_empty_text_exception_owner_order_changes_and_retirement_keep_history(factory):
@@ -898,6 +901,7 @@ def test_private_criteria_reject_foreign_items_files_and_claims_of_authority(fac
     script = TestClient(factory.web.app, headers={"Authorization": f"Bearer {token}"})
     assert script.get(owner).status_code == script.post(owner, json=WORDS).status_code == 403
     assert "Private item" not in script.get(f"/api/tickets/{factory.ticket_id}").text
+    assert "criteria_review" not in script.get(f"/api/tickets/{factory.ticket_id}").json()["ticket"]
     for bad in (dict(authority="confirmed"), dict(author="Sam"), dict(source_ref="clarification"),
                 dict(source_ref="comment:1", source_words="Hidden words"),
                 dict(source_ref="comment:2", source_words="Made up"), dict(source_words="invented"),
