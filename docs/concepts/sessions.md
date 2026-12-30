@@ -117,6 +117,8 @@ holds no slot, so one waiting ticket never blocks the others.
    starts a browser beside the session for it. [Evidence](evidence.md) says how. Pictures you pasted
    into the ticket or a comment are listed by `factory ticket show`, and `factory ticket picture`
    saves one in the working copy for the agent to look at.
+   On a shipping ticket, `factory help` reminds the agent to check the revision and refresh
+   the private review after each push. The same reminder accompanies a failed check.
    A resumed agent can use `factory evidence list` to recover attachment IDs and capture
    details on its own ticket. Only a Before from the current round can serve as a baseline.
    With `factory evidence list --review` it can also see which results match the revision

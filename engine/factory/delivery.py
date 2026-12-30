@@ -50,6 +50,7 @@ from factory import (
     check_starts,
     floor,
     gate,
+    guide,
     hooks,
     images,
     notify,
@@ -554,7 +555,7 @@ def _failure_message(failed: list[dict]) -> str:
         f"{words}\n"
         "Find out why, fix it, push, and report done again with `factory report --done`. "
         "If a failing check has nothing to do with your change, say so with `factory ask` instead, "
-        "naming the failing test."
+        f"naming the failing test.\n\n{guide.SHIP_REVIEW}"
     )
 
 
@@ -763,7 +764,7 @@ def _conflicts(engine: Engine, change: sqlite3.Row, files: list[str], main: str)
                 "Your change could not be merged: the main branch moved on while it waited, and your change "
                 f"conflicts with it, in:\n{listed}\n\n"
                 "Fetch, merge the main branch into your branch, settle the conflicts, run the checks, push, and "
-                "report done again with `factory report --done`. Change nothing else."
+                f"report done again with `factory report --done`. Change nothing else.\n\n{guide.SHIP_REVIEW}"
             )
             conn.execute(
                 "UPDATE sessions SET state = 'queued', reported_done = 0, pending_message = ? WHERE id = ?",

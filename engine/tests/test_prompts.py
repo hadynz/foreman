@@ -113,3 +113,15 @@ def test_a_change_to_any_prompt_is_on_the_safety_floor():
     top = Path(sessions.__file__).parents[2]
     for file in FILES:
         assert floor.matches(str(file.relative_to(top)), patterns), file.name
+
+
+def test_shipping_examples_cover_private_review_and_keep_the_public_claim():
+    ship = sessions.PROMPTS["ship"].split("## Prototypes")[0]
+    assert ship.index("factory change open") < ship.index("Check the open revision")
+    for scope in ("existing-visual", "new-visual", "non-visual", "not-applicable"):
+        assert scope in ship
+    for words in ("--capture", "--before", "factory evidence design", "factory evidence reuse",
+                  "factory criteria report", "--file", "unverified", "--scope", "older client", "## Evidence"):
+        assert words in ship
+    assert "privately in the assessment" in sessions.PROTOTYPE_FIRST
+    assert "factory evidence list --review" in sessions.FOLLOW_UP

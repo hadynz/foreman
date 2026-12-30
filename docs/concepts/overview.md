@@ -157,6 +157,8 @@ drift apart.
      at most. Then the ticket waits for you, with the failing tests named. Only a new commit's
      failure counts: if the agent reports done again without a new commit, the same failed checks
      are not sent back to it a second time, and the ticket waits for you.
+     The repair instructions remind the agent to [review its evidence](evidence.md#what-the-shipping-agent-reports)
+     on the new commit before reporting done again.
    - The checks never started: every failed check ended within seconds and was given no runner, or
      the code host said it was not started, such as for a spending limit. The change is not at
      fault, so the agent is not sent back and no round is counted. The ticket waits for you, with
