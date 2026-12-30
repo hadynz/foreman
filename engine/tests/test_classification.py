@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from unittest.mock import patch
 
 import pytest
 
@@ -148,10 +149,19 @@ def test_in_flight_result_is_discarded(desk, monkeypatch, change):
 
 
 def test_timeout_and_new_follow_up(desk, monkeypatch):
-    monkeypatch.setattr("factory.classification.TIMEOUT", 0.03)
-    calls = classifier(desk, monkeypatch, wait=lambda: asyncio.sleep(5))
+    # Setup can be slow. Expire the deadline only once the classifier has recorded its call.
+    deadline = asyncio.Timeout(None)
+
+    async def expire():
+        deadline.reschedule(asyncio.get_running_loop().time())
+        await asyncio.sleep(0)  # Yield to the cancellation scheduled above.
+
+    calls = classifier(desk, monkeypatch, wait=expire)
     tid = desk.ticket(desk.project()["id"])["id"]
-    asyncio.run(assess(desk))
+    with patch("factory.classification.asyncio", wraps=asyncio) as clock:
+        clock.timeout.return_value = deadline
+        asyncio.run(assess(desk))
+    assert deadline.expired()
     route = desk.view(tid)["routing"]
     assert route["difficulty"] == "hard" and "timed out" in route["reason"]
     assert desk.engine._next_session() and len(calls) == 1
@@ -164,6 +174,7 @@ def test_timeout_and_new_follow_up(desk, monkeypatch):
     asyncio.run(assess(desk))
     [turn] = calls
     assert "Fix the spelling." in turn.message and "private unrelated" not in turn.message
+    assert desk.view(tid)["routing"]["classification"]["category"] == "minor"
 
 
 def test_first_eligible_simple_mapping_is_separate_from_implementation(desk, monkeypatch):
