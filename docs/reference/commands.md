@@ -134,7 +134,7 @@ factory criteria propose --wording WORDING --source SOURCE --quote QUOTE --round
 
 ## `factory criteria report`
 
-Record a private assessment of one criterion version.
+Assess one wording version privately for the listed round and target.
 
 ```
 factory criteria report --id ID --version VERSION --result {demonstrated,partly_demonstrated,unverified} --explanation EXPLANATION [--gaps GAPS] [--file ID] [--not-applicable REASON] --round ROUND --target TARGET
@@ -189,11 +189,11 @@ factory evidence list [--review]
 
 | Word or flag | What it is |
 | --- | --- |
-| `--review` | Include revision comparisons and reuse history |
+| `--review` | Check versions and reuse after a push, plus available designs and adjustments |
 
 ## `factory evidence reuse`
 
-Explain why a clean result still applies to one revision.
+Explain why a clean result still applies to this exact target after a push.
 
 ```
 factory evidence reuse --target SHA --reason REASON ID
@@ -220,7 +220,7 @@ factory evidence design --preview PREVIEW FILE
 
 ## `factory report`
 
-Tell the owner how the work is going, or with --done that it is finished.
+Tell the owner about progress or completion and optionally declare private evidence scope.
 
 ```
 factory report [--done] [--scope {existing-visual,new-visual,non-visual,not-applicable,unknown}] [--explanation EXPLANATION] words
@@ -228,7 +228,7 @@ factory report [--done] [--scope {existing-visual,new-visual,non-visual,not-appl
 
 | Word or flag | What it is |
 | --- | --- |
-| `words` | What to tell the owner, in quotes |
+| `words` | Words for the owner in quotes, safe to publish without private review details |
 | `--done` | The work is finished: its change is open, or it is a follow-up that needs none |
 | `--scope {existing-visual,new-visual,non-visual,not-applicable,unknown}` | Private evidence scope for the current revision (default: unknown) |
 | `--explanation EXPLANATION` | Private reason for this scope, required for not-applicable |

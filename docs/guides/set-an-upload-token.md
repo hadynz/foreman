@@ -19,7 +19,8 @@ explanations, [evidence gaps and scope](../concepts/evidence.md#evidence-gaps),
 criteria and [assessments](../concepts/evidence.md#assessments) stay private
 either way. Linking an agreed design never uploads the prototype or its adjustments.
 Explaining reuse never uploads a file again. Keep private information out of
-files, names and captions.
+files, names and captions. The same applies to the agent’s change description and
+report words. A private assessment belongs in the Console even when uploads are off.
 
 The token is needed because GitHub takes an upload from a person's token and refuses one from a
 GitHub App, which is what the factory signs in as. Importing issues, assigning work and posting comments

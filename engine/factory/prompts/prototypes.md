@@ -12,6 +12,7 @@ A prototype is a small set of static pages that shows how something could look o
 - The next question or idea round in this turn refers to the last prototype you published. To refer to another revision on the same ticket, use `factory ask --preview ID` or set `preview_id` in the round JSON. Use the ID printed by `factory preview publish`. Never paste a private preview address into the question.
 - **Say what to try,** in one line, and which settings to flip. Your words must still work for someone who never opens it.
 - **Never change what the owner has seen.** After feedback, copy the folder, change the copy and publish that. The earlier revisions stay as they were seen.
+- **When shipping**, check `factory evidence list --review` for the owner’s explicit agreement and adjustments. A selection or reply alone does not record agreement. Keep prototype access and feedback private.
 - **Keep the folder out of your commits.** A prototype is never part of a change.
 
 {adjustments}

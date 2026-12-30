@@ -117,6 +117,13 @@ EXPLORING_COPY = (
     "branch, and what you tried in your copy before is thrown away."
 )
 NOTES = "The owner's notes about this machine:"
+SHIP_REVIEW = (
+    "When shipping, on resume and after each push, run `factory evidence list --review` and "
+    "`factory criteria list`. Check the round and full open target. Recapture changed results, "
+    "use `factory evidence reuse` only for unaffected clean results with a reason for that exact target, "
+    "then update `factory criteria report` with files and gaps. Declare `--scope` with your final report. "
+    "Keep review details private. Use plain attachments and reports on older clients."
+)
 AT_START = "What follows was so when this session started. `factory help` prints it as it is now."
 
 
@@ -237,6 +244,8 @@ def help_text(conn: sqlite3.Connection, session: sqlite3.Row, browser: str = "")
     allowed = (CORE_COMMANDS | available) - closed.keys()
     lines = ["## What you can run", ""]
     lines += [f"- `{usage}`: {what}" for name, usage, what in commands() if name in allowed]
+    if kind == "ship":
+        lines += ["", SHIP_REVIEW]
     told = facts(conn, session, now=True, browser=browser)
     lines += ["", "`factory <command> --help` gives a command's every flag.", "", told]
     return "\n".join(lines)

@@ -108,6 +108,7 @@ def test_what_each_kind_may_not_do_is_what_the_engine_refuses(live):
             told, asked = guide.facts(conn, session), guide.help_text(conn, session)
         for name, words in closed.items():
             assert f"`factory {name}`" in told and words not in told and f'`factory {name}`: "{words}"' in asked
+        assert (guide.SHIP_REVIEW in asked) == (kind == "ship")
         listed = asked.split("## This session")[0]  # the commands open to this kind, and no other
         for name, usage, _ in guide.commands():
             assert (f"\n- `{usage}`: " in listed) == (name not in closed), (kind, name)

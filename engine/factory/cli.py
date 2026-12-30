@@ -718,7 +718,7 @@ def parser() -> argparse.ArgumentParser:
     propose.add_argument("--source", required=True,
                          help="use wanted, done_when or comment:ID from criteria list --json")
     propose.add_argument("--quote", required=True, help="exact words from that source")
-    assess = actions.add_parser("report", help="record a private assessment of one criterion version")
+    assess = actions.add_parser("report", help="assess one wording version privately for the listed round and target")
     assess.add_argument("--id", type=int, required=True, help="criterion ID")
     assess.add_argument("--version", type=int, required=True, help="wording version")
     assess.add_argument("--result", required=True, choices=("demonstrated", "partly_demonstrated", "unverified"),
@@ -759,9 +759,11 @@ def parser() -> argparse.ArgumentParser:
     add.add_argument("--before", dest="before_id", type=int, metavar="ID", help="baseline evidence ID for an after")
     add.set_defaults(run=_evidence_add)
     listing = evidence_commands.add_parser("list", help="read this ticket's evidence IDs, capture facts and links")
-    listing.add_argument("--review", action="store_true", help="include revision comparisons and reuse history")
+    listing.add_argument("--review", action="store_true",
+                         help="check versions and reuse after a push, plus available designs and adjustments")
     listing.set_defaults(run=_evidence_list)
-    reuse = evidence_commands.add_parser("reuse", help="explain why a clean result still applies to one revision")
+    reuse = evidence_commands.add_parser(
+        "reuse", help="explain why a clean result still applies to this exact target after a push")
     reuse.add_argument("id", type=int, metavar="ID", help="an after or verification file in this ticket round")
     reuse.add_argument("--target", required=True, metavar="SHA", help="full current change commit ID")
     reuse.add_argument("--reason", required=True, help="why the earlier capture still applies, kept private")
@@ -772,9 +774,9 @@ def parser() -> argparse.ArgumentParser:
     design.set_defaults(run=_evidence_design)
 
     report = commands.add_parser(
-        "report", help="tell the owner how the work is going, or with --done that it is finished"
+        "report", help="tell the owner about progress or completion and optionally declare private evidence scope"
     )
-    report.add_argument("words", help="what to tell the owner, in quotes")
+    report.add_argument("words", help="words for the owner in quotes, safe to publish without private review details")
     report.add_argument(
         "--done",
         action="store_true",

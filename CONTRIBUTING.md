@@ -60,6 +60,27 @@ Each whole-factory test has a module mark. Select one area with
 The API and provider contract tests are fast tests. In the Console, run `pnpm test` after
 building to exercise the owner journeys with a real development Engine and Playwright.
 
+### Repeat the evidence review
+
+After building the Console and installing Playwright's Chromium, run this from `engine/`
+with a fresh output folder outside the repository.
+
+```sh
+export FACTORY_SHOTS="$(mktemp -d)"
+echo "$FACTORY_SHOTS"
+uv run pytest -v tests/test_evidence_journey.py
+unset FACTORY_SHOTS
+```
+
+The second command prints the folder to open after the run.
+Both runs use local git, a development Engine, a scripted agent and a stand-in code host.
+They simulate refused uploads without a token and accepted uploads with one. The folder
+holds the CLI transcripts, the generated change text in both cases, selected ticket fields,
+phone and desktop pictures and a recording of the review through approval and reopening.
+Only the upload case drives the Console through the owner decision. Without the variable
+the Engine suite uses its usual stand-in media and drives both reviews over HTTP.
+All samples are synthetic. Keep the output out of commits.
+
 ### Actions in Settings
 
 Use `RowButton` from `console/src/components/ui/row-button.tsx` for repeated row actions.

@@ -16,6 +16,6 @@
 - When you need something only the owner can get or do (a fact from a system you cannot reach, a setting, an account), say exactly what, why, and what to send back, ready for them to act on.
 - Put in it what another agent would need to carry on. This session may be closed while you wait, and a fresh one then picks up from the ticket's thread.
 
-**After the answer,** carry on. Do not ask the owner to confirm what they just said. If the answer changes what the ticket asked for, say what was agreed at the top of the change's description, so the change and the ticket do not disagree.
+**After the answer,** carry on. Do not ask the owner to confirm what they just said. If the answer changes what the ticket asked for, summarise the resulting public behaviour at the top of the change. Keep private feedback, adjustments and prototype references out.
 
 **A choice that does not block.** When the work is finished but leaves the owner something to decide (a part you did not do, an option to pick), leave it without waiting, with `factory ask --not-blocking`. Say the choice in plain words and give one to six short options, with one for doing nothing when that is a real answer, worded exactly `Leave it`: picking it starts nothing, and any other pick on finished work starts an agent to do it. One call for each choice, and none when there is nothing to decide. Never ask whether to make something a ticket: file it as a draft (`factory ticket draft`), which is the owner's to start or to close. A question the work cannot go on without is never one of these.

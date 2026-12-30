@@ -11,6 +11,10 @@ terms:
   - Evidence browser
   - Upload token
 covers:
+  - engine/factory/prompts/ship.md
+  - engine/factory/prompts/change.md
+  - engine/factory/prompts/follow-up.md
+  - engine/factory/prompts/asking.md
   - console/src/components/evidence-summary.tsx
   - engine/factory/work.py
   - engine/factory/store/migrations/040_evidence_scope.sql
@@ -86,6 +90,32 @@ The browser has an image of its own. That keeps the workbench small, and no repo
 image ever has to carry a browser.
 
 ## How it works
+
+### What the shipping agent reports
+
+The agent reads the private review before it starts and again when it resumes. It keeps
+capture records as it works, attaches the files and opens the change. Only then is there
+a revision to assess. The agent checks the full commit ID and the current wording of each
+criterion before linking files to its claims. It declares the scope when reporting done.
+
+| Work | What you should see |
+| --- | --- |
+| Existing reading list | A picture from main linked to the new phone picture, with a recording of refresh. |
+| New search screen | An After picture or recording. There was no previous screen to capture. |
+| Order check | Command output listing the books. A changed command can have paired text results. |
+| Spelling correction only | A reason evidence does not apply, both in the private report and under Evidence on the change. |
+
+After a fix the agent checks what changed, captures affected results again and explains
+any [reuse](#explaining-reuse) for the new target. For example, the picture from main can
+stay as the baseline for a second picture. A recording of unchanged refresh behaviour
+can still help, with its original version visible. The agent reports any gaps again,
+including a device it could not try. A reopened ticket keeps the earlier files and
+assessments as history. The new round needs its own baseline and assessments.
+
+The public **Evidence** section still gives the overall claim, safe observations,
+commands, results and limits. The private review stays in the Console. An older client
+can still attach files with captions and report in words. Missing labels, scope and
+assessments stay unknown or unassessed.
 
 ### A picture of a web page
 
@@ -396,8 +426,8 @@ files keep their original review.
 and `done`. The explanation can be up to 2,000 characters after trimming. Migration 040
 stores each declaration by report, ticket round and revision, including a null target
 before opening. The latest report for that round and revision supplies the scope.
-Only the words go to the issue. The signed-in Console reads **evidence_summary** with
-the ticket, including the reasons, affected criterion and file IDs, and reused file IDs.
+Only the words go to the issue. Keep private review details out of those words.
+The signed-in Console reads **evidence_summary** with the ticket, including the reasons, affected criterion and file IDs, and reused file IDs.
 The summary has no effect on checks, approval, merging or which work runs next.
 
 ### On the pull request
