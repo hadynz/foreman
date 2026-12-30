@@ -11,6 +11,7 @@ import { useMedia } from "../lib/use-media";
 import { useLoaded } from "../lib/use-loaded";
 import { Loaded } from "./loaded";
 import { BuildWaitMark } from "./image";
+import { QueueWaitMark } from "./up-next";
 import { ModelLabel } from "./model-label";
 import { installed, ticketEnabled } from "../lib/modules";
 import { type Signed } from "./shell";
@@ -164,10 +165,12 @@ function Stages({ signed, work, all }: { signed: Signed; work: HomeWork; all: Ti
 function Marks({ ticket, running }: { ticket: TicketRow; running: Running }) {
   const agent = ticket.state === "working" ? running(ticket) : null;
   const waiting = ticket.state === "ready" ? ticket.waiting_on ?? [] : [];
+  const held = ticket.state === "ready" ? ticket.queue_wait : null;
   return (
     <>
       {ticket.approval && <Tag>Approval</Tag>}
-      {waiting.length > 0 && <span className="wrap-anywhere">Waiting on {waiting.join(", ")}</span>}
+      {held ? <QueueWaitMark wait={held} />
+        : waiting.length > 0 && <span className="wrap-anywhere">Waiting on {waiting.join(", ")}</span>}
       {agent?.label}
       {agent?.machineWait && installed.map(({ name, WaitMark }) => WaitMark && <WaitMark key={name} since={agent.machineWait} />)}
       <BuildWaitMark since={agent?.buildWait} />

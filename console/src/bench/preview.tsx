@@ -4,6 +4,7 @@ import { api, ticketPath, type Ticket, type TicketRow, type NeedsYou } from "../
 import { Link } from "../lib/router";
 import { BenchCard, type CardControls } from "./card";
 import { needLabels } from "./decisions";
+import { QueueWaitMark } from "../components/up-next";
 import { ids, PasteError, ReplyPictures, usePasteImages } from "../components/pictures";
 import { useBenchReply } from "./reply";
 import { ReplySheet } from "./sheet";
@@ -166,6 +167,8 @@ export function Preview({
         : need?.next_step) ||
     (row.state === "done" && row.after_merge_state !== "passed" && afterMergeSays(row.after_merge_state)) ||
     waiting ||
+    (row.state === "ready" && row.queue_wait && row.queue_wait.reason !== "prerequisite" &&
+      <QueueWaitMark wait={row.queue_wait} />) ||
     (row.waiting_on?.length ? <>Waiting on {row.waiting_on.map((key, i) => {
       const dependency = data?.depends_on?.find(d => d.key === key);
       return <React.Fragment key={key}>{i > 0 && ", "}{dependency ?

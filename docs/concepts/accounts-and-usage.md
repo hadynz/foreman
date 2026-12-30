@@ -275,6 +275,15 @@ turns without usage reports. Pending and unavailable mean the count is unknown.
    - waits for a connected machine, usage-limit holds and restarts, given as 0 where there were
      none
    - each turn that ended without a question or a report, with the agent's last words
+   - under each visit to **Up next**, why the ticket waited there, period by period, to the
+     second, adding up to that visit ([why a ticket waits in Up next](tickets.md#why-a-ticket-waits-in-up-next))
+
+   A section **Up next** totals that over every ticket of the report: the time in Up next, the
+   share with a known reason against a target of 95%, the time unknown, the time for each reason,
+   and the **ready time**: time a ticket could have started but for a free slot, or had nothing
+   known holding it. That is the part more slots could shorten. The Run review page shows the
+   same figures under **Why tickets waited in Up next**, in whole minutes, so that you see what
+   the next review will be told.
 
    The report also lists suggestions filed or completed in the last 30 days. For a finished
    suggestion it gives the latest move to Done and lists later starts in the same repository

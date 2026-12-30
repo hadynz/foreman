@@ -107,6 +107,33 @@ export type TicketState = "draft" | "ready" | "working" | "needs_owner" | "check
     a ticket of it. An idea is never one of a project's tickets, and neither is a run review: its `project` and its
     `repo` are null. An idea that belongs to a project says which in `in_project`. */
 export type TicketKind = "ship" | "idea" | "plan" | "review";
+/** Why a ticket in Up next has not started. `ready`: nothing the factory knows of holds it; `unknown`: no reason
+    was recorded, while the factory was not running or before it kept reasons. */
+export type QueueReason = "prerequisite" | "slots" | "repository" | "other" | "ready" | "unknown";
+/** What holds a ticket in Up next now, in a few words, and since when; `since_clock` on the factory's clock. */
+export type QueueWait = { reason: QueueReason; detail: string; label: string; since: string | null; since_clock: string };
+/** One period of a visit to Up next, with one reason. Minutes are rounded so that a visit's parts add up to it. */
+export type UpNextPart = {
+  reason: QueueReason; label: string; start: string; start_clock: string; seconds: number; minutes: number;
+  after_record: boolean; // unknown time after a recorded period: the factory was restarted
+};
+/** A ticket's time in Up next: each visit and its periods, and the time by reason, on the factory's clock (`zone`). */
+export type UpNext = {
+  seconds: number; minutes: number; explained_share: number | null; unknown_seconds: number; zone: string;
+  by_reason: { reason: QueueReason; label: string; seconds: number; minutes: number }[];
+  visits: {
+    day: string; // the day it began on the factory's clock, such as "Dec 29"; empty for today
+    start: string; start_clock: string; end: string; end_clock: string; ended_by: TicketState | null;
+    seconds: number; minutes: number; parts: UpNextPart[];
+  }[];
+};
+/** Why tickets waited in Up next over the days the next run review looks at, with the figures it is given. */
+export type UpNextSummary = {
+  tickets: number; seconds: number; minutes: number; days: number; target: number;
+  explained_share: number | null; unknown_minutes: number; ready_minutes: number; ready_share: number | null;
+  by_reason: { reason: QueueReason; label: string; seconds: number; minutes: number; share: number | null }[];
+};
+
 export type TicketRow = {
   id: number; key: string; title: string; state: TicketState; updated_at: string; project: string | null;
   project_id: number | null;
@@ -120,6 +147,7 @@ export type TicketRow = {
   build_wait_since?: string | null; // in the overview: set while its session waits for its repository's image
   prepare?: boolean;          // it was made by "Prepare this repository", to write a setup script
   waiting_on?: string[];      // keys of the tickets it depends on that are not done yet
+  queue_wait?: QueueWait | null; // in Up next: what holds it now, and since when; null in any other state
   prototype_first?: boolean;  // a ship ticket: a prototype, and the owner's answer, before any code
   parent_id?: number | null;  // the plan, idea or run review it came from
   after_merge_state?: AfterMergeState | null; // how what ran after its newest merge stands; null: nothing to say
@@ -265,6 +293,7 @@ export type CriteriaReview = {
   history: (Assessment & { reason: "earlier_round" | "earlier_revision" | "earlier_wording" | "superseded" })[];
 };
 export type Ticket = TicketRow & TicketChoice & {
+  up_next?: UpNext | null;     // its time in Up next and why; null when nothing about it was recorded
   follow_up_context: FollowUpContext | null;
   cost?: TicketCost;
   url: string;                 // the ticket's issue on its source, or empty
@@ -538,6 +567,7 @@ export type ReviewsAnswer = {
   reviews: Review[]; going: boolean;
   settings: { review_on: boolean; review_hour: number; review_pick: Picked | null };
   days: number; last_skipped: { at: string; day: string; why: string } | null;
+  up_next?: UpNextSummary;
 };
 
 /** One thing a session's agent did. */
