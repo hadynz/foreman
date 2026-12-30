@@ -782,6 +782,12 @@ export const api = {
   /** A project's own safety-floor patterns. */
   projectSettings: (id: number, settings: { floor: string }) =>
     request<{ project: Project }>("POST", `/api/projects/${id}/settings`, settings),
+  projectVariables: (id: number) =>
+    request<{ variables: { name: string; updated_at: string }[] }>("GET", `/api/projects/${id}/variables`),
+  saveVariable: (id: number, name: string, value: string, replace: boolean) =>
+    request<{ ok: boolean }>("POST", `/api/projects/${id}/variables`, { name, value, replace }),
+  removeVariable: (id: number, name: string) =>
+    request<{ ok: boolean }>("DELETE", `/api/projects/${id}/variables/${encodeURIComponent(name)}`),
   removeProject: (id: number) => request<{ ok: boolean }>("DELETE", `/api/projects/${id}`),
   renameProject: (id: number, name: string) =>
     request<{ project: Project }>("POST", `/api/projects/${id}/rename`, { name }),

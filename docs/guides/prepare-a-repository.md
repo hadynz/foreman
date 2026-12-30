@@ -11,6 +11,7 @@ covers:
 A session starts with git, Node and Python, and nothing else. When a repository's setup, tests
 or checks need other tools, give it a setup script. The factory runs the script once, as root,
 builds an image from it, and starts that repository's sessions from the image.
+The build gets none of the [project’s environment variables](project-variables.md).
 [Setup scripts and repository images](../concepts/setup-scripts.md) says how it works.
 
 A repository that needs no other tool needs none of this. You can prepare a repository

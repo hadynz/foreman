@@ -40,6 +40,9 @@ covers:
 A **ticket** is one unit of work. It says what you want and what done looks like. A ticket holds
 the intent: an agent reads it, and nothing else, to know what to build.
 
+Keep test credentials out of tickets and comments, which can become public issues.
+[Set a project variable](../guides/project-variables.md) and give the agent its name.
+
 On the ticket page, **The agent's last word** shows its latest comment and when it arrived.
 If the agent asks a question, choose **Answer** there. A prototype appears with the question
 only when the agent linked one. Your answer stays beside the question until the agent writes again.

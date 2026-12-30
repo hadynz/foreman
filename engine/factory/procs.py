@@ -139,8 +139,18 @@ def as_agent(agent_user: str | None, argv: list[str], env: dict[str, str]) -> tu
     """The command and environment that run `argv` as the agent user with exactly `env`."""
     if not agent_user:
         return argv, env
-    passed = [f"{key}={value}" for key, value in env.items()]
-    return ["sudo", "-n", "-u", agent_user, "--", "env", "-i", *passed, *argv], {"PATH": BASE_PATH}
+    # Pass names alone to sudo. Prefix them so neither sudo nor the interpreter
+    # consumes the target's settings, then restore exactly the requested environment.
+    passed = {"FOREMAN_PASS_" + key: value for key, value in env.items()}
+    restore = (
+        "import os, sys; "
+        "env = {k.removeprefix('FOREMAN_PASS_'): v for k, v in os.environ.items() if k.startswith('FOREMAN_PASS_')}; "
+        "os.execvpe(sys.argv[1], sys.argv[1:], env)"
+    )
+    keep = ["--preserve-env=" + ",".join(passed)] if passed else []
+    return ["sudo", "-n", "-u", agent_user, *keep, "--", "python3", "-I", "-c", restore, *argv], {
+        "PATH": BASE_PATH, **passed,
+    }
 
 
 class Place(Protocol):

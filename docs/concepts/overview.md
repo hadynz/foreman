@@ -73,7 +73,8 @@ The parts:
 - The **store** is the Engine's own database. It is one file, and it holds what the factory is
   doing.
 - A **project** is what the factory works on: one or more repositories. A project is made when
-  you add a repository, and is named after it.
+  you add a repository, and is named after it. Its repositories share the
+  [environment variables](../guides/project-variables.md) you give their agents.
 - A **code host** is where a repository's code, changes and checks live. Today that is GitHub.
 - A **connection** gives the factory access to a code host, a ticket source or both.
   One GitHub App connection provides both roles.

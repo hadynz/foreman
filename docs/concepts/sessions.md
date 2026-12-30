@@ -12,6 +12,7 @@ terms:
   - Guide
 covers:
   - engine/factory/sessions.py
+  - engine/factory/variables.py
   - engine/factory/gate.py
   - engine/factory/workbench.py
   - engine/factory/picks.py
@@ -145,6 +146,18 @@ holds no slot, so one waiting ticket never blocks the others.
 
 Each turn gets a fresh key. With it the session can use the `factory` command and the push gate
 for as long as the turn runs. The key stops working when the turn ends.
+
+### Project environment variables
+
+At the start of each turn, Claude Code or Codex and the commands it runs receive the
+[variables you set for the project](../guides/project-variables.md). This applies to tickets
+and plans in any of its repositories. The first message and `factory help` list only the names.
+A replacement or removal takes effect on the next turn. It leaves the current turn and the
+session’s container alone.
+
+Other projects, ideas (even ideas for this project) and run reviews get neither names nor
+values. Foreman does not pass these variables to setup script builds, jobs on connected
+machines or the evidence browser.
 
 ### Model routing
 
