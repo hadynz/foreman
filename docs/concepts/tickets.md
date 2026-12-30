@@ -46,6 +46,11 @@ Keep test credentials out of tickets and comments, which can become public issue
 On the ticket page, **The agent's last word** shows its latest comment and when it arrived.
 If the agent asks a question, choose **Answer** there. A prototype appears with the question
 only when the agent linked one. Your answer stays beside the question until the agent writes again.
+The box for your words opens in place of the button that opened it, with **Send answer** and
+**Cancel** under it, so the one filled button is the one that sends. **Add a comment**, **Ask for
+a change** and **Follow up**'s **Reopen this ticket** open their boxes the same way. While **Start**
+or **Approve and merge** is on the card, **Add a comment** and **Ask for a change** are plain
+buttons, and so is the box's **Comment**.
 Open **Comments** to read the thread, including earlier questions and answers.
 
 When you press **Start**, **Approve and merge** or **Close ticket**, or send an answer, a comment
