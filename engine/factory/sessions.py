@@ -656,7 +656,10 @@ async def unopened(engine: Engine, session: sqlite3.Row) -> bool:
     return await gate.ahead(gate.path(engine.gate_dir, repo.id), session["branch"], repo.main_branch)
 
 
-def report(store: Store, session: sqlite3.Row, words: str, done: bool, unopened: bool = False) -> None:
+def report(
+    store: Store, session: sqlite3.Row, words: str, done: bool, unopened: bool = False, *,
+    scope: evidence.Scope | None = None, explanation: str = "",
+) -> None:
     """The agent's words, on the ticket. `done` says the work is finished, which takes an open
     change, with one exception: a ticket that was done before and is a follow-up now. What the
     owner said since may ask for nothing in the code (a ticket to file, a question, "that is all"),
@@ -688,7 +691,9 @@ def report(store: Store, session: sqlite3.Row, words: str, done: bool, unopened:
                     409,
                 )
             conn.execute("UPDATE sessions SET reported_done = 1 WHERE id = ?", (session["id"],))
-        work.comment(conn, session["ticket_id"], "agent", session["agent"], words)
+        comment_id = work.comment(conn, session["ticket_id"], "agent", session["agent"], words)
+        if kind == "ship" or scope or explanation:
+            evidence.declare(conn, session, comment_id, scope or "unknown", explanation)
 
 
 def draft_ticket(

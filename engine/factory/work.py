@@ -1424,6 +1424,7 @@ def ticket_view(conn: sqlite3.Connection, ticket_id: int, engine=None, *, privat
     ticket["evidence"] = evidence.listing(conn, ticket_id, private=private_evidence)
     if private_evidence and engine is not None:
         ticket["criteria_review"] = criteria.ticket_review(conn, ticket_id)
+        ticket["evidence_summary"] = evidence.summary(conn, ticket)
     if private_evidence and modules.enabled(conn, "ideas"):
         ticket["designs"] = designs.decisions(conn, ticket_id)
     ticket["choices"] = choices(conn, ticket_id)

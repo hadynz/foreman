@@ -396,6 +396,11 @@ its revision. Open the files in that row or switch to **Evidence** for every att
 **Checks** gives the change description, individual results and any verification message.
 The revision and tabs stay visible as you scroll through the review.
 
+Below the tabs, follow an [evidence gap](evidence.md#evidence-gaps) to its criterion,
+file or missing picture group. Expand a reused file to read the reason. You can still
+approve when the checks and approval request allow it. Changing an assessment never
+starts another session.
+
 Without a list, the compact update keeps the original words under **Ticket details**.
 Choose **View all evidence** for the attachments or **Change and checks** for check results.
 The agent's update favours a result matching the change, then one with explained reuse.

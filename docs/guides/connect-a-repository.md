@@ -92,6 +92,8 @@ No project is made by hand. You add repositories, and each one becomes a project
    it uses in the repository. Pictures you paste into a ticket or a comment in the Console are
    uploaded to the issue too, which needs an [upload token](set-an-upload-token.md); without one
    the issue says the pictures are on the ticket in the Console.
+   Reports on the issue include the agent’s words. The separate [evidence scope and
+   explanations](../concepts/evidence.md#evidence-gaps) stay in Foreman.
 
    When you [create a new ticket as a follow-up](../concepts/tickets.md#after-a-ticket-is-done),
    it uses the same repository. With sync on, GitHub gets a separate issue for the new request.

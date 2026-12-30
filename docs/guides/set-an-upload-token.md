@@ -15,7 +15,8 @@ itself. Without one they are still listed there with their captions, and you see
 ticket in the Console. This is optional. [Evidence](../concepts/evidence.md) explains how it works.
 
 The token changes which files appear on GitHub. Capture details, comparison links, reuse
-explanations, criteria and [assessments](../concepts/evidence.md#assessments) stay private
+explanations, [evidence gaps and scope](../concepts/evidence.md#evidence-gaps),
+criteria and [assessments](../concepts/evidence.md#assessments) stay private
 either way. Linking an agreed design never uploads the prototype or its adjustments.
 Explaining reuse never uploads a file again. Keep private information out of
 files, names and captions.

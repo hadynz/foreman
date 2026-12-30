@@ -1304,3 +1304,37 @@ def test_evidence_follows_agent_push_then_clean_main_update_without_approving_ei
     done = live.view(key)
     assert done["state"] == "done" and done["evidence"] == updated["evidence"]
     assert len(live.fake.turns) == 2
+
+
+@pytest.mark.parametrize("approval", [False, True])
+@pytest.mark.parametrize("gap", [False, True])
+def test_evidence_does_not_change_delivery_when_checks_change(desk, checking, approval, gap, monkeypatch):
+    monkeypatch.setattr(delivery, "_size", AsyncMock(return_value=None))
+    with desk.store.write() as conn:
+        conn.execute("UPDATE tickets SET approval = ?", (approval,))
+        conn.execute("UPDATE changes SET checks_since = ?", (now(),))
+        change = conn.execute("SELECT id FROM changes WHERE ticket_id = ?", (checking,)).fetchone()
+        evidence.bind_change(conn, checking, 1, change["id"])
+        comment = work.comment(conn, checking, "agent", "fake", "Updated.")
+        scope = "new-visual" if gap else "non-visual"
+        conn.execute("INSERT INTO evidence_scopes VALUES (?, ?, 1, '123', ?, '')", (comment, checking, scope))
+    host = desk.engine.local_host
+    host.checks_expected = AsyncMock(return_value=True)
+    for checks in ([], RUNNING, PASSED):
+        host.checks = AsyncMock(return_value=checks)
+        look(desk)
+        ticket = desk.view(checking)
+        assert bool(ticket["evidence_summary"]["gaps"]) == gap
+        if checks != PASSED:
+            assert ticket["state"] == "checks" and not ticket["change"]["can_approve"]
+            host.merge_if_at.assert_not_awaited()
+    if approval:
+        assert ticket["state"] == "approval" and ticket["change"]["can_approve"]
+        host.merge_if_at.assert_not_awaited()
+        host.checks = AsyncMock(return_value=[])
+        assert desk.http.post(f"/api/tickets/{checking}/approve", json={"commit": "123"}).status_code == 409
+        assert desk.view(checking)["state"] == "checks"
+        host.merge_if_at.assert_not_awaited()
+    else:
+        assert ticket["state"] == "done" and not ticket["change"]["can_approve"]
+        host.merge_if_at.assert_awaited_once()

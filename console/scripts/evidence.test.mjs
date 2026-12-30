@@ -698,3 +698,66 @@ test("compact free text and old files stay usable with optional modules off, inc
   await page.getByRole("tab", { name: "Checks 0" }).click();
   await page.getByText("No change open yet.", { exact: true }).waitFor();
 });
+
+for (const [name, viewport] of [["phone", { width: 390, height: 844 }], ["desktop", { width: 1280, height: 900 }]]) {
+  test(`evidence gaps lead to rows, reused files, history and empty groups: ${name}`, async t => {
+    const { engine, page, ticket, shown } = await owner(t, viewport);
+    const summary = page.getByRole("complementary", { name: "Evidence review" });
+    const gap = (reason, criteria = [], files = [], detail = "") => ({ reason, criteria, files, detail });
+    let mode = "reading";
+    shown.sample = data => {
+      reviewSample(data);
+      data.evidence_summary = { scope: "existing-visual", explanation: "", reused: [2],
+        gaps: [gap("unverified", [3], [], "No device available.")] };
+      if (mode === "prior") {
+        data.evidence_summary = { scope: "unknown", explanation: "", reused: [],
+          gaps: [gap("different", [1, 2], [3]), gap("unassessed", [3])] };
+        data.criteria_review.criteria[2].assessment = null;
+      }
+      if (mode === "empty" || mode === "supported" || mode === "text") {
+        data.criteria_review.criteria = [];
+        data.criteria_review.history = [];
+        data.designs = [];
+        data.evidence = mode === "supported" ? [data.evidence[3]] : [];
+        data.evidence_summary = mode === "text"
+          ? { scope: "not-applicable", explanation: "Glossary wording only.", reused: [], gaps: [] }
+          : { scope: "new-visual", explanation: "", reused: [], gaps: mode === "empty" ? [gap("missing_visual")] : [] };
+      }
+    };
+    await page.goto(engine.base + "/tickets/" + ticket.id);
+    await summary.getByText("No device available.").waitFor();
+    await page.getByText("All 3 checks passed").waitFor();
+    const approve = page.getByRole("button", { name: "Approve and merge" });
+    assert.ok(await approve.isEnabled());
+    await page.getByRole("tab", { name: "Checks 3" }).click();
+    assert.equal(await page.getByRole("table", { name: "Checks" }).getByText("Passed").count(), 3);
+    await summary.getByRole("button", { name: /large text/ }).press("Enter");
+    await page.locator('[data-criterion="3"]:focus').waitFor();
+    await summary.locator("summary").click();
+    await summary.getByText(reuseReason).waitFor();
+    await summary.getByRole("button", { name: /refresh.webm/ }).click();
+    await page.locator('[data-file="2"]:focus').waitFor();
+    mode = "prior";
+    await page.reload();
+    await summary.getByText("Evidence scope unknown").waitFor();
+    assert.equal(await summary.getByText(/Evidence from another revision/).count(), 1);
+    assert.equal(await summary.getByRole("button").count(), 4);
+    await summary.getByRole("button", { name: /phone.png/ }).click();
+    await page.locator('#earlier-evidence[open] [data-file="3"]:focus').waitFor();
+    mode = "text";
+    await page.reload();
+    await summary.getByText("Glossary wording only.").waitFor();
+    assert.equal(await summary.getByRole("button").count(), 0);
+    mode = "empty";
+    await page.reload();
+    await summary.getByRole("button", { name: "What we built" }).click();
+    await page.locator("#ticket-evidence[open] [data-built]:focus").waitFor();
+    await page.getByText("No implementation picture or recording attached.").waitFor();
+    mode = "supported";
+    await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    await summary.waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "Reading progress on a phone." }).waitFor();
+    assert.ok(await approve.isEnabled());
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  });
+}

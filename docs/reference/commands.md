@@ -223,13 +223,15 @@ factory evidence design --preview PREVIEW FILE
 Tell the owner how the work is going, or with --done that it is finished.
 
 ```
-factory report [--done] words
+factory report [--done] [--scope {existing-visual,new-visual,non-visual,not-applicable,unknown}] [--explanation EXPLANATION] words
 ```
 
 | Word or flag | What it is |
 | --- | --- |
 | `words` | What to tell the owner, in quotes |
 | `--done` | The work is finished: its change is open, or it is a follow-up that needs none |
+| `--scope {existing-visual,new-visual,non-visual,not-applicable,unknown}` | Private evidence scope for the current revision (default: unknown) |
+| `--explanation EXPLANATION` | Private reason for this scope, required for not-applicable |
 
 Refused when the session's ticket is an idea to explore: `factory report --done`. *An exploration is not reported done: it ends each turn with a round. Run `factory round publish --file <file>`, then end your turn.*
 

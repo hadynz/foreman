@@ -181,6 +181,14 @@ cache, and its cost in money when the program gives one.
 : What an agent shows to back its claim about its work: what it saw, what it ran, and what it
 could not check. It is the agent's claim, not proof; the checks decide pass or fail.
 
+**Evidence scope**
+: The kind of work the agent declares for a particular ticket round and revision. It tells
+the owner whether to expect pictures and a baseline.
+
+**Evidence gap**
+: Something the agent has yet to show for the revision under review. A gap can remain
+even when every check passes.
+
 **Assessment**
 : The agent's account of one acceptance criterion for a particular version of the work,
 with its supporting files, explanation and gaps. **Unassessed** means the current wording and revision have no such report.

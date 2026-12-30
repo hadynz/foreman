@@ -127,7 +127,9 @@ holds no slot, so one waiting ticket never blocks the others.
    picture. Only you can confirm or clear the agreement.
    Use `factory criteria list` to recover [assessments](evidence.md#assessments) and the
    current target. A session can propose and assess items only on its own ticket.
-   Reporting an assessment leaves the turn running.
+   Reporting an assessment leaves the turn running. The agent can include a private
+   [evidence scope](evidence.md#evidence-gaps) and explanation with its report. A new
+   revision needs its own declaration. Older agents can still send just the report text.
    For a [follow-up filed as a new ticket](tickets.md#after-a-ticket-is-done), `factory ticket show`
    quotes the earlier request, completion criteria and discussion, including the final report,
    as background before the current request. The new session has its own thread and branch.

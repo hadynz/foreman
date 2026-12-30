@@ -146,7 +146,8 @@ export function CriteriaTable({ review, files, wording, earlier, hasPast }: {
             const file = files.byId.get(id);
             return file && !unclassified(file) && rank(file) < 2;
           });
-          return <tr key={item.id} data-criterion={item.id} tabIndex={-1}>
+          return <tr key={item.id} data-criterion={item.id} tabIndex={-1}
+                     className="scroll-mt-32 focus:bg-primary/5 focus:outline-2 focus:-outline-offset-2 focus:outline-primary">
             <th scope="row">{item.wording}
               {item.authority === "proposed" && <span className="mt-1 block w-fit rounded-sm bg-warn/10 px-1 text-xs text-warn">Proposed</span>}
               {item.version > 1 && <span className={detail}>Wording v{item.version}</span>}

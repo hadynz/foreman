@@ -33,7 +33,7 @@ import traceback
 from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from pydantic import BaseModel, StrictInt
 
@@ -309,6 +309,116 @@ def listing(conn: sqlite3.Connection, ticket_id: int, *, private: bool = True) -
                     item["reuse"] = history
         items.append(item)
     return items
+
+
+Scope = Literal["existing-visual", "new-visual", "non-visual", "not-applicable", "unknown"]
+
+
+def declare(
+    conn: sqlite3.Connection, session: sqlite3.Row, comment_id: int, scope: Scope, explanation: str,
+) -> None:
+    explanation = explanation.strip()
+    if scope == "not-applicable" and not explanation:
+        raise Refused("bad_scope", "Explain why evidence does not apply with --explanation.")
+    if len(explanation) > 2000:
+        raise Refused("bad_scope", "Keep the explanation to 2000 characters.")
+    current = conn.execute(
+        "SELECT t.round, c.head_commit, c.branch, c.repo_id FROM tickets t "
+        "LEFT JOIN evidence_work w ON w.ticket_id = t.id AND w.ticket_round = t.round "
+        "LEFT JOIN changes c ON c.id = w.change_id WHERE t.id = ?", (session["ticket_id"],)
+    ).fetchone()
+    if ("ticket_round" in session.keys() and current["round"] != session["ticket_round"]) or (
+        current["branch"] is not None and
+        (session["repo_id"], session["branch"]) != (current["repo_id"], current["branch"])
+    ):
+        raise Refused("bad_work", "This turn no longer belongs to the current work.", 409)
+    ensure_work(conn, session["ticket_id"], current["round"])
+    conn.execute(
+        "INSERT INTO evidence_scopes (comment_id, ticket_id, ticket_round, target_commit, scope, explanation) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (comment_id, session["ticket_id"], current["round"], current["head_commit"], scope, explanation),
+    )
+
+
+def summary(conn: sqlite3.Connection, ticket: dict) -> dict | None:
+    review = ticket["criteria_review"]
+    declaration = conn.execute(
+        "SELECT scope, explanation FROM evidence_scopes "
+        "WHERE ticket_id = ? AND ticket_round = ? AND target_commit IS ? ORDER BY comment_id DESC LIMIT 1",
+        (ticket["id"], review["ticket_round"], review["target_commit"]),
+    ).fetchone()
+    if not declaration and ticket["kind"] != "ship":
+        return None
+    if not declaration and not review["criteria"] and not any("freshness" in f for f in ticket["evidence"]):
+        # A legacy archive, draft or unstarted ticket has no new review facts to question.
+        if ticket["state"] in ("done", "closed") or (
+            not review["target_commit"] and ticket["state"] in ("draft", "ready")
+        ):
+            return None
+    scope, explanation = declaration or ("unknown", "")
+    return findings(review, ticket["evidence"], scope, explanation)
+
+
+def findings(review: dict, files: list[dict], scope: Scope, explanation: str) -> dict:
+    """Read only the explicit claims. One reason can point to several rows and files."""
+    groups = {}
+    results = {f["id"]: f for f in files if "freshness" in f}
+    current = {i for i, f in results.items() if f["freshness"]["status"] in ("match", "reused")}
+
+    def add(reason, criterion=None, file=None, detail=""):
+        group = groups.setdefault((reason, detail), dict(reason=reason, detail=detail, criteria=[], files=[]))
+        if criterion is not None and criterion not in group["criteria"]:
+            group["criteria"].append(criterion)
+        if file is not None and file not in group["files"]:
+            group["files"].append(file)
+
+    def limitations(ids, criterion=None):
+        if current.intersection(ids):
+            return
+        for i in ids:
+            status = results[i]["freshness"]["status"]
+            if status != "no_target":
+                add(status, criterion, i)
+
+    if not review["target_commit"]:
+        add("no_target")
+    if scope in ("existing-visual", "new-visual"):
+        screens: dict[str | None, list[int]] = {}
+        for i, f in results.items():
+            facts = f["review"]
+            if (facts["role"] == "after" and facts["ticket_round"] == review["ticket_round"]
+                    and f["media_type"].startswith(SHOWN)):
+                screens.setdefault(facts.get("scenario"), []).append(i)
+        if not screens:
+            add("missing_visual")
+            if scope == "existing-visual":
+                add("missing_before")
+        for visuals in screens.values():
+            # A recording and a picture of the same scenario can share a comparison.
+            limitations(visuals)
+            shown = [i for i in visuals if i in current] or visuals
+            if scope == "existing-visual" and not any(results[i]["review"].get("before_id") for i in shown):
+                for i in shown:
+                    add("missing_before", file=i)
+
+    if review["target_commit"]:
+        limitations(list(results))
+    for item in review["criteria"]:
+        cid, report = item["id"], item["assessment"]
+        if not report:
+            add("unassessed", cid)
+            continue
+        if report["result"] != "demonstrated":
+            add(report["result"], cid, detail=report["gaps"] or report["explanation"])
+        elif report["gaps"]:
+            add("reported_gap", cid, detail=report["gaps"])
+        support = [i for i in report["file_ids"] if i in results]
+        if support:
+            limitations(support, cid)
+        elif report["result"] == "demonstrated" and not report["not_applicable_reason"] and scope != "not-applicable":
+            add("unsupported", cid)
+    return dict(scope=scope, explanation=explanation, gaps=list(groups.values()),
+                reused=[i for i, f in results.items() if f["freshness"]["status"] == "reused"])
 
 
 def file(conn: sqlite3.Connection, evidence_id: int) -> sqlite3.Row:
