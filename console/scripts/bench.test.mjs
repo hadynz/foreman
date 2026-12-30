@@ -975,6 +975,9 @@ test("Project and Ideation change the scene while the entry and words stay in pl
     assert.equal(ink, false, "sketch clears its title at " + width);
     await button("Inspect idea Birdsong").click();
     await scene.getByRole("link", { name: "Open idea" }).waitFor();
+    // The card from the list, which says "Loading idea…", has the link too: measure the idea's own card that
+    // replaces it, not the one being taken away.
+    await scene.getByText("Loading idea…").waitFor({ state: "detached" });
     assert.equal(await bottom(), y);
     await button("Close preview").click();
     await button("Project").click();
