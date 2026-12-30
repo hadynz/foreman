@@ -975,6 +975,9 @@ test("Project and Ideation change the scene while the entry and words stay in pl
     assert.equal(ink, false, "sketch clears its title at " + width);
     await button("Inspect idea Birdsong").click();
     await scene.getByRole("link", { name: "Open idea" }).waitFor();
+    // The card from the list, which says "Loading idea…", has the link too: measure the idea's own card that
+    // replaces it, not the one being taken away.
+    await scene.getByText("Loading idea…").waitFor({ state: "detached" });
     assert.equal(await bottom(), y);
     await button("Close preview").click();
     await button("Project").click();
@@ -2028,40 +2031,40 @@ test("hidden work settles after the first new list instead of showing stale acti
     projects: [p],
   } = await post("/api/projects", { repos: ["atlas"] });
   const { ticket } = await post("/api/tickets", { project_id: p.id, title: "Tests", wanted: "Test", start: false });
+  const list = "**/api/tickets";
   const row = { ...ticket, state: "checks", check_activity: "running" };
-  const pending = Promise.withResolvers();
-  let suspend = false;
-  await page.route("**/api/tickets", async (r) => {
-    if (suspend) await pending.promise;
-    await r.fulfill({ json: { tickets: [row] } });
-  });
-  // The page reads the list when it opens, and once more when its live connection first says hello. Replies are held
-  // only once the page has both and has drawn them: a read still on its way would hold back the one the reopened tab
-  // makes, and one that lands after the tab is shown again would be shown as new.
-  const opened = Promise.withResolvers();
-  let answered = 0;
-  page.on("requestfinished", (r) => {
-    if (r.url().endsWith("/api/tickets") && ++answered === 2) opened.resolve();
-  });
+  // Only the live greeting's refresh shows running. Wait for the Bench to render
+  // that reply, since requestfinished can fire before the page has used it.
+  await page.route(list, (r) => r.fulfill({ json: { tickets: [row] } }));
+  await page.route(list, (r) => r.fulfill({ json: { tickets: [] } }), { times: 1 });
   await open();
-  await scene.getByText("1 running", { exact: true }).waitFor();
-  await opened.promise;
-  await page.evaluate(() => new Promise((drawn) => requestAnimationFrame(() => setTimeout(drawn))));
+  const running = scene.getByText("1 running", { exact: true });
+  await running.waitFor();
   const visibility = (hidden) =>
     page.evaluate((hidden) => {
       Object.defineProperty(document, "hidden", { configurable: true, value: hidden });
       document.dispatchEvent(new Event("visibilitychange"));
     }, hidden);
-  suspend = true;
   await visibility(true);
-  row.check_activity = "queued";
-  const read = page.waitForRequest((r) => r.url().endsWith("/api/tickets"));
-  await visibility(false);
-  await read;
-  const old = await scene.getByText("1 running", { exact: true }).count();
-  pending.resolve();
-  assert.equal(old, 0);
-  await scene.getByText("1 queued", { exact: true }).waitFor();
+  await running.waitFor({ state: "detached" });
+
+  // Hold the returning tab's first list while checking what is on screen.
+  const pending = Promise.withResolvers();
+  await page.route(list, async (r) => {
+    await pending.promise;
+    await r.fulfill({ json: { tickets: [{ ...row, check_activity: "queued" }] } });
+  }, { times: 1 });
+  const queued = scene.getByText("1 queued", { exact: true });
+  try {
+    const read = page.waitForRequest(list);
+    await visibility(false);
+    await read;
+    assert.equal(await running.count(), 0);
+    assert.equal(await queued.count(), 0);
+  } finally {
+    pending.resolve();
+  }
+  await queued.waitFor();
   await button("Inspect Tests").click();
   await scene.locator(".bench-preview").getByText("Checks queued").waitFor();
 });
