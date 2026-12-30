@@ -29,7 +29,7 @@ from itertools import groupby
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from factory import after_merge, clock, modules, settings, verification, work
+from factory import after_merge, clock, modules, queue_waits, settings, verification, work
 from factory.agents import prices
 from factory.auth import Refused
 from factory.connectors.local import MAIN
@@ -256,6 +256,25 @@ def _projects(conn: sqlite3.Connection) -> list[str]:
     return projects
 
 
+# The tickets a report covers: every one that moved or was worked on since a time, given twice.
+COVERED = (
+    "t.kind != 'review' AND (EXISTS (SELECT 1 FROM ticket_phases p WHERE p.ticket_id = t.id AND p.at >= ?) "
+    "OR EXISTS (SELECT 1 FROM turns u JOIN sessions s ON s.id = u.session_id WHERE s.ticket_id = t.id "
+    "AND u.started_at >= ?))"
+)
+
+
+def up_next(conn: sqlite3.Connection) -> dict:
+    """Why tickets waited in Up next, over the tickets the next report covers, with the figures it
+    gives (`_up_next`), for the Run review page."""
+    since = _since()
+    ids = [row["id"] for row in conn.execute(
+        f"SELECT t.id FROM tickets t JOIN projects a ON a.id = t.project_id WHERE {COVERED}", (since, since)
+    )]
+    found, _ = queue_waits.batch(conn, ids, now())
+    return queue_waits.summary_for_console(found) | {"days": DAYS}
+
+
 def report(conn: sqlite3.Connection, review_id: int | None = None) -> str:
     """The last days' work as a file of facts, from the store alone: nothing here is a judgement."""
     written = now()
@@ -265,9 +284,7 @@ def report(conn: sqlite3.Connection, review_id: int | None = None) -> str:
         "SELECT t.id, t.key, t.title, t.kind, t.state, t.source, t.prototype_first, t.repo_id, "
         "(SELECT min(p.at) FROM ticket_phases p WHERE p.ticket_id = t.id AND p.state = 'working') AS first_work, "
         f"(SELECT p.key FROM tickets p WHERE p.id = t.parent_id) AS parent, {work.PROJECT_OF} FROM tickets t "
-        "JOIN projects a ON a.id = t.project_id WHERE t.kind != 'review' AND (EXISTS (SELECT 1 FROM ticket_phases p "
-        "WHERE p.ticket_id = t.id AND p.at >= ?) OR EXISTS (SELECT 1 FROM turns u "
-        "JOIN sessions s ON s.id = u.session_id WHERE s.ticket_id = t.id AND u.started_at >= ?)) ORDER BY t.id",
+        f"JOIN projects a ON a.id = t.project_id WHERE {COVERED} ORDER BY t.id",
         (since, since),
     ).fetchall()
     projects = _projects(conn)
@@ -318,9 +335,10 @@ def report(conn: sqlite3.Connection, review_id: int | None = None) -> str:
         "stopped_tickets": 0,
     }
     totals |= {"cost": 0.0, "priced": 0, "unpriced": 0, "unpriced_input": 0}
+    queue, visits = queue_waits.batch(conn, [ticket["id"] for ticket in tickets], written)
     body: list[str] = []
     for ticket in tickets:
-        body += ["", *_ticket(conn, ticket, totals, written)]
+        body += ["", *_ticket(conn, ticket, totals, written, visits[ticket["id"]])]
     out += [
         "",
         "## In all",
@@ -346,6 +364,8 @@ def report(conn: sqlite3.Connection, review_id: int | None = None) -> str:
         f" (stopped on {totals['stopped_tickets']} ticket{'' if totals['stopped_tickets'] == 1 else 's'})",
         f"- Runs of checks that could not run (never given a runner; not failures of the change): "
         f"{totals['not_started']}",
+        "",
+        *_up_next(queue),
         "",
         "## Tickets",
         *body,
@@ -397,9 +417,68 @@ def _later(when: str, by: int) -> str:
     return (at(when) + timedelta(seconds=by)).strftime(FORM)
 
 
-def _timeline(phases: list[sqlite3.Row], written: str) -> list[str]:
-    """Each move of a ticket, in order, with how long it stayed there."""
+def _exact(total: int) -> str:
+    """A length of time to the second, for figures that must add up: `1h 31m 12s`, `40m 00s`, `52s`."""
+    hours, rest = divmod(int(total), 3600)
+    if hours:
+        return f"{hours}h {rest // 60:02d}m {rest % 60:02d}s"
+    return f"{rest // 60}m {rest % 60:02d}s" if rest >= 60 else f"{rest}s"
+
+
+def _lower(words: str) -> str:
+    """Words to go inside a line: only the first letter is lowered, so ticket keys and names keep their case."""
+    return words[:1].lower() + words[1:]
+
+
+def _share(part: int, whole: int) -> str:
+    return f"{part * 100 / whole:.1f}%" if whole else "none of no time"
+
+
+def _up_next(found: dict) -> list[str]:
+    """Why tickets waited in Up next, over every ticket of the report (`factory.queue_waits`)."""
+    by, whole = found["by_reason"], found["seconds"]
+    if not whole:
+        return ["## Up next", "", "No ticket of this report was in Up next."]
+    return [
+        "## Up next",
+        "",
+        "Why tickets in Up next had not started, from the periods the factory keeps for each ticket while it is "
+        "there, over each ticket's whole time in Up next. Unknown is time no period covers: while the factory was "
+        "not running, or before it kept reasons. Ready time is time a ticket could have started but for a free "
+        "slot, or had nothing known holding it: the part that more slots could shorten.",
+        "",
+        f"- Up next time: {_exact(whole)} over {found['tickets']} ticket{'' if found['tickets'] == 1 else 's'}",
+        f"- Explained: {_share(found['explained'], whole)} ({found['explained']} s of {whole} s); unknown "
+        f"{_exact(by['unknown'])}. Target: at least {queue_waits.TARGET}% explained "
+        f"({'met' if found['explained'] * 100 >= queue_waits.TARGET * whole else 'not met'})",
+        f"- Ready time (all slots busy, and ready but not started): {_exact(found['ready_time'])} "
+        f"({_share(found['ready_time'], whole)})",
+        "- By reason: "
+        + "; ".join(
+            f"{_lower(queue_waits.KINDS[reason])} {_exact(by[reason])} ({_share(by[reason], whole)})"
+            for reason in queue_waits.REASONS
+        ),
+    ]
+
+
+def _wait_lines(visit: dict) -> list[str]:
+    """The periods of one visit to Up next, each with its reason and length, to the second."""
     lines = []
+    for piece in visit["parts"]:
+        words = _lower(queue_waits.label(piece["reason"], piece["detail"]))
+        if piece["reason"] == "unknown":
+            words += " (after a restart of the factory)" if piece.get("after_record") else " (no reason recorded)"
+        lines.append(f"    - {piece['start']} {words}, {_exact(piece['seconds'])}")
+    total = sum(piece["seconds"] for piece in visit["parts"])
+    lines.append(f"    - These add up to {_exact(total)}, its time in Up next this visit")
+    return lines
+
+
+def _timeline(phases: list[sqlite3.Row], written: str, visits: list[dict] | None = None) -> list[str]:
+    """Each move of a ticket, in order, with how long it stayed there; under each visit to Up next,
+    what held it there (`_wait_lines`)."""
+    lines = []
+    up_next = iter(visits or [])
     for n, move in enumerate(phases):
         stay = ""
         if n + 1 < len(phases):
@@ -408,6 +487,8 @@ def _timeline(phases: list[sqlite3.Row], written: str) -> list[str]:
             stay = f", {_span(seconds(move['at'], written))} so far"
         words = PHASE_WORDS.get(move["state"], move["state"])
         lines.append(f"  - {move['at']} {words}{stay} (moved by {move['by']}{_why(move)})")
+        if move["state"] == "ready" and visits is not None:
+            lines += _wait_lines(next(up_next))
     return lines
 
 
@@ -604,7 +685,9 @@ def _cost(turns: list[sqlite3.Row]) -> str:
     return "; ".join(words)
 
 
-def _ticket(conn: sqlite3.Connection, ticket: sqlite3.Row, totals: dict, written: str) -> list[str]:
+def _ticket(
+    conn: sqlite3.Connection, ticket: sqlite3.Row, totals: dict, written: str, visits: list[dict] | None = None
+) -> list[str]:
     ticket_id = ticket["id"]
     phases = conn.execute(
         "SELECT id, at, state, by, why FROM ticket_phases WHERE ticket_id = ? ORDER BY id", (ticket_id,)
@@ -690,7 +773,7 @@ def _ticket(conn: sqlite3.Connection, ticket: sqlite3.Row, totals: dict, written
     if working or turns:
         lines.append(f"- {timing.coverage(working, turns)}")
     lines.append("- Timeline, each move in order (UTC):" if phases else "- Timeline: none recorded")
-    lines += _timeline(phases, written)
+    lines += _timeline(phases, written, visits)
     lines.append(f"- Waited on the owner: {_span(owner)}")
     if unsupported:
         lines.append(f"- Unsupported no-check approvals: {unsupported}")
@@ -910,6 +993,7 @@ def listing(conn: sqlite3.Connection) -> dict:
         "going": going(conn) is not None,
         "settings": {name: config[name] for name in ("review_on", "review_hour", "review_pick")},
         "days": DAYS,
+        "up_next": up_next(conn),  # why tickets waited in Up next, as the next review will be told
         # The last day the daily review was passed over, and why; None if it never was.
         "last_skipped": {"at": skipped["at"], "day": skipped["subject"], "why": json.loads(skipped["details"])["why"]}
         if skipped

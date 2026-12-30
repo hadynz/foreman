@@ -78,6 +78,7 @@ TOPICS: dict[str, tuple[str, ...]] = {
     "tickets": ("tickets", "ticket", "overview"),
     "ticket_phases": ("tickets", "ticket", "overview"),
     "ticket_deps": ("tickets", "ticket"),
+    "queue_waits": ("tickets", "ticket"),  # why each ticket in Up next waits
     "ticket_comments": ("ticket",),
     "choices": ("ticket", "overview"),
     "evidence": ("ticket",),

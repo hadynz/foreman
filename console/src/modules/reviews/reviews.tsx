@@ -3,6 +3,7 @@
    on or off, says when it runs and what it runs with, runs one now, and reads every review, newest first. */
 import { api, ApiError, type Review, type ReviewsAnswer } from "../../lib/api";
 import { useLoaded } from "../../lib/use-loaded";
+import { UpNextSummaryCard } from "../../components/up-next";
 import { useRequest } from "../../lib/use-request";
 import { coded } from "../../components/code";
 import { Loaded } from "../../components/loaded";
@@ -63,6 +64,14 @@ export function Reviews({ signed }: { signed: Signed }) {
             <>
               {data.going && <p className="mb-3 text-sm text-muted-foreground">A review is going now.</p>}
               <Daily data={data} signed={signed} onSaved={list.reload} />
+              {data.up_next && (
+                <>
+                  <SectionHeader title="Why tickets waited in Up next" className="mt-5" />
+                  <div className="max-w-160 rounded-lg border border-border bg-card p-3">
+                    <UpNextSummaryCard summary={data.up_next} />
+                  </div>
+                </>
+              )}
               <SectionHeader title="Reviews" count={data.reviews.length} className="mt-5" />
               {data.reviews.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No review has run yet.</p>

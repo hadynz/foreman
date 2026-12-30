@@ -81,7 +81,7 @@ A ticket is in one state at a time:
 | State | It means |
 | --- | --- |
 | Draft | Written, and not started. Nothing works on it |
-| Up next | Queued. It starts when a slot is free |
+| Up next | Queued. It starts when a slot is free and nothing else holds it. It says why it waits, and since when |
 | Working | An agent is working on it. While it waits for its repository's image to be built, the ticket says so |
 | Needs you | It waits for you: a question, or a session that stopped |
 | Checks | Its change is open and Foreman is waiting for the checks. A change that touches the repository's setup script also waits here for its trial build |
@@ -118,6 +118,34 @@ host said it was not started, such as for a spending limit. The factory's commen
 host's reason; press Start once the checks can run again. Until then the repository's tickets that
 are **Up next** wait, and each says why. They start by themselves once a check of that repository
 is given a runner again, or once you press Start on the ticket that waits.
+
+### Why a ticket waits in Up next
+
+Each ticket in **Up next** says why it has not started yet, and since when, on **By stage**, on its
+Bench card and on its page. The reason is one of these:
+
+| It says | It means |
+| --- | --- |
+| Waiting on T-3 | A ticket it depends on is not done yet |
+| All 3 slots busy | It could start, but every slot is taken |
+| Repository on hold | Its repository's checks cannot run, so it waits (see above) |
+| Another restriction, in a few words | Such as Queue paused, No agent account free, Choosing its agent, or Waiting for the factory to update |
+| Ready, not started yet | Nothing the factory knows of holds it: it starts on the factory's next look, within seconds |
+| Reason unknown | Nothing was recorded: the factory was not running, or the time is from before it kept reasons |
+
+The factory looks at the queue every few seconds and whenever something happens, and keeps each
+reason as a period with a start and an end. A prerequisite is named first; a ticket waits for a
+slot only when nothing else holds it. Nothing here changes what starts or when: the queue's rules
+are as they were.
+
+**Time in Up next** on the ticket's page splits the ticket's whole time there by reason. Each visit
+to Up next is shown on its own, with each period in order and how the visit ended. The periods of a
+visit always add up to it, and the visits to the ticket's whole time in Up next, each second counted
+once. When the factory restarts while a ticket waits, the period that was going ends where it was
+last seen, and the gap until the factory looks again is unknown. Times are on the factory's clock
+(the time zone under **Settings → General**), in 12-hour form; lengths are to the minute, rounded so
+that the parts still add up. The factory keeps them to the second. A ticket that left Up next
+before reasons were kept shows no such section.
 
 ## Why it exists
 

@@ -34,6 +34,7 @@ from factory import (
     owner_pictures,
     picks,
     providers,
+    queue_waits,
     routing,
     settings,
     variables,
@@ -738,6 +739,8 @@ def set_state(conn: sqlite3.Connection, ticket_id: int, state: str, by: str = "F
     conn.execute("UPDATE tickets SET state = ?, updated_at = ? WHERE id = ?", (state, at, ticket_id))
     if current and current["state"] != state:
         _phase(conn, ticket_id, state, by, at, why)
+        if current["state"] == "ready":
+            queue_waits.left(conn, ticket_id, at)
         outbound.enqueue(conn, "ticket_state", at, ticket_id)
         _moved(conn, ticket_id, current["state"], state, by)
         if state in ("done", "closed"):
@@ -1158,7 +1161,8 @@ ISSUE_PENDING = (
 
 def tickets(conn: sqlite3.Connection, kind: str | None = None) -> list[dict]:
     """Every ticket, newest change first. `phase_since` is when it entered the state it is in, and
-    `waiting_on` the keys of the tickets it depends on that are not done yet. `issue` is the number
+    `waiting_on` the keys of the tickets it depends on that are not done yet; for one in Up next,
+    `queue_wait` says what holds it now (`queue_waits.now_holding`). `issue` is the number
     of its issue and `url` where that is, once it has one; `issue_pending` says one is being made."""
     hidden = modules.hidden_kinds(conn)
     workers = issue_workers(conn)
@@ -1187,6 +1191,8 @@ def tickets(conn: sqlite3.Connection, kind: str | None = None) -> list[dict]:
         "ORDER BY t.updated_at DESC, t.id DESC",
         (kind, kind),
     )
+    rows = [r for r in rows if r["kind"] not in hidden]
+    holding = queue_waits.now_holding(conn, [r["id"] for r in rows if r["state"] == "ready"])
     return [
         {k: r[k] for k in r.keys() if k not in ("issue_seen", "observed_checks", "observed_trial", *IN_PROJECT_NAMES)}
         | assignment(r, workers)
@@ -1202,8 +1208,9 @@ def tickets(conn: sqlite3.Connection, kind: str | None = None) -> list[dict]:
             ),
             "phase_since": r["phase_since"] or r["updated_at"],
             "waiting_on": (r["waiting_on"] or "").split(),
+            "queue_wait": holding.get(r["id"]),  # in Up next: why it has not started, and since when
         }
-        for r in rows if r["kind"] not in hidden
+        for r in rows
     ]
 
 
@@ -1455,6 +1462,7 @@ def ticket_view(conn: sqlite3.Connection, ticket_id: int, engine=None, *, privat
     # What ran on the main branch after its newest merged change, and what its sessions used.
     ticket["after_merge"] = after_merge.of_ticket(conn, ticket_id)
     ticket["cost"] = record.ticket_cost(conn, ticket_id)
+    ticket["up_next"] = queue_waits.of_ticket(conn, ticket_id, ticket["state"])  # why it waited in Up next
     return ticket
 
 

@@ -5,7 +5,7 @@ import {
   ChevronRightIcon, RotateCcwIcon, SquarePlusIcon,
   ArrowRightIcon, ChevronDownIcon, ExpandIcon, FolderIcon, LayersIcon, PaperclipIcon, Settings2Icon,
   ExternalLinkIcon, FlagIcon, GitMergeIcon, GitPullRequestIcon, LinkIcon, ListChecksIcon, MessageSquareIcon,
-  MessageSquarePlusIcon, MessageSquareReplyIcon, PencilIcon, PlayIcon, ActivityIcon, XIcon,
+  MessageSquarePlusIcon, MessageSquareReplyIcon, PencilIcon, PlayIcon, ActivityIcon, XIcon, HourglassIcon,
 } from "lucide-react";
 import {
   api, ApiError, ticketPath, type Design, type Adjustments, type Change, type Choice, type Comment, type Evidence, type Picture, type Ticket,
@@ -20,6 +20,7 @@ import { cn, when } from "../lib/utils";
 import { Mark, type MarkStatus } from "../components/status-mark";
 import { AfterMergePanel, Runs, runStands } from "../components/after-merge";
 import { TicketActivityPanel } from "../components/ticket-activity";
+import { UpNextTime } from "../components/up-next";
 import { Confetti } from "../components/confetti";
 import { BuildWaitLine, TrialBuildPanel } from "../components/image";
 import { Markdown } from "../components/markdown";
@@ -604,6 +605,11 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
           {!tabbed && hasEvidence && (
             <Fold id="ticket-evidence" title="Evidence" icon={PaperclipIcon} count={distinctFiles(ticket.evidence).length}>
               {evidenceSection}
+            </Fold>
+          )}
+          {ticket.up_next && (
+            <Fold id="ticket-up-next" title="Time in Up next" icon={HourglassIcon} initial={ticket.state === "ready"}>
+              <UpNextTime up={ticket.up_next} />
             </Fold>
           )}
           <Fold id="ticket-activity" title="Activity" icon={ActivityIcon}>

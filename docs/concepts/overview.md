@@ -127,7 +127,8 @@ drift apart.
    `ready` on GitHub. Only the sole assignee’s factory starts work.
 3. **The Engine starts a session** when a slot is free. A session is one agent working on one
    ticket, in a container of its own, with its own copy of one repository's code.
-   [Sessions](sessions.md) has the details.
+   [Sessions](sessions.md) has the details. Until then the ticket is **Up next**, and says
+   [why it waits](tickets.md#why-a-ticket-waits-in-up-next).
 4. **The agent works.** It talks to the factory only with the `factory` command. It can ask you a
    question, which makes the ticket wait for you. It attaches evidence of what it did. It can look at
    the pictures you pasted into the ticket.
@@ -164,7 +165,8 @@ drift apart.
      the code host said it was not started, such as for a spending limit. The change is not at
      fault, so the agent is not sent back and no round is counted. The ticket waits for you, with
      the code host's reason, and you press Start once the checks can run again. Meanwhile the
-     repository's tickets that are up next wait too, each saying why. They start once a check of
+     repository's tickets that are up next wait too, each marked **Repository on hold** (see
+     [why a ticket waits in Up next](tickets.md#why-a-ticket-waits-in-up-next)). They start once a check of
      that repository is given a runner again, or once you press Start on the ticket that waits.
    - All passed: go to the next step.
 8. **The Engine merges the change**, unless the ticket is marked for approval or the change

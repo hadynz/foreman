@@ -31,6 +31,7 @@ from factory import (
     outbound,
     outbox,
     providers,
+    queue_waits,
     routing,
     screens,
     sessions,
@@ -117,6 +118,12 @@ class Engine:
         self.variable_names: dict[int, tuple[str, ...]] = {}  # names available to each running turn
         self.clocks: dict[int, asyncio.Timeout] = {}  # the time limit of each running turn
         self._waits: dict[int, int] = {}  # sessions waiting for a machine, and how many times over
+        # What held each ticket in Up next on this pass of the loop, and why the pass started nothing,
+        # if it did not (`factory.queue_waits`); and whether the periods left going by the last run are ended.
+        self._held: dict[int, tuple[str, str]] = {}
+        self._blocked: str | None = None
+        self._queue_resumed = False
+        self.running_since = now()  # when this Engine began: what entered Up next since, it saw enter
         self._time_left: dict[int, float] = {}  # what was left of a turn's limit when its wait began
         self.classifying: set[asyncio.Task] = set()
         self.beside: set[asyncio.Task] = set()  # work that runs beside the loop: ticket sources, pushes
@@ -359,10 +366,31 @@ class Engine:
             task = asyncio.create_task(self._beside(step))
             self.beside.add(task)
             task.add_done_callback(self.beside.discard)
+        self._held, self._blocked = {}, None
         while (session_id := self._next_session()) is not None:
             task = asyncio.create_task(sessions.run_turn(self, session_id))
             self.tasks[session_id] = task
             task.add_done_callback(lambda done, sid=session_id: self._turn_over(sid, done))
+        self._note_queue()
+
+    def _note_queue(self) -> None:
+        """Keep what held each ticket still in Up next after this pass (`factory.queue_waits`)."""
+        with self.store.write() as conn:
+            if not self._queue_resumed:
+                queue_waits.resume(conn)
+                self._queue_resumed = True
+            config = settings.read(conn)
+            active = modules.switches(conn)
+            reasons = {}
+            for ticket in conn.execute(
+                "SELECT id, kind, prototype_first, repo_id FROM tickets WHERE state = 'ready'"
+            ).fetchall():
+                reasons[ticket["id"]] = (
+                    queue_waits.holding(conn, ticket, active, self._blocked, config["slots"])
+                    or self._held.get(ticket["id"])
+                    or ("ready", "")
+                )
+            queue_waits.observe(conn, reasons, now(), self.running_since)
 
     async def _beside(self, step) -> None:
         try:
@@ -384,7 +412,9 @@ class Engine:
         oldest. A ticket whose agent has no account free right now is passed over, not waited on."""
         with self.store.write() as conn:
             config = settings.read(conn)
+            self._blocked = None
             if version.hold_for_update(self, conn, config):
+                self._blocked = "update"
                 return None
             # A session waiting for a connected machine's lock holds no slot, and neither does one
             # waiting for its repository's image to be built.
@@ -393,6 +423,7 @@ class Engine:
                 "AND build_wait_since IS NULL"
             ).fetchone()[0]
             if working >= config["slots"]:
+                self._blocked = "slots"
                 return None
             at = now()
             active = modules.switches(conn)
@@ -424,6 +455,7 @@ class Engine:
             if queued:
                 session_id, ticket_id = queued["id"], queued["ticket_id"]
             elif config["paused"]:
+                self._blocked = "paused"
                 return None
             else:
                 started = self._start_a_ticket(conn, config, at)
@@ -510,23 +542,28 @@ class Engine:
             decision = routing.resolve(self, conn, ticket, config, at, accounts=accounts)
             assessment = decision.public.get("classification")
             if assessment and assessment["status"] == "assessing":
+                self._held[ticket["id"]] = ("other", queue_waits.ROUTING)
                 continue
             if decision.assessor_id is not None:
                 if len(self.classifying) < config["slots"] and intake.can_dispatch(self, conn, ticket["id"]):
                     classification.start(self, conn, ticket["id"], decision)
+                self._held[ticket["id"]] = ("other", queue_waits.ROUTING)
                 continue
             verified = False
             if assessment and not ticket["classification"]:
                 # No call is possible. Keep the fallback even if its implementation route waits.
                 if not intake.can_dispatch(self, conn, ticket["id"]):
+                    self._held[ticket["id"]] = ("other", queue_waits.CHECKING_ISSUE)
                     continue
                 verified = True
                 classification.save(conn, ticket["id"], assessment)
             if decision.account_id is None:
                 self._waiting(conn, ticket["id"], decision.public["waiting"])
+                self._held[ticket["id"]] = ("other", queue_waits.NO_ACCOUNT)
                 continue
             pick = decision.public["pick"]
             if not verified and not intake.can_dispatch(self, conn, ticket["id"]):
+                self._held[ticket["id"]] = ("other", queue_waits.CHECKING_ISSUE)
                 continue
             again = f"-{ticket['round']}" if ticket["round"] > 1 else ""
             branch = f"factory/{ticket['id']}-{work.slug(ticket['title'])}{again}"
