@@ -13,6 +13,8 @@ terms:
   - Adjustment
   - Agreed design
 covers:
+  - engine/factory/prompts/prototypes.md
+  - engine/factory/prompts/prototype-first.md
   - engine/factory/designs.py
   - engine/factory/store/migrations/039_agreed_designs.sql
   - engine/factory/drafts.py
@@ -194,7 +196,9 @@ comment. Your comments there reach the exploring session.
 
 A ticket can ask for a prototype first. Mark it when you write it, in its settings, or with the
 `prototype` label on its issue. Its agent is told to publish a prototype, ask you, and write no
-code until you answer.
+code until you answer. Your answer can tell it to start building. Recording the
+agreed design is a separate action. The agent checks for your confirmed adjustments and
+explains differences in the private assessment. The public change describes the result.
 
 ### Choose the agreed design
 

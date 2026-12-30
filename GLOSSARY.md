@@ -203,7 +203,8 @@ caption and original link.
 
 **Freshness**
 : How the version an agent reports capturing relates to the revision under review in this
-ticket round. A clean capture of that exact revision is a match.
+ticket round. A clean capture of that exact revision is a match. An explanation of reuse
+applies to one target and leaves the original capture version visible.
 
 **Evidence browser**
 : A browser the factory starts beside a session, so that its agent can take a picture or a

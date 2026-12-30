@@ -273,6 +273,7 @@ def test_an_agent_sent_back_after_a_failed_check_sees_the_failing_tests_and_thei
     told = live.fake.turns[-1].message
     named = "- tests: failure http://ci.example/1\n  Failing tests: tests/test_classification.py::test_a_follow_up"
     assert named in told
+    assert "factory evidence list --review" in told and "factory criteria list" in told
     assert "What tests printed about its failure, trimmed:\n```\n============ FAILURES" in told
     assert "E       TimeoutError: ticket 3 never reached working within 10s" in told
     assert "2026-12-26T" not in told  # GitHub's stamps on each line are left out

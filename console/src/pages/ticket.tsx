@@ -108,12 +108,15 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
   const several = useSeveralRepos(signed.onSignedOut);
   const [discussing, discuss] = React.useState(false);
   const [writing, writeIn] = React.useState<string>();
-  // The box to put the cursor in, once the render that shows it is on the screen: focus on a box still hidden is lost.
-  // A new object each time, so that asking again for a box already open focuses it again.
-  const [focusing, focusIn] = React.useState<{ id: string }>();
+  // The box to put the cursor in, a new object each time it is asked for. Focusing it waits for React to show the box:
+  // a box still hidden takes no focus, and a frame can come before that render when the page is busy.
+  const [focusing, setFocusing] = React.useState<{ id: string }>();
   React.useEffect(() => {
-    if (focusing) reveal(focusing.id)?.querySelector("textarea")?.focus({ preventScroll: true });
-  }, [focusing]);
+    if (focusing && writing === focusing.id) {
+      reveal(focusing.id)?.querySelector("textarea")?.focus({ preventScroll: true });
+      setFocusing(undefined);
+    }
+  }, [focusing, writing]);
   const [following, setFollowing] = React.useState(false);
   const confirm = useConfirm();
   React.useEffect(() => {
@@ -221,9 +224,10 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
     if (id === "ticket-comments") discuss(true);
     requestAnimationFrame(() => reveal(id));
   };
+  // The box is focused once it is shown: see the effect on `focusing` above.
   const write = (id: string) => () => {
     writeIn(id);
-    focusIn({ id });
+    setFocusing({ id });
   };
   const hasPreviews = !!Previews && (ticket.previews.length > 0 || !!ticket.designs?.[0]?.preview_id);
   // Whether the page offers Start now, and may press it: the same test as the Start button further down.
