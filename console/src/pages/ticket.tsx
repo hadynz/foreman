@@ -117,6 +117,14 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
       setFocusing(undefined);
     }
   }, [focusing, writing]);
+  // The button to give the focus back to once Cancel has closed a box and the render shows the button again.
+  const [refocus, setRefocus] = React.useState<string>();
+  React.useEffect(() => {
+    if (refocus && !writing) {
+      document.getElementById(refocus)?.focus({ preventScroll: true });
+      setRefocus(undefined);
+    }
+  }, [refocus, writing]);
   const [following, setFollowing] = React.useState(false);
   const confirm = useConfirm();
   React.useEffect(() => {
@@ -305,6 +313,47 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
   const replyId = question ? "ticket-question" : "ticket-comment";
   const replyLabel = question ? "Answer" : changeOpen ? "Ask for a change" : "Add a comment";
   const toggleReply = (target: string) => writing === target ? writeIn(undefined) : write(target)();
+  // An open box takes the place of the button that opened it, and the row of buttons moves under it: the box's own
+  // send button is then the one filled button for the next step, beside a Cancel that closes the box again.
+  const boxOpen = done ? writing === "ticket-follow-up" : writing === replyId;
+  const closeBox = () => {
+    writeIn(undefined);
+    setRefocus(done ? "follow-up-menu" : "ticket-reply");
+  };
+  // While Start or Approve and merge is the filled button, a comment is the quieter choice, closed or open.
+  const quietReply = approvingChange || startable;
+  const actionRow = (
+    <div className="flex flex-wrap gap-2">
+      {approvingChange && <Button variant="success" className={cn("flex-1 sm:flex-none", tabbed && "max-sm:gap-1 max-sm:px-2 max-sm:text-[13px]")} onClick={() => setApproving(shown.head_commit)}>
+        <GitMergeIcon /> Approve and merge
+      </Button>}
+      {boxOpen ? null : done ? (
+        <FollowUpMenu ticket={ticket} open={following} onOpenChange={setFollowing}
+                      reopen={write("ticket-follow-up")} />
+      ) : <Button id="ticket-reply" variant={quietReply ? "outline" : "default"} aria-expanded={false}
+                  className={cn("flex-1 px-3 font-semibold sm:flex-none", tabbed && "max-sm:px-2 max-sm:text-[13px]")} onClick={() => toggleReply(replyId)}>
+        {replyLabel}{question && <ArrowRightIcon />}
+      </Button>}
+      <Button variant="ghost" aria-expanded={discussing} className={cn("flex-1 px-2 sm:flex-none", tabbed && "max-sm:flex-none")}
+              onClick={() => discuss(!discussing)}>
+        <MessageSquareIcon /><span className={tabbed ? "max-sm:sr-only" : undefined}>
+          {comments.length ? `${comments.length} comment${comments.length === 1 ? "" : "s"}` : "Comments"}
+        </span>
+      </Button>
+    </div>
+  );
+  // Opened from its button, the comment box is the next step; shown with the thread of a done ticket, Follow up is.
+  const commentBox = (
+    <div id="ticket-comment" hidden={writing !== "ticket-comment" && !(done && discussing)} className="scroll-mt-14">
+      <Say label={changeOpen ? "Ask for a change" : "Add a comment"}
+           hint={changeOpen ? "Your comment sends the agent back to change it."
+             : "Kept on the ticket's thread, which the agent can read."}
+           button="Comment" busyButton="Sending…" said={changeOpen ? "Change requested. The agent goes back to it." : "Comment sent."}
+           primary={!done && !quietReply} cancel={done ? undefined : closeBox}
+           adjusting={modules.ideas ? adjusting : undefined}
+           onSay={say} />
+    </div>
+  );
   const selectPage = (next: ReviewPage) => {
     setPage(next);
     const panel = document.getElementById("ticket-review");
@@ -494,36 +543,22 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
                     </p>
                   )}
                 </>}
-                <div className="flex flex-wrap gap-2">
-                  {approvingChange && <Button variant="success" className={cn("flex-1 sm:flex-none", tabbed && "max-sm:gap-1 max-sm:px-2 max-sm:text-[13px]")} onClick={() => setApproving(shown.head_commit)}>
-                    <GitMergeIcon /> Approve and merge
-                  </Button>}
-                  {done ? (
-                    <FollowUpMenu ticket={ticket} open={following} onOpenChange={setFollowing}
-                                  reopen={write("ticket-follow-up")} />
-                  ) : <Button variant={approvingChange ? "outline" : "default"} aria-expanded={writing === replyId}
-                          className={cn("flex-1 px-3 font-semibold sm:flex-none", tabbed && "max-sm:px-2 max-sm:text-[13px]")} onClick={() => toggleReply(replyId)}>
-                    {replyLabel}{question && <ArrowRightIcon />}
-                  </Button>}
-                  <Button variant="ghost" aria-expanded={discussing} className={cn("flex-1 px-2 sm:flex-none", tabbed && "max-sm:flex-none")}
-                          onClick={() => discuss(!discussing)}>
-                    <MessageSquareIcon /><span className={tabbed ? "max-sm:sr-only" : undefined}>
-                      {comments.length ? `${comments.length} comment${comments.length === 1 ? "" : "s"}` : "Comments"}
-                    </span>
-                  </Button>
-                </div>
+                {!boxOpen && actionRow}
                 {question && (
                   <div id="ticket-question" hidden={writing !== "ticket-question"} className="scroll-mt-14">
                     <Say label="Your answer" hint="Your answer goes to the agent, which carries on with it." button="Send answer"
-                         busyButton="Answering…" said="Answer sent. The agent carries on with it." primary adjusting={modules.ideas ? adjusting : undefined} onSay={say} />
+                         busyButton="Answering…" said="Answer sent. The agent carries on with it." primary cancel={closeBox}
+                         adjusting={modules.ideas ? adjusting : undefined} onSay={say} />
                   </div>
                 )}
                 {done && (
                   <div id="ticket-follow-up" hidden={writing !== "ticket-follow-up"} className="scroll-mt-14">
-                    <FollowUp id={id} ticketKey={ticket.key} signed={signed} change={change} cancel={() => writeIn(undefined)}
+                    <FollowUp id={id} ticketKey={ticket.key} signed={signed} change={change} cancel={closeBox}
                               onGitHub={ticket.source === "github" || Boolean(ticket.issue)} />
                   </div>
                 )}
+                {!question && !done && commentBox}
+                {boxOpen && actionRow}
                 <div id="ticket-comments" hidden={!discussing} className="scroll-mt-14">
                   {comments.length ? (
                     <ol role="list" aria-label="Comments" className="divide-y divide-border overflow-hidden rounded-md border border-border">
@@ -532,16 +567,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
                     </ol>
                   ) : <p className="text-sm text-muted-foreground">No comments yet.</p>}
                 </div>
-                {!question && (
-                  <div id="ticket-comment" hidden={writing !== "ticket-comment" && !(done && discussing)} className="scroll-mt-14">
-                    <Say label={changeOpen ? "Ask for a change" : "Add a comment"}
-                         hint={changeOpen ? "Your comment sends the agent back to change it."
-                           : "Kept on the ticket's thread, which the agent can read."}
-                         button="Comment" busyButton="Sending…" said={changeOpen ? "Change requested. The agent goes back to it." : "Comment sent."}
-                         adjusting={modules.ideas ? adjusting : undefined}
-                         onSay={say} />
-                  </div>
-                )}
+                {!question && done && commentBox}
               </div>
             </details>
             {review && (tabbed || page === "wording") && (
