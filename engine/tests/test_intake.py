@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 import pytest
 
-from factory import connections, criteria, intake, outbox, settings, work
+from factory import connections, criteria, intake, outbox, sessions, settings, work
 from factory.auth import Refused
 from factory.engine import Engine
 from factory.modules.github import runtime
@@ -2086,3 +2086,14 @@ def test_private_criteria_leave_issue_text_and_approval_alone_and_track_incoming
         assert view["structure"] == "missing" and view["earlier_versions"][0]["wording"] == words.wording
     assert not factory.comments(ticket) and factory.tickets()[0]["approval"]
     assert "Private phone design" not in str(factory.github.calls)
+
+
+def test_report_sends_only_the_words_to_the_issue(factory):
+    ticket = factory.ticket(factory.project(), 12)
+    session = {"ticket_id": ticket, "ticket_round": 1, "agent": "fake"}
+    sessions.report(factory.store, session, "Glossary updated.", False,
+                    scope="not-applicable", explanation="Private wording change.")
+    factory.show()
+    assert [body for _, _, body in factory.github.sent("POST", "/comments")] == [{"body": "Glossary updated."}]
+    assert "Private wording change" not in str(factory.github.calls)
+    assert "not-applicable" not in str(factory.github.calls)

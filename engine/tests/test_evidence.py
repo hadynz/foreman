@@ -951,6 +951,7 @@ def test_criteria_follow_ups_and_unlabelled_legacy_files_with_modules_off(factor
     assert client.post(REPORT, json=report | dict(file_ids=[legacy])).status_code == 400
     file_id = attach(client)
     post(client, REPORT, **report, file_ids=[file_id])
+    post(client, "/session-api/report", words="Ready.", scope="non-visual", explanation="First round")
     factory.open()
     assert client.post(REPORT, json=report).status_code == 409
     opened = client.get(CRITERIA).json()
@@ -969,6 +970,9 @@ def test_criteria_follow_ups_and_unlabelled_legacy_files_with_modules_off(factor
     view = reopened.get(CRITERIA).json()
     assert view["change_id"] is view["target_commit"] is view["criteria"][0]["assessment"] is None
     assert view["ticket_round"] == 2 and view["history"][0]["reason"] == "earlier_round"
+    summary = factory.web.get(f"/api/tickets/{factory.ticket_id}").json()["ticket"]["evidence_summary"]
+    assert summary["scope"] == "unknown" and not summary["explanation"]
+    assert [gap["reason"] for gap in summary["gaps"]] == ["no_target", "unassessed"]
     assert reopened.post(REPORT, json=report).status_code == 409
     report["ticket_round"] = 2
     assert reopened.post(REPORT, json=report | dict(file_ids=[file_id])).status_code == 400
@@ -1097,3 +1101,161 @@ def test_mapping_uses_the_handover_and_rechecks_access_when_read(factory):
     assert "references" not in result
     [item] = result["evidence"]
     assert item["id"] == file and "design" not in item and "preview_id" not in item["review"]
+
+
+def result(i, status="match", role="after", media="image/png", **details):
+    return dict(id=i, media_type=media, review=dict(ticket_round=1, role=role, **details),
+                freshness=dict(status=status))
+
+
+def claim(i, *files, outcome="demonstrated", gaps="", exception=None):
+    return dict(id=i, assessment=dict(result=outcome, file_ids=files, explanation="No device", gaps=gaps,
+                                      not_applicable_reason=exception))
+
+
+@pytest.mark.parametrize(("scope", "files", "rows", "expected"), [
+    ("existing-visual", [], [], ["missing_visual", "missing_before"]),
+    ("existing-visual", [result(1, role="verification")], [], ["missing_visual", "missing_before"]),
+    ("existing-visual", [result(1, media="text/plain")], [], ["missing_visual", "missing_before"]),
+    ("existing-visual", [result(1, media="video/webm")], [], ["missing_before"]),
+    ("existing-visual", [result(1, before_id=2), result(3, scenario="Tablet")], [], ["missing_before"]),
+    ("new-visual", [], [], ["missing_visual"]),
+    ("new-visual", [result(1, media="video/webm")], [], []),
+    ("non-visual", [], [claim(1, outcome="partly_demonstrated")], ["partly_demonstrated"]),
+    ("not-applicable", [], [claim(1), claim(2, outcome="unverified")], ["unverified"]),
+    ("unknown", [], [], []),
+    ("existing-visual", [result(1, "different", scenario="Phone"), result(2, before_id=3, scenario="Tablet")],
+     [], ["different", "missing_before"]),
+    ("unknown", [result(1)], [claim(1)], ["unsupported"]),
+    ("unknown", [dict(id=1, review=dict(role="before")), dict(id=2, review=dict(role="prototype"))],
+     [claim(1, 1, 2)], ["unsupported"]),
+    ("unknown", [], [claim(1, exception="Only a spelling correction")], []),
+    ("unknown", [result(1, "different"), result(2, "changed"), result(3, "unknown")],
+     [claim(1, 1, 2, 3)], ["different", "changed", "unknown"]),
+    ("unknown", [result(1, "earlier_round")], [], ["earlier_round"]),
+    ("unknown", [result(1, "different"), result(2)], [claim(1, 1, 2)], []),
+    ("unknown", [result(1, "different"), result(2)], [claim(1, 1)], ["different"]),
+    ("unknown", [result(1, "reused")], [claim(1, 1, gaps="Still needs a phone")], ["reported_gap"]),
+    ("new-visual", [result(1, "changed"), result(2, role="verification")], [claim(1, 2)], ["changed"]),
+    ("existing-visual", [result(1, "changed")], [claim(1, 1, outcome="partly_demonstrated")],
+     ["changed", "missing_before", "partly_demonstrated"]),
+])
+def test_evidence_rules(scope, files, rows, expected):
+    review = dict(target_commit=B, ticket_round=1, criteria=rows)
+    summary = evidence.findings(review, files, scope, "Wording only")
+    assert [g["reason"] for g in summary["gaps"]] == expected
+    assert summary["scope"] == scope and summary["explanation"] == "Wording only"
+
+
+def test_repeated_gaps_keep_all_links_and_clear_independently():
+    files = [result(1, "changed"), result(2, "changed")]
+    rows = [claim(3, 1, 2, outcome="unverified"), claim(4, 2, outcome="unverified")]
+    review = dict(target_commit=B, ticket_round=1, criteria=rows)
+    assert evidence.findings(review, files, "unknown", "")["gaps"] == [
+        dict(reason="changed", criteria=[3, 4], files=[1, 2], detail=""),
+        dict(reason="unverified", criteria=[3, 4], files=[], detail="No device"),
+    ]
+    files.append(result(5))
+    rows[0] = claim(3, 5)
+    assert evidence.findings(review, files, "unknown", "")["gaps"] == [
+        dict(reason="unverified", criteria=[4], files=[], detail="No device"),
+        dict(reason="changed", criteria=[4], files=[2], detail=""),
+    ]
+
+
+def test_scope_is_private_and_follows_the_report_round_and_revision(factory, monkeypatch, capsys):
+    client = turn(factory)
+    path = f"/api/tickets/{factory.ticket_id}"
+    route = "/session-api/report"
+
+    def view():
+        return factory.web.get(path).json()["ticket"]
+
+    monkeypatch.setattr(cli, "_call", lambda method, url, body: client.request(method, url, json=body)
+                        .raise_for_status().json())
+    for body in (dict(scope="not-applicable", explanation="  "), dict(scope="guessed")):
+        assert client.post(route, json=dict(words="Rejected") | body).status_code == 400
+    assert not view()["comments"]
+    post(client, route, words="Changed the screen. Before and after attached.")
+    summary = view()["evidence_summary"]
+    assert summary["scope"] == "unknown" and [g["reason"] for g in summary["gaps"]] == ["no_target"]
+    cli.main(["report", "--scope", "non-visual", "--explanation", "Private output only", "Ready."])
+    assert capsys.readouterr().out == "Reported.\n"
+    assert view()["evidence_summary"]["explanation"] == "Private output only"
+    factory.open()
+    assert view()["evidence_summary"]["scope"] == "unknown"
+    cli.main(["report", "--scope", "not-applicable", "--explanation", "Private glossary correction", "Done."])
+    assert view()["evidence_summary"] == dict(scope="not-applicable", explanation="Private glossary correction",
+                                               gaps=[], reused=[])
+    assert [c["body"] for c in view()["comments"]] == [
+        "Changed the screen. Before and after attached.", "Ready.", "Done."]
+    token = post(factory.web, "/api/tokens", name="script", scope="read")["token"]
+    public = TestClient(factory.web.app, headers={"Authorization": f"Bearer {token}"}).get(path)
+    assert public.status_code == 200 and "evidence_summary" not in public.text and "Private" not in public.text
+    factory.send()
+    assert all("Private" not in text for text in factory.app.texts())
+    with factory.store.write() as conn:
+        conn.execute("UPDATE changes SET head_commit = ?", (B,))
+    assert view()["evidence_summary"]["scope"] == "unknown"
+    post(client, route, words="New screen", scope="new-visual")
+    assert [g["reason"] for g in view()["evidence_summary"]["gaps"]] == ["missing_visual"]
+    post(client, route, words="Older client")
+    assert view()["evidence_summary"]["scope"] == "unknown"
+    with factory.store.write() as conn:
+        assert conn.execute("SELECT count(*) FROM evidence_scopes").fetchone()[0] == 5
+        assert not conn.execute("PRAGMA foreign_key_check").fetchall()
+
+
+def test_advisory_review_recovers_on_file_reuse_and_assessment_without_starting_work(factory):
+    client = turn(factory)
+    with factory.store.write() as conn:
+        for module in ("ideas", "browser", "machines", "reviews"):
+            conn.execute("INSERT OR REPLACE INTO module_switches VALUES (?, 0)", (module,))
+        conn.execute("UPDATE tickets SET state = 'working'")
+    factory.open()
+    with factory.store.write() as conn:
+        conn.execute("UPDATE changes SET head_commit = ?", (B,))
+
+    def summary():
+        return factory.web.get(f"/api/tickets/{factory.ticket_id}").json()["ticket"]["evidence_summary"]
+
+    def activity():
+        with factory.store.read() as conn:
+            return [list(conn.execute(f"SELECT * FROM {table}")) for table in
+                    ("tickets", "sessions", "turns", "changes", "outbox", "notifications", "ticket_comments")]
+
+    post(client, "/session-api/report", words="Updated.", scope="existing-visual")
+    post(client, PROPOSE, ticket_round=1, target_commit=B, **WORDS)
+    assert [g["reason"] for g in summary()["gaps"]] == ["missing_visual", "missing_before", "unassessed"]
+    before = attach(client, role="before", state="clean", commit_id=MAIN)
+    old = attach(client, role="after", state="clean", commit_id=A, before_id=before)
+    video = attach(client, role="after", state="clean", commit_id=A, name="refresh.webm")
+    assert summary()["gaps"] == [
+        dict(reason="different", files=[old, video], criteria=[], detail=""),
+        dict(reason="unassessed", files=[], criteria=[1], detail=""),
+    ]
+    current = attach(client, role="after", state="clean", commit_id=B, before_id=before)
+    report = dict(ticket_round=1, target_commit=B, criterion_id=1, version=1, result="demonstrated",
+                  explanation="Checked the screen.")
+    post(client, REPORT, **report, file_ids=[video])
+    assert summary()["gaps"] == [dict(reason="different", files=[video], criteria=[1], detail="")]
+    post(client, ROUTE + "/reuse", evidence_id=video, target_commit=B, reason="Only the tests changed.")
+    assert summary()["gaps"] == [] and summary()["reused"] == [video]
+    initial = activity()
+    post(client, REPORT, **report)
+    assert summary()["gaps"] == [dict(reason="unsupported", files=[], criteria=[1], detail="")]
+    post(client, REPORT, **report, file_ids=[current])
+    assert not summary()["gaps"] and activity() == initial
+    with factory.store.write() as conn:
+        conn.execute("UPDATE changes SET head_commit = ?", (MAIN,))
+    assert summary()["scope"] == "unknown" and summary()["reused"] == []
+    assert [g["reason"] for g in summary()["gaps"]] == ["different", "unassessed"]
+
+
+def test_historical_ticket_with_unclassified_file_has_no_new_warning(factory):
+    factory.attach("after.png", "A visual result on main.")
+    with factory.store.write() as conn:
+        conn.execute("DELETE FROM evidence_details")
+        conn.execute("UPDATE tickets SET state = 'done'")
+    ticket = factory.web.get(f"/api/tickets/{factory.ticket_id}").json()["ticket"]
+    assert "review" not in ticket["evidence"][0] and ticket["evidence_summary"] is None

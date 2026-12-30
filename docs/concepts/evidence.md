@@ -2,6 +2,8 @@
 title: Evidence
 terms:
   - Evidence
+  - Evidence scope
+  - Evidence gap
   - Assessment
   - Baseline
   - Comparison
@@ -9,6 +11,9 @@ terms:
   - Evidence browser
   - Upload token
 covers:
+  - console/src/components/evidence-summary.tsx
+  - engine/factory/work.py
+  - engine/factory/store/migrations/040_evidence_scope.sql
   - console/src/bench/preview.tsx
   - engine/factory/designs.py
   - engine/factory/store/migrations/039_agreed_designs.sql
@@ -355,6 +360,45 @@ factory criteria report --round 1 --target none --id 3 --version 1 --result unve
 
 These details stay private. The pull request still includes the usual files and captions.
 Keep private words out of both and out of the change description.
+
+### Evidence gaps
+
+An **evidence gap** tells you what the agent still hasn’t shown for the revision in front
+of you. For example, all three checks can pass while large text remains unverified. Tap
+the linked title to reach its row. A reason shared by several items appears once, with
+a link to each. A file link opens **Evidence** at that file, expanding **Earlier evidence**
+when needed. If the picture is missing, **What we built** takes you to the empty group.
+
+**Evidence scope** is the agent’s description of the kind of work it is reporting. The
+agent can use `factory report --scope` with an optional private `--explanation`.
+
+| Scope | What to look for |
+| --- | --- |
+| `existing-visual` | An After picture or recording and a linked Before for the screen. A picture and recording of the same scenario can share one comparison. |
+| `new-visual` | An After picture or recording. A new screen needs no Before. |
+| `non-visual` | The explanation, when given, and any reported gaps. No picture is expected. |
+| `not-applicable` | A reason is required, for example a correction to glossary wording. Reported gaps still appear. |
+| `unknown` or omitted | A quiet note. Foreman draws no conclusion about pictures or completeness from file names, captions or the report text. |
+
+A demonstrated item needs a linked result unless the agent explains why evidence does
+not apply to the item or the work. Design references and Before files never count as
+results. When the only support is from a different revision, an earlier round, a changed
+copy or an unknown version, the summary explains the limitation. Expand a reused file
+to see why the agent says its original capture still applies. Its source stays visible.
+
+Before a change opens there is no target revision. A push, a new assessment or a new
+file can change the summary. A current result clears the limitation it addresses. Attach
+it to the assessment to support that particular claim. An unassessed row still needs
+its own report. Without a breakdown Foreman creates no rows. Old tickets with unlabelled
+files keep their original review.
+
+`POST /session-api/report` accepts optional `scope` and `explanation` alongside `words`
+and `done`. The explanation can be up to 2,000 characters after trimming. Migration 040
+stores each declaration by report, ticket round and revision, including a null target
+before opening. The latest report for that round and revision supplies the scope.
+Only the words go to the issue. The signed-in Console reads **evidence_summary** with
+the ticket, including the reasons, affected criterion and file IDs, and reused file IDs.
+The summary has no effect on checks, approval, merging or which work runs next.
 
 ### On the pull request
 

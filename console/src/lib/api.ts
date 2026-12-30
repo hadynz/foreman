@@ -250,6 +250,15 @@ export type Criterion = {
   id: number; version: number; wording: string; source_ref: string; source_words: string;
   authority: "owner" | "confirmed" | "proposed"; created_at: string; assessment: Assessment | null;
 };
+export type EvidenceGap = {
+  reason: "missing_visual" | "missing_before" | "unsupported" | "unassessed" | "unverified"
+    | "partly_demonstrated" | "reported_gap" | "different" | "changed" | "unknown" | "earlier_round" | "no_target";
+  detail: string; criteria: number[]; files: number[];
+};
+export type EvidenceSummary = {
+  scope: "unknown" | "existing-visual" | "new-visual" | "non-visual" | "not-applicable";
+  explanation: string; gaps: EvidenceGap[]; reused: number[];
+};
 export type CriteriaReview = {
   ticket_round: number; target_commit: string | null; criteria: Criterion[];
   earlier_versions: Omit<Criterion, "assessment">[];
@@ -267,6 +276,7 @@ export type Ticket = TicketRow & TicketChoice & {
   last_word: { body: string; at: string } | null;
   evidence: Evidence[];
   criteria_review?: CriteriaReview;
+  evidence_summary?: EvidenceSummary | null;
   designs?: Design[];
   choices: Choice[];
   repo: string | null; repo_id: number | null;

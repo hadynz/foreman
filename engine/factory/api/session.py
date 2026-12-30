@@ -25,6 +25,8 @@ class AskBody(BaseModel):
 class ReportBody(BaseModel):
     words: str
     done: bool = False
+    scope: evidence.Scope | None = None
+    explanation: str = ""
 
 
 class ChangeBody(BaseModel):
@@ -140,7 +142,7 @@ def mount(web: FastAPI, engine: Engine) -> Callable[[Request], sqlite3.Row]:
     async def report(body: ReportBody, request: Request):
         session = session_of(request)
         unopened = body.done and await sessions.unopened(engine, session)
-        sessions.report(store, session, body.words, body.done, unopened)
+        sessions.report(store, session, body.words, body.done, unopened, scope=body.scope, explanation=body.explanation)
         return {"message": "Reported done. End your turn now." if body.done else "Reported."}
 
     @web.post("/session-api/change")

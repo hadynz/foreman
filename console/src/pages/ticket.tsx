@@ -40,6 +40,7 @@ import {
   CriteriaTable, earlierReports, hasEarlier, ReviewTabs, ReviewWording, useReviewFiles,
   type ReviewFiles, type ReviewPage,
 } from "../components/criteria-review";
+import { EvidenceSummary } from "../components/evidence-summary";
 import { EvidenceVersion } from "../components/evidence-version";
 import { useEvidenceViewer } from "../components/evidence-viewer";
 import { type Comparison, type GalleryEntry, comparisonKind, distinctFiles, evidenceEntries, historical, isViewable, leadEvidence, rank, sourceLabel, unclassified } from "../lib/evidence";
@@ -220,7 +221,8 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
   };
   const hasPreviews = !!Previews && (ticket.previews.length > 0 || !!ticket.designs?.[0]?.preview_id);
   // Whether the page offers Start now, and may press it: the same test as the Start button further down.
-  const hasEvidence = attachments.length > 0 || !!designs?.length || !!review?.history.length || !!review?.earlier_versions.length;
+  const missingVisual = ticket.evidence_summary?.gaps.some(g => g.reason === "missing_visual");
+  const hasEvidence = missingVisual || attachments.length > 0 || !!designs?.length || !!review?.history.length || !!review?.earlier_versions.length;
   const startable = !heldForPrototype && (ticket.state === "draft" || stopped);
   const openChoices = ticket.choices.some((c) => c.state === "open");
   const done = ticket.state === "done" && ticket.kind !== "review" && ticket.kind !== "idea";
@@ -310,8 +312,21 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
       history.scrollIntoView({ block: "start" });
     });
   };
+  const summary = <EvidenceSummary ticket={ticket} visit={(next, selector) => {
+    if (tabbed) setPage(next);
+    requestAnimationFrame(() => {
+      const panel = document.getElementById(next === "Criteria" ? "review-panel" : "ticket-evidence");
+      const target = panel?.querySelector<HTMLElement>(selector);
+      if (!target) return;
+      for (let node = target.parentElement; node; node = node.parentElement) {
+        if (node instanceof HTMLDetailsElement) node.open = true;
+      }
+      target.focus({ preventScroll: true });
+      target.scrollIntoView({ block: "center" });
+    });
+  }} />;
   const evidenceSection = (
-    <EvidenceSection items={attachments} designs={designs} round={ticket.round} revision={newRevision}
+    <EvidenceSection items={attachments} designs={designs} round={ticket.round} missingVisual={missingVisual} revision={newRevision}
       request={shown && onTheWeb(shown.url) ? shown.url : undefined} compact
       reports={review && earlierReports(review, files)} reviewFiles={tabbed ? files : undefined} />
   );
@@ -444,6 +459,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
                 )}
                 {trial && <TrialBuildPanel trial={trial} />}
                 {!tabbed && !question && shown && <CheckSummary change={shown} />}
+                {!tabbed && summary}
                 {!tabbed && !question && ticket.evidence.length > 0 && <EvidencePreview items={attachments} designs={designs} revision={newRevision} />}
                 {!tabbed && (shown || hasEvidence || review) && (
                   <div className="flex flex-wrap gap-x-4 text-sm font-medium text-primary">
@@ -522,6 +538,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
               <div id="ticket-review" className="scroll-mt-14">
                 {tabbed && <ReviewTabs page={page} select={selectPage} ticket={ticket} count={review.criteria.length}
                   revision={newRevision} summary={shown && <CheckSummary change={shown} />} />}
+                {tabbed && summary}
                 <div id="review-panel" role={tabbed ? "tabpanel" : undefined} tabIndex={tabbed ? 0 : undefined}
                      aria-labelledby={tabbed ? "review-" + (page === "wording" ? "Criteria" : page) : undefined}>
                   {page === "wording" ? (
@@ -531,7 +548,9 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
                       hasPast={hasEarlier(review, attachments, designs)} />
                   ) : page === "Evidence" ? (
                     <div id="ticket-evidence" className="min-w-0 p-3">
-                      {!attachments.length && !designs?.length && <p className="text-sm text-muted-foreground">No evidence attached.</p>}
+                      {!attachments.length && !designs?.length && !missingVisual && (
+                        <p className="text-sm text-muted-foreground">No evidence attached.</p>
+                      )}
                       {hasEvidence && evidenceSection}
                     </div>
                   ) : (
@@ -1159,7 +1178,8 @@ function Decision({ design, earlier = false }: { design: Design; earlier?: boole
 }
 
 /** Group the existing gallery without changing viewer order, even for a shared Before. */
-export function EvidenceSection({ items, request, compact, revision, designs = [], round, reports = [], reviewFiles }: {
+export function EvidenceSection({ items, request, compact, revision, designs = [], round, reports = [], reviewFiles, missingVisual }: {
+  missingVisual?: boolean;
   reports?: ReturnType<typeof earlierReports>; reviewFiles?: ReviewFiles;
   items: Evidence[]; request?: string; compact?: boolean; revision?: string; designs?: Design[]; round?: number;
 }) {
@@ -1175,9 +1195,11 @@ export function EvidenceSection({ items, request, compact, revision, designs = [
   for (const design of designs) {
     if (design !== current) past.push({ at: design.created_at, key: "d" + design.id, row: <Decision design={design} earlier /> });
   }
+  const destination = "scroll-mt-32 focus:bg-primary/5 focus:outline-2 focus:-outline-offset-2 focus:outline-primary";
   function fileRow({ item, comparison, design }: GalleryEntry) {
     if (reviewFiles) return (
-      <div role="listitem" key={item.id} className="grid grid-cols-[32%_39%_29%] items-start border-t border-border py-2 text-[13px] [overflow-wrap:anywhere]">
+      <div role="listitem" key={item.id} data-file={item.id} tabIndex={-1}
+           className={cn(destination, "grid grid-cols-[32%_39%_29%] items-start border-t border-border py-2 text-[13px] [overflow-wrap:anywhere]")}>
         <div className="pr-2">
           <strong>{item.review?.scenario || item.caption || item.name}</strong>
           {item.review?.scenario && item.caption && <p className="text-xs">{item.caption}</p>}
@@ -1194,7 +1216,7 @@ export function EvidenceSection({ items, request, compact, revision, designs = [
     );
     const i = positions.get(item.id) ?? -1;
     return (
-      <div key={item.id} role="listitem" className="min-w-0">
+      <div key={item.id} role="listitem" data-file={item.id} tabIndex={-1} className={cn(destination, "min-w-0")}>
         {comparison ? <ComparisonCard pair={comparison} onOpen={trigger => open(i, trigger)} /> :
           !isViewable(item) ? <EvidenceLink item={item} /> : (
               <Panel className="relative overflow-hidden">
@@ -1245,7 +1267,7 @@ export function EvidenceSection({ items, request, compact, revision, designs = [
   return (
     <>
       {!compact && <SectionHeader title="Evidence" count={distinctFiles(items).length} />}
-      {current && !items.length && <p className="mb-2 text-sm text-muted-foreground">No implementation attached.</p>}
+      {current && !items.length && !missingVisual && <p className="mb-2 text-sm text-muted-foreground">No implementation attached.</p>}
       {earlierIds.size > 0 && <p className="mb-2 text-xs text-muted-foreground">
         {liveIds.size} active · {earlierIds.size} earlier
       </p>}
@@ -1257,9 +1279,11 @@ export function EvidenceSection({ items, request, compact, revision, designs = [
           <h3 className="font-semibold">What we agreed</h3>
           <Decision key={current.id} design={current} />
         </section>}
-        {active.map((entries, i) => entries.length > 0 && (
-          <section key={groups[i]} className="grid min-w-0 gap-2 py-3 first:pt-0">
+        {active.map((entries, i) => (entries.length > 0 || (i === 0 && missingVisual)) && (
+          <section key={groups[i]} data-built={i === 0 || undefined} tabIndex={i === 0 ? -1 : undefined}
+                   className={cn(destination, "grid min-w-0 gap-2 py-3 first:pt-0")}>
             <h3 className={cn("font-semibold", reviewFiles && "bg-background py-1 text-sm")}>{groups[i]}</h3>
+            {i === 0 && missingVisual && <p className="text-sm text-muted-foreground">No implementation picture or recording attached.</p>}
             {entries.map(fileRow)}
           </section>
         ))}

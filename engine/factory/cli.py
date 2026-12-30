@@ -355,7 +355,12 @@ def _criteria_write(args: argparse.Namespace) -> None:
 
 
 def _report(args: argparse.Namespace) -> None:
-    print(_call("POST", "/session-api/report", {"words": args.words, "done": args.done})["message"])
+    body = {"words": args.words, "done": args.done}
+    if args.scope:
+        body["scope"] = args.scope
+    if args.explanation:
+        body["explanation"] = args.explanation
+    print(_call("POST", "/session-api/report", body)["message"])
 
 
 def _change_open(args: argparse.Namespace) -> None:
@@ -775,6 +780,9 @@ def parser() -> argparse.ArgumentParser:
         action="store_true",
         help="the work is finished: its change is open, or it is a follow-up that needs none",
     )
+    report.add_argument("--scope", choices=("existing-visual", "new-visual", "non-visual", "not-applicable", "unknown"),
+                        help="private evidence scope for the current revision (default: unknown)")
+    report.add_argument("--explanation", help="private reason for this scope, required for not-applicable")
     report.set_defaults(run=_report)
 
     change = commands.add_parser("change", help="open the change for your branch")

@@ -61,7 +61,9 @@ factory watches the change's checks and merges it when they pass, or waits for y
 The agent can also [assess each criterion](evidence.md#assessments) privately. Changes to
 that list or its reports tell the Console to refresh the ticket. The ticket also refreshes
 when you confirm or clear an agreed design, or the agent links a picture to a prototype.
-These updates leave the checks, approval and merge decision unchanged.
+The Console refreshes [evidence gaps](evidence.md#evidence-gaps) when the agent
+reports the scope, supplies evidence or assesses a criterion. A gap can remain beside
+passing checks. These updates leave the checks, approval and merge decision unchanged.
 
 The parts:
 
