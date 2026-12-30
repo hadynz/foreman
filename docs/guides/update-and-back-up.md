@@ -310,6 +310,9 @@ The archive `factory-data.tgz` is written to the folder you ran the commands in.
 store, the credentials you gave the factory, its SSH key, and the working copies.
 It also keeps the evidence files and their capture details. Updates preserve the original IDs
 and links. Files attached before capture details were introduced stay unclassified.
+The store keeps [evidence scope and explanations](../concepts/evidence.md#evidence-gaps)
+with each report’s ticket round and revision. Updates leave earlier reports without
+a declared scope. You do not need to add pictures to old tickets.
 The store keeps [agreed designs](../concepts/ideas-and-prototypes.md#choose-the-agreed-design),
 their adjustments and the links to implementation pictures. An update leaves older
 prototype selections as preferences. Only an explicit confirmation records an agreement.
