@@ -13,6 +13,7 @@ covers:
   - engine/factory/designs.py
   - engine/factory/store/migrations/039_agreed_designs.sql
   - console/src/components/evidence-comparison.tsx
+  - console/src/components/criteria-review.tsx
   - console/src/lib/evidence.ts
   - engine/factory/modules/github/uploads.py
   - engine/factory/evidence.py
@@ -45,8 +46,11 @@ You see evidence in two places:
 - under **Evidence** on the ticket's page in the Console, with a preview on the ticket’s Bench card
 - in the text of the ticket's pull request, under the heading Evidence.
 
-On the ticket, open **Evidence**. Choose **Compare** to see a linked pair. For a single file,
-tap a picture or press **Full screen** on a recording. Swipe sideways from a single file or use
+On a ticket with named criteria, open a file directly from its row in **Criteria**.
+Choose **Compare** for a linked pair, **Design** for an agreed snapshot beside the build,
+**Recording** for playback or **Output** for plain text. The **Evidence** tab groups all
+attachments, including those that no row cites. In the compact review, open **View all
+evidence**, then tap a picture or press **Full screen** on a recording. Swipe sideways from a single file or use
 the arrow keys to move through the gallery. Tap a single picture to show or hide its caption.
 Back, Escape and the cross return you to the item you opened.
 
@@ -141,7 +145,10 @@ Open **Evidence** to see the groups that have something to show.
 - **How we checked it** holds verification files, including links to command output.
   Files without a role keep their **Unclassified** label.
 
-Open **Earlier evidence** for superseded results and earlier references, newest first.
+Choose **Earlier evidence** below the criteria to open the history in **Evidence**.
+One list holds superseded reports, previous wording, files and earlier references, newest
+first. A report keeps its own round and revision. Opening a file and returning with Back
+or Close keeps you on the same tab and control.
 A reused recording and a baseline still in use stay visible. Four active attachments and
 two earlier pictures count as six files. A pair and two design references add none.
 
@@ -176,7 +183,7 @@ to move to another gallery entry.
 ### Which revision a result shows
 
 **Freshness** tells you how the agent's reported capture relates to the revision you are
-reviewing. Read the label under the preview or open **View all evidence**. In the full-screen
+reviewing. Read the label in the row or open **Evidence**. In the full-screen
 viewer, tap a single picture for its caption. A comparison shows both captions and labels. The short versions identify commits. Foreman compares
 the full IDs. The labels describe After files and verification output independently of checks.
 
@@ -293,6 +300,17 @@ its capture details and any separate record of reuse alone.
 An **assessment** records what the agent demonstrated for one
 [acceptance criterion](tickets.md#acceptance-criteria), what it saw and what remains
 unchecked. Checks and approval still decide whether the change can merge.
+
+The **Criteria** tab counts current items. Another push can change all the results without
+adding a row. **Demonstrated**, **Partly demonstrated** and **Unverified** are the agent’s
+words for the version shown. **Unassessed** means there is no report for this wording,
+round and revision. A previous claim can appear below it with its original version.
+An earlier file alone cannot show what happened on the new revision.
+
+Read across to **Evidence**. A matching file comes first, then explained reuse, then
+older or uncertain files with their limitations. Open a reused recording to read the
+agent's reason. A file cited in several rows counts once in the tab. **Checks** counts
+the code host’s checks separately.
 
 For example, the agent can show that all three books kept their order, cite a recording
 and command output, and separately mark large text unverified because it had no device.

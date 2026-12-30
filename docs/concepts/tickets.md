@@ -10,6 +10,8 @@ terms:
   - Notification
 covers:
   - console/src/pages/ticket.tsx
+  - console/src/components/criteria-review.tsx
+  - console/src/lib/use-ticket.ts
   - console/src/pages/tickets.tsx
   - console/src/pages/agents.tsx
   - console/src/components/work-list.tsx
@@ -133,8 +135,15 @@ So each fact has one writer:
 
 An **acceptance criterion** identifies one part of what you want. You can keep writing
 **What done looks like** as ordinary text, or leave it empty. Foreman never splits that
-text into requirements. The separate, ordered list is optional. It is available through
-the private Console API and the ticket's running session.
+text into requirements. The separate, ordered list is optional. On the ticket, choose
+**Review wording** to read the original alongside the list. On a phone the original
+appears first. If the list is empty, use **Add criterion** to start one.
+
+- Choose **Confirm** to accept a proposed item as written.
+- Choose **Correct** and **Save wording** to change one item. Your new words become a
+  private clarification. A correction needs a fresh assessment. Find the old wording
+  and its result under **Earlier evidence**.
+- Choose **Done** to return to the review. Each item saves separately.
 
 The agent can propose an item and [assess it](evidence.md#assessments) straight away.
 A proposal stays labelled as such until you confirm or correct it. Confirming the same
@@ -144,7 +153,7 @@ to the ticket or its issue removes a quoted passage, the items relying on that q
 move to history. Other quotes can still stand. Restoring text never revives old claims.
 
 Saving a criterion leaves the ticket, approval choice, issue and comments alone. It
-doesn't wake the agent. To ask for different work, still send a comment. Reopening the
+doesn't wake the agent. Use **Ask for a change** on an open change to send the agent back. Reopening the
 same ticket keeps its criteria and requires fresh assessments. A linked new ticket
 starts with its own empty list and no evidence.
 
@@ -381,6 +390,14 @@ The count includes each attachment once, even when two results share a Before.
 A new round keeps earlier files in the list. Comparisons use a baseline from the same round.
 A separate follow-up ticket has its own attachments.
 
+When the ticket has named criteria, **Criteria** opens first. Read one row per current
+item in your order. **Agent says** gives the [assessment](evidence.md#assessments) and
+its revision. Open the files in that row or switch to **Evidence** for every attachment.
+**Checks** gives the change description, individual results and any verification message.
+The revision and tabs stay visible as you scroll through the review.
+
+Without a list, the compact update keeps the original words under **Ticket details**.
+Choose **View all evidence** for the attachments or **Change and checks** for check results.
 The agent's update favours a result matching the change, then one with explained reuse.
 Open **Evidence** to [compare the agreed design with the build](evidence.md#review-the-design).
 Open **Earlier evidence** for earlier results and design decisions. For output alone, look
@@ -388,9 +405,9 @@ for a link to the result. Before the change opens, a result shows its capture st
 it opens, check the versions below the caption. **Agent confirmed reuse** keeps the original
 version visible with the agent's reason. A new revision ends that reuse, including when
 Foreman brings the branch up to date with main.
-Choose **View all evidence** for every attachment and **Change and checks** for the full
-description and check results. If the change needs your approval, choose **Approve and merge**
-and confirm, or **Ask for a change** to send the agent back. The ticket's card on the Bench
+If the change needs your approval, choose **Approve and merge** and check the revision
+in the confirmation. A push closes the previous prompt. To send the agent back instead,
+choose **Ask for a change**. The ticket's card on the Bench
 uses the same preference and counts each attached file once, including earlier files.
 
 The latest update identifies the revision when results are missing, unreadable or from another

@@ -1422,6 +1422,8 @@ def ticket_view(conn: sqlite3.Connection, ticket_id: int, engine=None, *, privat
     last = next((c for c in reversed(ticket["comments"]) if c["who"] == "agent"), None)
     ticket["last_word"] = {"body": last["body"], "at": last["created_at"]} if last else None
     ticket["evidence"] = evidence.listing(conn, ticket_id, private=private_evidence)
+    if private_evidence and engine is not None:
+        ticket["criteria_review"] = criteria.ticket_review(conn, ticket_id)
     if private_evidence and modules.enabled(conn, "ideas"):
         ticket["designs"] = designs.decisions(conn, ticket_id)
     ticket["choices"] = choices(conn, ticket_id)

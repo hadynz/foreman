@@ -70,7 +70,7 @@ export function useTicket(id: number, onSignedOut: () => void) {
       show(n, answer);
       if (shown.current === n) await Promise.all(answer.sessions.map(more));
     } catch (e) {
-      if (!open.current) return;
+      if (!open.current || n < shown.current) return;
       if (notSignedIn(e)) return onSignedOut();
       if (e instanceof ApiError && (e.code === "module_off" || e.code === "module_missing") && n >= shown.current) {
         shown.current = n;
