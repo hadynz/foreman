@@ -122,3 +122,41 @@ test("a draft's actions sheet starts it, and a done ticket's sheet leads to its 
     await page.getByRole("link", { name: new RegExp(title) }).waitFor();
   }
 });
+
+test("Reopen puts the cursor in the box even when the page draws the box late", async (t) => {
+  const { engine, browser } = await startJourney(t, { FACTORY_DEV: "1" });
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const post = async (path, data) => {
+    const response = await page.request.post(engine.base + path, { headers: { "X-Factory-Request": "1" }, data });
+    assert.ok(response.ok(), path + " " + response.status());
+    return response.json();
+  };
+  await post("/api/setup/claim", {
+    name: "Sam", password: "a long enough password",
+    code: await engine.until("setup code", engine.setupCode),
+  });
+  const { projects: [project] } = await post("/api/projects", { repos: ["garden-shop"] });
+  const { ticket } = await post("/api/tickets", {
+    project_id: project.id, title: "Fix the footer link", start: true, wanted: "The footer's contact link is broken.",
+  });
+  // React draws a change in a task of its own, posted through a MessageChannel. On a busy machine that task can come
+  // after the next frame. Holding it back here makes that happen every time.
+  await page.addInitScript(() => {
+    const post = MessagePort.prototype.postMessage;
+    MessagePort.prototype.postMessage = function (...args) {
+      if (window.drawLate) setTimeout(() => post.apply(this, args), 300);
+      else post.apply(this, args);
+    };
+  });
+  await page.goto(engine.base + "/tickets/" + ticket.id);
+  await page.locator("[data-page-scroll] > div.sticky").getByText("Done", { exact: true }).waitFor({ timeout: 60_000 });
+
+  await page.getByRole("button", { name: "Follow up", exact: true }).click();
+  const menu = page.getByRole("menu", { name: "Follow up" });
+  await menu.getByRole("menuitem", { name: /Reopen this ticket/ }).waitFor();
+  await page.evaluate(() => { window.drawLate = true; });
+  await menu.getByRole("menuitem", { name: /Reopen this ticket/ }).click();
+  const box = page.getByLabel("Say what to change");
+  await page.waitForFunction(() => document.activeElement?.tagName === "TEXTAREA", null, { timeout: 5_000 });
+  assert.equal(await box.evaluate((el) => el === document.activeElement), true);
+});
