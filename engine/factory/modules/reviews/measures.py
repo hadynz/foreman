@@ -1,8 +1,35 @@
-"""Read short observations from review drafts. Never quote prose into the history."""
+"""The private numbers of a suggestion and the limited readings available for older drafts."""
 
+import json
 import re
 
-# A review has no separate measurements field. Only carry recognizable report terms and
+from factory.drafts import ReviewMeasure
+
+
+def recorded(raw: str) -> tuple[list[str], list[str]]:
+    """Show each aim in order, even when two fixes share a name or a number is zero."""
+    items = [ReviewMeasure.model_validate(item) for item in json.loads(raw)]
+    lines, gaps = [], []
+    for index, item in enumerate(items or [ReviewMeasure()], 1):
+        fields = {
+            "measure": item.measure, "unit": item.unit, "baseline": item.baseline,
+            "denominator or time window": item.basis, "target": item.target,
+        }
+        missing = [name for name, value in fields.items() if value is None]
+        label = item.measure or "Measure unknown"
+        if missing:
+            which = f"measure {index} ({label}) " if len(items) > 1 else ""
+            gaps.append(f"{which}missing {', '.join(missing)}")
+        unit = item.unit or "(unit unknown)"
+        baseline = f"{item.baseline} {unit}" if item.baseline is not None else "unknown"
+        op = "" if item.operator == "=" else item.operator + " "
+        target = f"{op}{item.target} {unit}" if item.target is not None else "unknown"
+        basis = item.basis or "denominator or time window unknown"
+        lines.append(f"{label} — baseline {baseline}, target {target}, {basis}")
+    return lines, gaps
+
+
+# For older drafts without a private record, only carry recognizable report terms and
 # quantities, never arbitrary text that happened to precede a colon (or a log excerpt).
 _WORDS = set("""
     agent agents approval approvals attempt attempts average build builds cache cached change changes

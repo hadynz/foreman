@@ -19,6 +19,8 @@ covers:
   - engine/factory/routing_report.py
   - console/src/pages/routing-report.tsx
   - engine/factory/modules/reviews/
+  - engine/factory/prompts/review.md
+  - engine/factory/store/migrations/042_review_measures.sql
 ---
 
 # Accounts and usage
@@ -290,11 +292,23 @@ turns without usage reports. Pending and unavailable mean the count is unknown.
    from this report. A start is a ticket's first move to Working. Resuming a ticket that was
    already underway does not count.
 
-   A suggestion can have several starting values. For example, under **What we saw**,
-   separate lines can say `Check retries: 3 of 12 runs` and `Local test time: 18m 40s across 8 tickets`.
-   A named **Measure** can also have a **Baseline** on the next line. The history carries
-   only short, recognized factory terms and numeric readings. It leaves missing or unclear
-   measures, starting values and denominators unknown. A target alone supplies no starting value.
+   **Too early to compare** means fewer than three later starts or less than 24 hours
+   since completion. The report gives elapsed time and how much longer to wait or how many
+   more starts are needed. Reaching both thresholds allows a comparison. It does not tell
+   you whether the fix worked.
+
+   The reviewer saves a private record with each new suggestion. Each fix in a group can
+   have its own measure, unit, starting value, denominator or time window, and target.
+   For example, retries might start at 3 per 12 runs with a target of 0, while the same
+   ticket aims to cut median wait from 8 minutes to 4 over a day. The record stays out of
+   issue and change text.
+
+   **What earlier reviews suggested** counts a new completed ticket once, even for a group.
+   It lists missing fields and says how many of these tickets have every measure intact.
+   A ticket can have all its numbers while it is still too early to compare.
+   Older drafts stay outside this count. For those, the report can still read explicit
+   observations such as `Check retries: 3 of 12 runs` under **What we saw**.
+   Missing readings stay unknown. A title or target never supplies a starting value.
 
    What was not kept is said to be not recorded, so it is never shown as 0. A change merged
    before this version has no size, and a run of checks before it has no time, commit or trigger for each
