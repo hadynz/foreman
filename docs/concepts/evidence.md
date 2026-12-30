@@ -349,7 +349,9 @@ An earlier file alone cannot show what happened on the new revision.
 Read across to **Evidence**. A matching file comes first, then explained reuse, then
 older or uncertain files with their limitations. Open a reused recording to read the
 agent's reason. A file cited in several rows counts once in the tab. **Checks** counts
-the code host’s checks separately.
+the code host’s checks separately. **Retry verification** checks the same revision
+again. Its evidence and your review stay in place. If the revision changes, review the
+new results and evidence labels before approving.
 
 For example, the agent can show that all three books kept their order, cite a recording
 and command output, and separately mark large text unverified because it had no device.

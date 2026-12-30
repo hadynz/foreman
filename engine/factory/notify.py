@@ -25,6 +25,7 @@ KINDS = {
     "question": "An agent asks you something",
     "choice": "An agent left you a choice",
     "approval": "A change waits for your approval",
+    "verification": "Verification is on hold in Checks",
     "stopped": "A session stopped and needs you",
     "merged": "A change merged",
     "limit": "An account hit its usage limit",

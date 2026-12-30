@@ -83,8 +83,52 @@ def latest(conn: sqlite3.Connection, change_id: int, commit: str) -> sqlite3.Row
 def message(row: sqlite3.Row) -> str:
     if row["decision"] == "retry":
         return f"{row['reason']} Retrying ({row['attempt']} of {LIMIT})."
+    if row["decision"] == "hold":
+        return f"{row['reason']} Verification is on hold after {row['attempt']} attempts."
     if row["decision"] == "stop":
         return f"{row['reason']} Check the code host, then press Start to try again."
     if row["decision"] == "repair":
         return f"{CONFLICT} Sent back to the agent to resolve."
     return row["reason"]
+
+
+def held(last: sqlite3.Row | None, phase: int) -> bool:
+    return bool(last and last["phase_id"] == phase and last["decision"] == "hold")
+
+
+def recovery(conn: sqlite3.Connection, ticket_id: int, last: sqlite3.Row | None) -> dict | None:
+    """Current hold or its outcome, with observations for this revision only."""
+    if not last:
+        return None
+    phase = conn.execute("SELECT max(id) FROM ticket_phases WHERE ticket_id = ?", (ticket_id,)).fetchone()[0]
+    if last["phase_id"] != phase or last["decision"] not in ("hold", "resume", "retry", "approval", "reported"):
+        return None
+    rows = conn.execute(
+        "SELECT * FROM verifications WHERE change_id = ? AND head_commit = ? "
+        "AND decision IN ('hold', 'resume', 'approval') ORDER BY id DESC LIMIT 8",
+        (last["change_id"], last["head_commit"]),
+    ).fetchall()
+    # An approval in a new phase ends a recovery. Do not show older holds on a later check round.
+    check_phase = phase
+    if last["decision"] == "approval":
+        check_phase = conn.execute(
+            "SELECT max(id) FROM ticket_phases WHERE ticket_id = ? AND id < ?", (ticket_id, phase)
+        ).fetchone()[0]
+    if not any(r["decision"] == "hold" and r["phase_id"] == check_phase for r in rows):
+        return None
+    previous = conn.execute(
+        "SELECT main_commit FROM verifications WHERE change_id = ? AND head_commit = ? AND decision = 'approval' "
+        "AND phase_id < ? ORDER BY id DESC LIMIT 1", (last["change_id"], last["head_commit"], check_phase)
+    ).fetchone()
+    # Requesting another read is not itself an observation. Keep the last known result until it arrives.
+    seen = rows[1] if last["decision"] == "resume" else last
+    return {
+        "hold": last["id"] if held(last, phase) else None,
+        "checked_at": seen["at"],
+        "main": seen["main_commit"],
+        "previous_main": previous["main_commit"] if previous else "",
+        "history": [
+            {"at": r["at"], "decision": r["decision"], "reason": r["reason"], "main": r["main_commit"]}
+            for r in rows
+        ],
+    }

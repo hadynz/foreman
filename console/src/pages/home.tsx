@@ -118,6 +118,7 @@ export function ByStage({ signed }: { signed: Signed }) {
 /* What kind of thing waits, the colour of its dot, and what pressing its row does. */
 const KINDS: Record<NeedsYou["kind"], { label: string; tone: Tone; does: string }> = {
   question: { label: "Question", tone: "warning", does: "Answer" },
+  verification: { label: "Verification on hold", tone: "warning", does: "Open" },
   stopped: { label: "Stopped", tone: "destructive", does: "Open" },
   draft: { label: "Draft", tone: "secondary", does: "Open" },
   approval: { label: "Approval", tone: "warning", does: "Review" },

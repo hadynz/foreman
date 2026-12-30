@@ -188,6 +188,9 @@ the repository. An agent cannot change what it says.
 1. Foreman checks for conflicts with the current main branch before asking you and while
    you decide. If a conflict appears, it withdraws the request and sends the files in conflict
    back to the agent. The Console shows the change, its evidence and the safety rules it touches.
+   If Foreman cannot establish the result, it withdraws the request and returns to Checks.
+   **Retry verification** reads the open change, its checks and main again. It gives no
+   consent to merge. A different revision needs fresh checks and any required approval.
 2. You approve. The approval is for the commit you saw.
 3. The Engine asks the code host to merge at that exact commit. If the change has moved since,
    the code host refuses, and the newer commit needs your approval again.
