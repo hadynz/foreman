@@ -42,5 +42,14 @@ apt-get install -y --no-install-recommends \
   fonts-freefont-ttf
 rm -rf /var/lib/apt/lists/*
 
+# pnpm, for the Console (`pnpm install`, `pnpm build`, `pnpm test` in console/). The version is the
+# one `packageManager` names in console/package.json: change both together. Only this script is in
+# the image's build, so the version is written here, not read from there. It goes under /usr/local,
+# beside the workbench's own node and npm, so that `pnpm` is on every session's path.
+PNPM_VERSION=12.26.0
+npm install --global --prefix /usr/local --cache /tmp/setup-npm-cache --no-fund --no-audit "pnpm@${PNPM_VERSION}"
+rm -rf /tmp/setup-npm-cache
+test "$(pnpm --version)" = "$PNPM_VERSION"
+
 ssh-keygen -q -t ed25519 -N "" -C check -f /tmp/setup-check-key
 rm -f /tmp/setup-check-key /tmp/setup-check-key.pub
