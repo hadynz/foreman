@@ -548,7 +548,9 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
                       hasPast={hasEarlier(review, attachments, designs)} />
                   ) : page === "Evidence" ? (
                     <div id="ticket-evidence" className="min-w-0 p-3">
-                      {!hasEvidence && <p className="text-sm text-muted-foreground">No evidence attached.</p>}
+                      {!attachments.length && !designs?.length && !missingVisual && (
+                        <p className="text-sm text-muted-foreground">No evidence attached.</p>
+                      )}
                       {hasEvidence && evidenceSection}
                     </div>
                   ) : (
