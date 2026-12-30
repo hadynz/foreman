@@ -40,7 +40,7 @@ factory ticket picture --to FILE number
 File one piece of work, other than this ticket's own, as a draft ticket the owner can start.
 
 ```
-factory ticket draft --title WORDS --wanted-file FILE [--done-when-file FILE] [--depends-on KEY] [--project NAME] [--repo NAME]
+factory ticket draft --title WORDS --wanted-file FILE [--done-when-file FILE] [--depends-on KEY] [--project NAME] [--repo NAME] [--measures-file FILE]
 ```
 
 | Word or flag | What it is |
@@ -51,6 +51,7 @@ factory ticket draft --title WORDS --wanted-file FILE [--done-when-file FILE] [-
 | `--depends-on KEY` | The key of an earlier draft this one builds on |
 | `--project NAME` | In a run review: the name of the project the ticket is for |
 | `--repo NAME` | The repository of the project that the ticket works in, when the project has several |
+| `--measures-file FILE` | In a run review: a private JSON list of measures, one per fix |
 
 Refused when the session's ticket is a ticket to ship: `factory ticket draft --project`. *--project is for a run review. A draft goes in this ticket's own project.*
 

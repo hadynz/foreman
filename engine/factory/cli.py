@@ -213,6 +213,13 @@ def _ticket_draft(args: argparse.Namespace) -> None:
         "project": args.project,
         "repo": args.repo,
     }
+    if args.measures_file:
+        try:
+            body["measures"] = json.loads(_read(args.measures_file, "the private measures for this suggestion"))
+        except ValueError:
+            sys.exit("factory: write the measures as a JSON list, one object per fix.")
+        if not isinstance(body["measures"], list):
+            sys.exit("factory: --measures-file takes a JSON list, one object per fix.")
     print(_call("POST", "/session-api/draft", body)["message"])
 
 
@@ -675,6 +682,9 @@ def parser() -> argparse.ArgumentParser:
         "--repo",
         metavar="NAME",
         help="the repository of the project that the ticket works in, when the project has several",
+    )
+    draft.add_argument(
+        "--measures-file", metavar="FILE", help="in a run review: a private JSON list of measures, one per fix"
     )
     draft.set_defaults(run=_ticket_draft)
 

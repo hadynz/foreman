@@ -724,9 +724,10 @@ def draft_ticket(
     deps: list[str],
     project: str | None = None,
     repo: str | None = None,
+    measures: list[drafts.ReviewMeasure] | None = None,
 ) -> str:
     with store.write() as conn:
-        return drafts.draft_ticket(conn, session, title, wanted, done_when, deps, project, repo)
+        return drafts.draft_ticket(conn, session, title, wanted, done_when, deps, project, repo, measures)
 
 
 def leave_choice(store: Store, session: sqlite3.Row, question: str, options: list[str]) -> None:

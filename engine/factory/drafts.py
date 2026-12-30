@@ -1,6 +1,10 @@
 """Shared ticket families. Plans, run reviews and tickets being shipped can all file drafts."""
 
+import json
 import sqlite3
+from typing import Literal
+
+from pydantic import BaseModel, Field, StrictFloat, StrictInt, field_validator
 
 from factory import designs, work
 from factory.auth import Refused
@@ -9,6 +13,26 @@ MOST_SUGGESTIONS = 10  # drafts one run review, or one ticket being shipped, may
 MOST_BESIDE = 50  # of a project's other tickets, how many a session is shown
 NO_DRAFTS = "An exploration files no draft tickets: the owner has the idea built when it is ready. Publish a round."
 NO_NAMING = "--project is for a run review. A draft goes in this ticket's own project."
+
+
+class ReviewMeasure(BaseModel, extra="forbid", allow_inf_nan=False, str_strip_whitespace=True):
+    """One aim of a suggestion. Both numbers use the same unit and denominator or time window."""
+
+    measure: str | None = Field(None, max_length=100)
+    unit: str | None = Field(None, max_length=40)
+    baseline: StrictInt | StrictFloat | None = None
+    basis: str | None = Field(None, max_length=100)
+    target: StrictInt | StrictFloat | None = None
+    operator: Literal["<", "<=", "=", ">=", ">"] = "="
+
+    @field_validator("measure", "unit", "basis")
+    @classmethod
+    def label(cls, value: str | None) -> str | None:
+        if not value or value.casefold() == "unknown":
+            return None
+        if not value.isprintable():
+            raise ValueError("Use a short label on one line.")
+        return value
 
 
 def draft_ticket(
@@ -20,6 +44,7 @@ def draft_ticket(
     depends_on: list[str],
     project: str | None = None,
     repo: str | None = None,
+    measures: list[ReviewMeasure] | None = None,
 ) -> str:
     """A planning agent files one piece of work as a draft ticket, in the plan's project. An agent
     shipping a ticket files other work it came across, in its ticket's project. A run review files
@@ -44,6 +69,8 @@ def draft_ticket(
             message += f"The projects are: {allowed}. Got {project!r}."
             raise Refused("no_such_project", message)
         project_id, repo_id = target["id"], None
+    elif measures is not None:
+        raise Refused("not_a_review", "--measures-file is only for a run review.", 409)
     elif project:
         raise Refused("not_a_review", NO_NAMING, 409)
     if plan["kind"] != "plan":  # a plan files as many as its work needs
@@ -79,6 +106,11 @@ def draft_ticket(
         repo_id=repo_id,
         filed_by=f"session {session['id']} of {plan['key']}",
     )
+    if plan["kind"] == "review":
+        conn.execute(
+            "INSERT INTO review_measures (ticket_id, measures) VALUES (?, ?)",
+            (draft_id, json.dumps([item.model_dump() for item in measures or []])),
+        )
     if plan["kind"] == "plan":
         designs.handover(conn, plan["id"], draft_id)
     for key in depends_on:
