@@ -9,6 +9,7 @@ covers:
   - engine/factory/floor.py
   - engine/factory/delivery.py
   - engine/factory/auth.py
+  - engine/factory/variables.py
 ---
 
 # The safety model
@@ -17,8 +18,8 @@ covers:
 
 Four things keep an agent's work safe to leave alone:
 
-1. **Agents hold no credentials.** An agent has no key to your code host, your ticket source or
-   any other computer.
+1. **The factory keeps its own credentials.** It never gives agents its keys to the code host,
+   ticket source or connected machines.
 2. **The push gate.** The **push gate** is the address a session pushes to. It lets through only
    the session's own branch and sends it on to the code host.
 3. **The safety floor.** The **safety floor** is the kinds of change that always need your
@@ -36,10 +37,16 @@ push to refuses that. Nothing depends on the agent behaving.
 
 ## How it works
 
-### No credentials for agents
+### What an agent can read
 
 - A session's container holds its own working copy and the folder of its own account. That
-  account's sign-in is the only credential in it.
+  account’s sign-in lets it use the agent program.
+- Every agent working on a project can read its [environment variables](../guides/project-variables.md).
+  So can code the agent runs. Use throwaway test credentials with limited access. Never give
+  a project production credentials or a key that could bypass the push gate.
+- The store keeps the values with other secrets. A backup contains them too. Keep both private.
+  Foreman tells agents to keep values out of code, commits, comments, evidence and changes.
+  It cannot prevent an agent or a command from printing or sharing them.
 - The agent reaches the factory with the `factory` command and a key that works for one turn.
 - The factory acts on GitHub under its own identity, a GitHub App, and never as you. So "you said
   this" and "an agent said this" can always be told apart.

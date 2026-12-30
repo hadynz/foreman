@@ -36,6 +36,7 @@ from factory import (
     providers,
     routing,
     settings,
+    variables,
     verification,
 )
 from factory.auth import Refused
@@ -330,6 +331,7 @@ def remove_project(conn: sqlite3.Connection, project_id: int) -> None:
         (project_id,),
     ).fetchone():
         raise Refused("project_busy", "Wait for pending pushes and pull requests to finish before removal.", 409)
+    variables.clear(conn, project_id)
     conn.execute("DELETE FROM machine_projects WHERE project_id = ?", (project_id,))
     conn.execute("UPDATE projects SET removed_at = ? WHERE id = ?", (now(), project_id))
 
@@ -442,6 +444,7 @@ def move_repo(conn: sqlite3.Connection, repo_id: int, project_id: int) -> dict:
             left["kept_because"] = f"{stay} ticket{'' if stay == 1 else 's'} still belong to it."
         else:
             conn.execute("DELETE FROM machine_projects WHERE project_id = ?", (left["id"],))
+            variables.clear(conn, left["id"])
             conn.execute("DELETE FROM projects WHERE id = ?", (left["id"],))
             left["removed"] = True
     return {

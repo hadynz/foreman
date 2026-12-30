@@ -114,6 +114,7 @@ class Engine:
                     raise ValueError(f"Duplicate outbox handler {kind}")
                 self.handlers[kind] = functools.partial(handler, self)
         self.tasks: dict[int, asyncio.Task] = {}
+        self.variable_names: dict[int, tuple[str, ...]] = {}  # names available to each running turn
         self.clocks: dict[int, asyncio.Timeout] = {}  # the time limit of each running turn
         self._waits: dict[int, int] = {}  # sessions waiting for a machine, and how many times over
         self._time_left: dict[int, float] = {}  # what was left of a turn's limit when its wait began

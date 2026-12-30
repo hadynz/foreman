@@ -25,6 +25,7 @@ import hashlib
 import json
 import secrets
 import sqlite3
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -44,6 +45,7 @@ from factory import (
     outbox,
     owner_pictures,
     settings,
+    variables,
     work,
 )
 from factory.agents import prices
@@ -192,8 +194,14 @@ def close(
 # --- one turn -----------------------------------------------------------------------------------
 
 
+def _safe_error(message: str, project_env: dict[str, str]) -> str:
+    if any(value and value in message for value in project_env.values()):
+        return "The agent program failed. Its error contained a project value and was withheld."
+    return message
+
+
 def _env(place: Place, key: str, access: GitAccess) -> dict[str, str]:
-    """The whole environment of a turn. Nothing of the Engine's own environment is passed on."""
+    """The base environment before provider and project settings. Nothing inherited from the Engine."""
     return {
         **place.env(),  # the path, with the `factory` command on it, and the home folder, as they are there
         "GIT_TERMINAL_PROMPT": "0",
@@ -260,7 +268,7 @@ async def run_turn(engine: Engine, session_id: int) -> None:
     store = engine.store
     with store.read() as conn:
         session = conn.execute(
-            "SELECT s.*, t.key AS ticket_key, t.round AS ticket_round, t.kind AS ticket_kind, "
+            "SELECT s.*, t.key AS ticket_key, t.round AS ticket_round, t.kind AS ticket_kind, t.project_id, "
             "t.prototype_first, t.kind = 'idea' AND a.ideas = 0 AS project_idea FROM sessions s "
             "JOIN tickets t ON t.id = s.ticket_id JOIN projects a ON a.id = t.project_id WHERE s.id = ?",
             (session_id,),
@@ -272,6 +280,7 @@ async def run_turn(engine: Engine, session_id: int) -> None:
     ended: Ended | None = None
     park = False
     place: Place | None = None
+    project_env: dict[str, str] = {}
     try:
         adapter = engine.adapters[session["agent"]]
         repo, host = engine.repo_and_host(session["repo_id"])
@@ -293,6 +302,13 @@ async def run_turn(engine: Engine, session_id: int) -> None:
         env = _env(place, key, access) | adapter.turn_env(account)
         with store.write() as conn:
             conn.execute("UPDATE sessions SET key_hash = ? WHERE id = ?", (key_hash(key), session_id))
+            # Take one snapshot for the agent and its guide. Setup and git still get only env.
+            project_env = variables.for_turn(conn, session["project_id"], session["ticket_kind"])
+        names = tuple(project_env)
+        if not session["workdir"] or not session["agent_session_id"]:
+            with store.read() as conn:
+                browser = modules.browser_state(engine, session["agent"])
+                first = prompt_of(session) + "\n\n" + guide.facts(conn, session, browser=browser, names=names)
         if session["workdir"]:
             await _use_key(place, workdir, repo, env)
             message = session["pending_message"] or "Carry on."
@@ -309,7 +325,7 @@ async def run_turn(engine: Engine, session_id: int) -> None:
                         "SELECT body FROM ticket_comments WHERE ticket_id = ? AND who = 'agent' "
                         "ORDER BY id DESC LIMIT 1", (session["ticket_id"],)
                     ).fetchone()
-                context = prompt_of(session)
+                context = first
                 if session["ticket_kind"] == "ship" and session["prototype_first"]:
                     context += PROTOTYPE_FIRST
                 message = (
@@ -320,9 +336,7 @@ async def run_turn(engine: Engine, session_id: int) -> None:
                 )
         else:
             await _make_working_copy(place, session, repo, env, workdir)
-            message = prompt_of(session)
-            with store.read() as conn:  # what this session has, as it stands now; `factory help` says it again later
-                message += "\n\n" + guide.facts(conn, session, browser=modules.browser_state(engine, session["agent"]))
+            message = first
             feature = modules.CATALOG.get(modules.TICKETS.get(session["ticket_kind"]))
             if feature and feature.before_turn:
                 await feature.before_turn(engine, session["ticket_id"], place, workdir, env)
@@ -348,7 +362,7 @@ async def run_turn(engine: Engine, session_id: int) -> None:
         turn = TurnSpec(
             message,
             workdir,
-            env,
+            project_env | env,
             account,
             model=session["model"],
             agent_session_id=session["agent_session_id"],
@@ -358,6 +372,7 @@ async def run_turn(engine: Engine, session_id: int) -> None:
         events = adapter.run_turn(turn)
         try:
             async with asyncio.timeout(minutes * 60) as clock:
+                engine.variable_names[session_id] = names
                 engine.clocks[session_id] = clock  # stopped while the session waits for a connected machine
                 async for event in events:
                     if isinstance(event, AllowanceRead):
@@ -385,6 +400,8 @@ async def run_turn(engine: Engine, session_id: int) -> None:
                                 )
                         if isinstance(event, Reported):
                             continue  # turn metadata, not an extra step in the activity log
+                    if isinstance(event, Ended) and event.error:
+                        event = replace(event, error=_safe_error(event.error, project_env))
                     record(store, session_id, turn_id, event.type, event_data(event))
                     if isinstance(event, LimitReached):
                         limit_reset = event.resets_at
@@ -394,6 +411,7 @@ async def run_turn(engine: Engine, session_id: int) -> None:
             ended = Ended("stopped", f"The turn ran for more than {minutes} minutes and was stopped.")
             record(store, session_id, turn_id, ended.type, event_data(ended))
         finally:
+            engine.variable_names.pop(session_id, None)
             engine.clocks.pop(session_id, None)
             await events.aclose()  # stops the agent program if it is still running
         if ended is None:
@@ -401,11 +419,12 @@ async def run_turn(engine: Engine, session_id: int) -> None:
             record(store, session_id, turn_id, ended.type, event_data(ended))
         if ended.reason == "failed" and (why := await place.trouble()):
             # The place itself had trouble, such as a process killed at the session's memory limit.
+            why = _safe_error(why, project_env)
             ended = Ended("failed", f"{ended.error} {why}".strip(), ended.usage)
             record(store, session_id, turn_id, "message", {"text": why})
     except Exception as problem:  # noqa: BLE001 - whatever went wrong becomes the session's stated reason
         said = str(problem) if isinstance(problem, Unavailable) else f"{type(problem).__name__}: {problem}"
-        ended = Ended("failed", said)
+        ended = Ended("failed", _safe_error(said, project_env))
         record(store, session_id, turn_id, ended.type, event_data(ended))
     _finish(store, session_id, ended, park, limit_reset, turn_id)
     if place is not None:

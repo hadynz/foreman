@@ -31,6 +31,7 @@ from factory import (
     routing_report,
     settings,
     tokens,
+    variables,
     velocity,
     version,
     work,
@@ -51,6 +52,12 @@ class ReposBody(BaseModel):
     connection_id: int | None = None  # in development mode it may be left out: this server's own repositories
     repos: list[str]  # each as its code host calls it, such as owner/name
     issues: bool | None = None  # defaults to on where supported, or the previous setting for restored repositories
+
+
+class VariableBody(BaseModel):
+    name: str
+    value: str
+    replace: bool = False
 
 
 class RenameBody(BaseModel):
@@ -673,6 +680,26 @@ def mount(web: FastAPI, engine: Engine, require_owner: Callable[..., Owner]) -> 
     async def remove_project(project_id: int, owner: Owner = signed_in):
         with store.write() as conn:
             work.remove_project(conn, project_id)
+        return {"ok": True}
+
+    @web.get("/api/projects/{project_id}/variables")
+    async def list_variables(project_id: int, owner: Owner = signed_in):
+        with store.read() as conn:
+            work.project(conn, project_id)
+            return {"variables": variables.listing(conn, project_id)}
+
+    @web.post("/api/projects/{project_id}/variables")
+    async def save_variable(project_id: int, body: VariableBody, owner: Owner = signed_in):
+        with store.write() as conn:
+            work.project(conn, project_id)
+            variables.save(conn, project_id, body.name, body.value, body.replace)
+        return {"ok": True}
+
+    @web.delete("/api/projects/{project_id}/variables/{name}")
+    async def remove_variable(project_id: int, name: str, owner: Owner = signed_in):
+        with store.write() as conn:
+            work.project(conn, project_id)
+            variables.remove(conn, project_id, name)
         return {"ok": True}
 
     @web.post("/api/projects/{project_id}/settings")

@@ -317,7 +317,9 @@ The store keeps [agreed designs](../concepts/ideas-and-prototypes.md#choose-the-
 their adjustments and the links to implementation pictures. An update leaves older
 prototype selections as preferences. Only an explicit confirmation records an agreement.
 
-**The archive holds credentials.** Keep it as carefully as you would keep them.
+**The archive holds credentials**, including the values of
+[project environment variables](project-variables.md). Keep it as carefully as you would
+keep those credentials. Restoring an older backup can bring back a replaced or removed value.
 
 ## What can go wrong
 

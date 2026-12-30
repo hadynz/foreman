@@ -80,7 +80,9 @@ def mount(web: FastAPI, engine: Engine) -> Callable[[Request], sqlite3.Row]:
         """What this session can use, as it is now: `factory help`."""
         session = session_of(request)
         with store.read() as conn:
-            return {"text": guide.help_text(conn, session, modules.browser_state(engine, session["agent"]))}
+            browser = modules.browser_state(engine, session["agent"])
+            names = engine.variable_names.get(session["id"], ())
+            return {"text": guide.help_text(conn, session, browser, names)}
 
     @web.get("/session-api/ticket")
     async def ticket(request: Request):

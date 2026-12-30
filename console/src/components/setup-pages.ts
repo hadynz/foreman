@@ -30,7 +30,7 @@ export const setupGroups = () => [
     name: "Projects & agents",
     pages: [
       { to: SETUP_PROJECTS, label: "Projects", icon: FolderIcon, count: "projects",
-        words: "repositories add rename safety floor issues setup script image prepare rebuild" },
+        words: "repositories add rename safety floor issues setup script image prepare rebuild environment variables" },
       { to: SETUP_ROUTING, label: "Model routing", icon: RouteIcon,
         words: "default agent default model reasoning difficulty assess classification automatic order allowance simple normal hard premium" },
       { to: SETUP_PROVIDERS, label: "Providers", icon: KeyRoundIcon, count: "accounts",

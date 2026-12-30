@@ -14,6 +14,9 @@ agent programs are built in: Claude Code and Codex. You can add any number of ac
 several for one agent. [Accounts and usage](../concepts/accounts-and-usage.md) explains how they
 are used.
 
+Use [project variables](project-variables.md) for a test sign-in an agent needs while working.
+The names that Claude Code and Codex use for their own sign-ins are reserved.
+
 If you change the agent or kind of account in the form, paste the credential again. The form clears
 it to avoid sending it to another provider.
 

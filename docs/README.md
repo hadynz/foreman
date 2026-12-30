@@ -35,6 +35,7 @@ what can go wrong.
 - [Publish the images](guides/publish-the-images.md)
 - [Set it up for the first time](guides/first-setup.md)
 - [Connect a repository](guides/connect-a-repository.md)
+- [Set a project’s environment variables](guides/project-variables.md)
 - [Prepare a repository](guides/prepare-a-repository.md)
 - [Sign in an agent account](guides/sign-in-an-agent-account.md)
 - [Add a machine](guides/add-a-machine.md)
