@@ -34,6 +34,7 @@ const ABOUT: Record<string, string> = {
   question: "Its session waits until you answer.",
   choice: "The work carries on without it.",
   approval: "The change merges only once you approve it.",
+  verification: "Open Checks to retry without starting an agent.",
   stopped: "The ticket waits until you start it again.",
   merged: "The ticket is done.",
   limit: "The factory holds the account until the limit resets, and uses another meanwhile.",

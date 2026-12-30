@@ -106,7 +106,7 @@ before removing an item, including a device registered for Web push.
 | Code and tickets | Connect the GitHub App. Under **Advanced**, list owners, choose your login when several are trusted and set an optional upload token. |
 | Execution and evidence | Add and check machines, set the job time limit or change the evidence browser's memory limit. |
 | Discovery and improvement | Choose the repository for ideas and prototypes, or set the daily review time and model. |
-| Notifications | Choose your devices and send them a test push. Turn **Foreman updated** on or off for successful manual and automatic updates, independently of other notifications. The Console keeps no list of past notifications. |
+| Notifications | Choose your devices and send them a test push. Enable **Verification is on hold in Checks** to hear when you can retry a change. Turn **Foreman updated** on or off for successful manual and automatic updates, independently of other notifications. The Console keeps no list of past notifications. |
 
 **Built in** marks providers that stay available. A temporarily disabled switch explains
 which work must finish first. External [webhooks and API tokens](integrations.md) are optional.

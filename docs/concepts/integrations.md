@@ -32,6 +32,10 @@ The [event reference](../reference/events.md) shows the fields. A sentence descr
 of event. The receiver gets ticket titles and project and repository names. Keep secrets out
 of those names and titles. The Engine leaves out session output, credentials and its Console
 address. A path such as `/tickets/42` is relative to your Console.
+The **Verification is on hold in Checks** event opens the ticket. A hold keeps the
+ticket in Checks until an owner retries or the change moves on the host. API tokens
+cannot retry verification or approve a merge.
+
 The **Foreman updated** event opens **Settings → About** and has no ticket, project or repository.
 
 A read token can read tickets, projects, the overview, activity, cost and after-merge results.

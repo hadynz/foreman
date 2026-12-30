@@ -117,6 +117,16 @@ ticket waits for you, and the factory's comment names the failing tests. A failu
 once for each commit: if the agent reports done again without a new commit, the ticket waits for
 you instead.
 
+If Foreman cannot verify the result after 12 attempts, **Checks** stays on hold.
+Home lists it under **Needs you**. Open **Checks** on the ticket to see the reason,
+the last check time and whether main moved since an earlier approval request.
+When Foreman lacks either revision, it says what it could read.
+
+Choose **Retry verification** to check the same change again. Only one retry runs at a
+time. If the answer is still unknown after another 12 attempts, the change stays on hold.
+A retry starts no agent and grants no approval. A confirmed conflict goes back to the
+agent for repair. When the change passes, the usual approval rules apply.
+
 When the checks never started, the ticket goes to **Needs you** instead, and its agent is not sent
 back. That is when every failed check was given no runner and ended within seconds, or the code
 host said it was not started, such as for a spending limit. The factory's comment gives the code
@@ -472,7 +482,7 @@ that it does not file the same thing twice.
 ### How the factory tells you
 
 A **notification** is a message from the factory to you. It opens the page it is about. There is
-one kind for each thing worth telling: a question, a choice, a change waiting for approval, a
+one kind for each thing worth telling: a question, a choice, verification on hold, approval, a
 session that stopped, a merge, a usage limit, something that failed after a merge, a finished run
 review, a repository's image that could not be built, or a successful Foreman update.
 You can turn each kind off in the Console

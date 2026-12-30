@@ -233,6 +233,10 @@ export type Check = {
 /** `url` is empty for a repository kept on the server. `body` is Markdown. `merged_at` is null until it merges. */
 export type Change = {
   branch: string; host_number: number | null; url: string; title: string; body: string; head_commit: string; created_at: string;
+  recovery?: {
+    hold: number | null; checked_at: string; main: string; previous_main: string;
+    history: { at: string; decision: "hold" | "resume" | "approval"; reason: string; main: string }[];
+  } | null;
   checks: Check[]; verification: string; can_approve: boolean; merged_at: string | null;
 };
 export type Freshness = {
@@ -454,7 +458,7 @@ export type BuildIn = { project_id: number; repo_id: number } | { connection_id:
 /** `next_step` is the Engine's own line saying what the owner should do. */
 export type NeedsYou = {
   ticket_id: number; ticket_kind?: TicketKind; key: string; title: string; project: string | null; project_id: number | null;
-  kind: "question" | "stopped" | "draft" | "approval" | "choice";
+  kind: "question" | "verification" | "stopped" | "draft" | "approval" | "choice";
   next_step: string; since: string;
   choice?: { id: number; question: string; options: string[] };
 } | {
@@ -875,6 +879,8 @@ export const api = {
   },
   /** Approve and merge the change. `commit` is its `head_commit` as shown to the owner; if the change has moved
       since, the Engine refuses with `change_moved`. */
+  retryVerification: (id: number, commit: string, hold: number) =>
+    request<{ ticket: Ticket }>("POST", `/api/tickets/${id}/retry-verification`, { commit, hold }),
   approveTicket: (id: number, commit: string) =>
     request<{ ticket: Ticket }>("POST", `/api/tickets/${id}/approve`, { commit }),
   /** A session's events after the last one seen, oldest first. */

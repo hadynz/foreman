@@ -1415,6 +1415,9 @@ def ticket_view(conn: sqlite3.Connection, ticket_id: int, engine=None, *, privat
         shown = dict(change)
         last = verification.latest(conn, shown.pop("id"), change["head_commit"])
         shown["checks"] = json.loads(change["checks"])
+        shown["recovery"] = verification.recovery(conn, ticket_id, last) if ticket["state"] in (
+            "checks", "approval"
+        ) else None
         shown["verification"] = ""
         if last and last["decision"] != "reported" and last["reason"] != verification.PASSED:
             shown["verification"] = verification.message(last)
@@ -1472,6 +1475,7 @@ def ticket_view(conn: sqlite3.Connection, ticket_id: int, engine=None, *, privat
 NEXT_STEP = {
     "choice": "Pick an option, or dismiss it.",
     "question": "Answer the agent's question.",
+    "verification": "Open Checks to retry verification of this change.",
     "stopped": "Read why the session stopped, then press Start to try again.",
     "approval": "Look at the change and its evidence, then approve it.",
     # What failed after a merge has its own rule, in `factory.after_merge`.
@@ -1486,6 +1490,10 @@ def overview(conn: sqlite3.Connection) -> dict:
     day, and the tickets a run review suggested that the owner has not started."""
     rows = conn.execute(
         f"SELECT t.id, t.key, t.title, t.state, t.updated_at, t.kind, {PROJECT_OF}, {PROJECT_ID_OF}, {AFTER_MERGE_OF}, "
+        "CASE WHEN t.state = 'checks' THEN (SELECT v.decision FROM verifications v JOIN changes c "
+        "ON c.id = v.change_id AND c.head_commit = v.head_commit WHERE c.id = "
+        "(SELECT max(id) FROM changes WHERE ticket_id = t.id) AND v.phase_id = "
+        "(SELECT max(id) FROM ticket_phases WHERE ticket_id = t.id) ORDER BY v.id DESC LIMIT 1) END AS decision, "
         "(SELECT s.state FROM sessions s WHERE s.ticket_id = t.id ORDER BY s.id DESC LIMIT 1) AS session, "
         "(SELECT s.job_wait_since FROM sessions s WHERE s.ticket_id = t.id AND s.state = 'working' "
         "ORDER BY s.id DESC LIMIT 1) AS job_wait_since, "
@@ -1504,8 +1512,10 @@ def overview(conn: sqlite3.Connection) -> dict:
         if row["kind"] in hidden:
             continue
         ticket = {name: row[name] for name in keep}
-        if row["state"] in ("needs_owner", "approval"):
-            if row["state"] == "approval":
+        if row["state"] in ("needs_owner", "approval") or row["decision"] == "hold":
+            if row["decision"] == "hold":
+                kind = "verification"
+            elif row["state"] == "approval":
                 kind = "approval"
             else:
                 kind = "question" if row["session"] == "needs_owner" else "stopped"

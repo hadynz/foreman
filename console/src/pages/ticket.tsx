@@ -98,6 +98,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
   const attachments = Previews ? evidence : evidence.map(({ design: _design, ...file }) => file);
   const files = useReviewFiles(attachments, designs, newRevision);
   const start = useRequest();
+  const retry = useRequest();
   const close = useRequest();
   const menu = useRequest();                 // what the actions sheet asks of the Engine; its refusal shows at the top
   const [closing, setClosing] = React.useState(false);
@@ -201,6 +202,16 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
   // While the change is open, a comment sends the agent back to change it.
   const changeOpen = ticket.state === "checks" || ticket.state === "approval";
   const shown = ticket.change;
+  const recovery = shown?.recovery && (
+    <Verification change={shown} busy={retry.busy} error={retry.error} retry={(hold) => retry.run(async () => {
+      try {
+        await asOwner(signed, () => change(() => api.retryVerification(id, shown.head_commit, hold)));
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 409) await refresh();
+        throw e;
+      }
+    }, "Verification requested.")} />
+  );
   // The trial build of the setup script as the change leaves it, for as long as the change can still be approved or
   // sent back. Once the ticket is done, the repository's own row under Setup, Projects says how its image stands.
   const trial = ticket.state !== "done" && ticket.state !== "closed" ? ticket.trial_build : null;
@@ -223,7 +234,8 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
   // far down the page the owner has read.
   const live = ticket.state !== "done" && ticket.state !== "closed";
   const { label: stateLabel, tone, hollow } = ticketStateSays(ticket.state, ticket.kind);
-  const label = ticket.state === "checks" && shown?.verification ? "Verifying checks" : stateLabel;
+  const held = !!shown?.recovery?.hold;
+  const label = held ? "Checks on hold" : ticket.state === "checks" && shown?.verification ? "Verifying checks" : stateLabel;
   const jump = (id: string) => () => {
     if (tabbed && (id === "ticket-evidence" || id === "ticket-change")) {
       setPage(id === "ticket-change" ? "Checks" : "Evidence");
@@ -246,7 +258,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
   const openChoices = ticket.choices.some((c) => c.state === "open");
   const done = ticket.state === "done" && ticket.kind !== "review" && ticket.kind !== "idea";
   const actions: PageActions = {
-    status: { label, tone, hollow },
+    status: { label, tone: held ? "warning" : tone, hollow },
     title: "Ticket actions",
     groups: [
       {
@@ -322,7 +334,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
     setRefocus(done ? "follow-up-menu" : "ticket-reply");
   };
   // While Start or Approve and merge is the filled button, a comment is the quieter choice, closed or open.
-  const quietReply = approvingChange || startable;
+  const quietReply = approvingChange || startable || !!recovery;
   const actionRow = (
     <div className="flex flex-wrap gap-2">
       {approvingChange && <Button variant="success" className={cn("flex-1 sm:flex-none", tabbed && "max-sm:gap-1 max-sm:px-2 max-sm:text-[13px]")} onClick={() => setApproving(shown.head_commit)}>
@@ -518,7 +530,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
                   </div>
                 )}
                 {trial && <TrialBuildPanel trial={trial} />}
-                {!tabbed && !question && shown && <CheckSummary change={shown} />}
+                {!tabbed && !question && shown && (recovery || <CheckSummary change={shown} />)}
                 {!tabbed && summary}
                 {!tabbed && !question && ticket.evidence.length > 0 && <EvidencePreview items={attachments} designs={designs} revision={newRevision} />}
                 {!tabbed && (shown || hasEvidence || review) && (
@@ -574,7 +586,11 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
             {review && (tabbed || page === "wording") && (
               <div id="ticket-review" className="scroll-mt-14">
                 {tabbed && <ReviewTabs page={page} select={selectPage} ticket={ticket} count={review.criteria.length}
-                  revision={newRevision} summary={shown && <CheckSummary change={shown} />} />}
+                  revision={newRevision} summary={shown?.recovery ? (
+                    <span className={shown.can_approve ? "text-ok" : shown.recovery.hold ? "text-warn" : "text-info"}>
+                      {shown.can_approve ? "Verified" : shown.recovery.hold ? (page === "Checks" ? "On hold" : "On hold · Open Checks") : "Verifying…"}
+                    </span>
+                  ) : shown && <CheckSummary change={shown} />} />}
                 {tabbed && summary}
                 <div id="review-panel" role={tabbed ? "tabpanel" : undefined} tabIndex={tabbed ? 0 : undefined}
                      aria-labelledby={tabbed ? "review-" + (page === "wording" ? "Criteria" : page) : undefined}>
@@ -592,6 +608,7 @@ export function TicketPage({ id, signed }: { id: number; signed: Signed }) {
                     </div>
                   ) : (
                     <div id="ticket-change" className="space-y-2 p-3">
+                      {recovery}
                       {shown ? <ChangeSection change={shown} checking={ticket.state === "checks"} tabbed />
                         : <p className="text-sm text-muted-foreground">No change open yet.</p>}
                       {ticket.floor.length > 0 && <p className="text-sm">Safety floor · {ticket.floor.join(", ")}</p>}
@@ -862,6 +879,58 @@ function phaseMark(ticket: Ticket, index: number): MarkStatus {
   return "Waiting";
 }
 
+function Verification({ change, busy, error, retry }: {
+  change: Change; busy: boolean; error: string | null; retry: (hold: number) => void;
+}) {
+  const { hold, main, previous_main, checked_at, history } = change.recovery!;
+  const moved = main && previous_main && main !== previous_main;
+  const verified = change.can_approve;
+  const waiting = !!hold && !busy;
+  return (
+    <section className="space-y-2 text-sm" aria-label="Verification">
+      <h2 className="flex items-center gap-2 text-base font-semibold" role="status">
+        <Mark status={verified ? "Completed" : waiting ? "Waiting" : "Running"} />
+        {verified ? "Ready for your approval" : waiting ? "Verification paused" : "Verifying this change…"}
+      </h2>
+      <p>{verified ? "This revision was verified against the latest main. It still needs your approval."
+        : busy ? "Checking the open change, current main and required checks again."
+        : waiting ? history[0].reason + " Approval and merge are on hold."
+        : change.verification || "Waiting for the current checks to finish."}</p>
+      <dl className="space-y-1 py-1 [&>div]:flex [&>div]:flex-wrap [&>div]:justify-between [&>div]:gap-1 [&_dt]:text-muted-foreground">
+        <div><dt>Last checked</dt><dd>{when(checked_at, true)}</dd></div>
+        <div><dt>{moved ? "Main moved" : "Main"}</dt><dd>
+          {moved ? <code>{previous_main.slice(0, 8)} → {main.slice(0, 8)}</code>
+            : !main ? "Unknown" : <><code>{main.slice(0, 8)}</code>{previous_main ? " · Unchanged" : " · No earlier comparison"}</>}
+        </dd></div>
+        <div><dt>Revision</dt><dd><code>{change.head_commit.slice(0, 8)}</code></dd></div>
+      </dl>
+      {error && <Alert variant="destructive">{error}</Alert>}
+      {!verified && <>
+        <Button className="w-full sm:w-auto" busy={!waiting} onClick={() => hold && retry(hold)}>
+          <RotateCcwIcon className={waiting ? "" : "motion-safe:animate-spin"} />
+          {waiting ? "Retry verification" : "Verification in progress"}
+        </Button>
+        <p className="text-muted-foreground">Checks this revision again without starting an agent or granting approval.</p>
+      </>}
+      <div className="mt-3 space-y-2 border-t border-border pt-3">
+        <h3 className="font-semibold">Verification history</h3>
+        <ol className="space-y-2">
+          {history.map((event, i) => (
+            <li key={i} className="flex items-baseline gap-2">
+              <time className="shrink-0 text-xs text-muted-foreground">{when(event.at, true)}</time>
+              <span className={cn("size-2 shrink-0 rounded-full", event.decision === "hold" ? "bg-warn" :
+                event.decision === "resume" ? "bg-info" : "bg-ok")} />
+              <span>{event.decision === "approval" && event.main
+                ? <>{event.reason} Main <code>{event.main.slice(0, 8)}</code></>
+                : event.reason}</span>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+  );
+}
+
 /** Only call it passed when every check actually succeeded. */
 function CheckSummary({ change }: { change: Change }) {
   const marks = change.checks.map((check) => runStands(check).mark);
@@ -943,7 +1012,7 @@ function ChangeSection({ change, checking, tabbed }: { change: Change; checking:
             </p>
           )}
         </PanelSection>
-        {change.verification && <PanelSection><CheckSummary change={change} /></PanelSection>}
+        {change.verification && !change.recovery && <PanelSection><CheckSummary change={change} /></PanelSection>}
         {tabbed && change.checks.length ? (
           <table aria-label="Checks" className="w-full table-fixed text-left text-sm [overflow-wrap:anywhere] [&_th]:px-3 [&_td]:px-3 [&_th]:py-1.5 [&_td]:py-2">
             <thead className="bg-background text-xs text-muted-foreground">

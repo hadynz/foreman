@@ -54,6 +54,22 @@ See [Receive events](../guides/receive-events.md) for how to check the signature
 }
 ```
 
+## Verification is on hold in Checks
+
+```json
+{
+  "kind": "verification",
+  "at": "2026-12-21T14:30:00Z",
+  "key": "T-42",
+  "title": "Show the next watering day",
+  "project": "Garden",
+  "repository": "garden/calendar",
+  "state": "checks",
+  "sentence": "Verification is on hold in Checks",
+  "path": "/tickets/42"
+}
+```
+
 ## A session stopped and needs you
 
 ```json
