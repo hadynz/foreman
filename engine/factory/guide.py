@@ -169,7 +169,9 @@ def _machine(machine: dict) -> list[str]:
     return lines
 
 
-def facts(conn: sqlite3.Connection, session: sqlite3.Row, now: bool = False, browser: str = "") -> str:
+def facts(
+    conn: sqlite3.Connection, session: sqlite3.Row, now: bool = False, browser: str = "", names: tuple[str, ...] = ()
+) -> str:
     """What this session has: its ticket and kind, its project and the repository it works in,
     what it may not do, how its evidence browser stands, and the connected machines open to its
     project. `now` is for `factory help`: it also gives each refusal's words. `browser` is how the
@@ -202,13 +204,15 @@ def facts(conn: sqlite3.Connection, session: sqlite3.Row, now: bool = False, bro
             named = ", ".join(row["host_ref"] for row in others)
             one = ONE_REPOSITORY_READ if exploring else ONE_REPOSITORY
             lines.append(f"- **The project's other repositories:** {named}. {one}")
+    if names and project and kind in ("ship", "plan"):
+        lines.append("- **Project environment variables:** " + ", ".join(f"`{name}`" for name in names) + ".")
     closed = CLOSED.get(kind, {})
     if closed and now:
         lines.append("- **Not open to a session of this kind.** Each is refused with these words:")
         lines += [f'  - `factory {name}`: "{said}"' for name, said in closed.items()]
     elif closed:
-        names = ", ".join(f"`factory {name}`" for name in closed)
-        lines.append(f"- **Not open to a session of this kind:** {names}. Each is refused, and says why.")
+        commands = ", ".join(f"`factory {name}`" for name in closed)
+        lines.append(f"- **Not open to a session of this kind:** {commands}. Each is refused, and says why.")
     ran_on = conn.execute(
         "SELECT s.image_kind, r.setup_script FROM sessions s JOIN repos r ON r.id = s.repo_id WHERE s.id = ?",
         (session["id"],),
@@ -234,7 +238,9 @@ def facts(conn: sqlite3.Connection, session: sqlite3.Row, now: bool = False, bro
     return "\n".join(lines)
 
 
-def help_text(conn: sqlite3.Connection, session: sqlite3.Row, browser: str = "") -> str:
+def help_text(
+    conn: sqlite3.Connection, session: sqlite3.Row, browser: str = "", names: tuple[str, ...] = ()
+) -> str:
     """What `factory help` prints: the commands open to this session, then its facts as they are now."""
     kind = conn.execute("SELECT kind FROM tickets WHERE id = ?", (session["ticket_id"],)).fetchone()["kind"]
     closed = CLOSED.get(kind, {})
@@ -246,6 +252,6 @@ def help_text(conn: sqlite3.Connection, session: sqlite3.Row, browser: str = "")
     lines += [f"- `{usage}`: {what}" for name, usage, what in commands() if name in allowed]
     if kind == "ship":
         lines += ["", SHIP_REVIEW]
-    told = facts(conn, session, now=True, browser=browser)
+    told = facts(conn, session, now=True, browser=browser, names=names)
     lines += ["", "`factory <command> --help` gives a command's every flag.", "", told]
     return "\n".join(lines)

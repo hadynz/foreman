@@ -50,6 +50,10 @@ covers:
 recording, or the output of a command, each with a caption. It is the agent's claim, not proof.
 The checks decide pass or fail.
 
+Keep [project variable](../guides/project-variables.md) values out of screenshots, recordings
+and command output. The evidence browser gets no variables of its own, but it can show
+anything the application displays. Check the file before sharing it.
+
 You see evidence in two places:
 
 - under **Evidence** on the ticket's page in the Console, with a preview on the ticket’s Bench card

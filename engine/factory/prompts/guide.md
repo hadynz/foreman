@@ -1,5 +1,8 @@
 ## The `factory` command
 
+Keep environment values private. Read them by name in the command that needs them. Never print
+them or put them in code, commits, comments, evidence or the text of a change.
+
 `factory` is your only line to the factory. You hold no credential for the code host, the ticket system or any other computer, so do not look for one. This is everything it offers. Where the instructions above rule one out for this ticket, they hold. Otherwise consider each, and not only where they name it.
 
 - **`factory help`** says what this session has, as it is now: its ticket, the project and the repository it works in, the commands open to it, and the connected machines open to its project, with the owner's notes about each. Run it before your first step on a machine and when you carry on after a wait: machines come and go. `factory <command> --help` gives a command's every flag.

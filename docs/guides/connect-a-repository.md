@@ -133,7 +133,9 @@ Open the project under Settings, Projects, and give it another name.
 ### Projects with several repositories
 
 Projects keeps existing groups together. Each repository has its own setup script and issue
-sync setting. The project shares its machine access and safety patterns across the group.
+sync setting. The project shares its machine access, safety patterns and
+[environment variables](project-variables.md) across the group. After a move, the repository’s
+sessions receive the destination project’s variables on their next turn. No values move with it.
 
 Only the owner API can move a repository. The existing `POST /api/repos/{repo_id}/move`
 endpoint takes the destination project ID. A move keeps tickets and history, adds the old
@@ -154,7 +156,8 @@ Foreman stops syncing issues and removes the project’s machine access. The rep
 on the code host and you can still read past tickets. To resume work, use **Add repositories**
 and select the repositories you need. Each comes back with its history, safety patterns and
 setup script. It keeps its last issue-sync setting unless you change it when adding it again.
-Grant machine access again on the project page.
+Grant machine access again on the project page. Removal deletes the project’s variables,
+so add any you still need again.
 
 ### Choose whether a repository's issues are taken
 

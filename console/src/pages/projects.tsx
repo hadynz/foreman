@@ -12,6 +12,7 @@ import { useRequest } from "../lib/use-request";
 import { when } from "../lib/utils";
 import { Code, coded } from "../components/code";
 import { Advanced } from "../components/advanced";
+import { ProjectVariables } from "../components/project-variables";
 import { Confirm } from "../components/confirm";
 import { BuildOutput } from "../components/image";
 import { Loaded } from "../components/loaded";
@@ -317,6 +318,8 @@ export function ProjectScreen({ id, signed }: { id: number; signed: Signed }) {
         </SettingRow>
       </SettingGroup>
 
+      <ProjectVariables key={project.id} project={project} signed={signed} />
+
       <section className="max-w-160">
         <SectionHeader title="Repositories" count={project.repos.length} of="repositories" />
         <div className="space-y-2">
@@ -381,7 +384,7 @@ export function ProjectScreen({ id, signed }: { id: number; signed: Signed }) {
           <SettingRow label="Remove this project from Foreman" drop error={remove.error}
                       hint="Your repositories and ticket history stay intact. Add a repository again to resume work.">
             <Confirm trigger="Remove project" destructiveTrigger title={`Remove ${project.name}?`}
-                     description="This stops issue syncing and removes machine access for this project. Your repositories and ticket history are kept. You can add the repositories again under Projects."
+                     description="This deletes the project’s environment variables, stops issue syncing and removes machine access. Your repositories and ticket history are kept. You can add the repositories again under Projects."
                      yes="Yes, remove" yesBusy="Removing…" no="Keep project" request={remove}
                      onConfirm={() => asOwner(signed, async () => {
                        await api.removeProject(project.id);

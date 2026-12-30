@@ -404,12 +404,13 @@ export function DialogForm({ onSubmit, busy = false, holding = false, submit, su
 
 /** Remove, asked twice: the button asks, and only "Yes, remove" does it. `what` is the thing's name. `request` is the
     caller's, so it can show the Engine's refusal where it fits. */
-export function Remove({ what, request, onRemove, disabled }: {
+export function Remove({ what, request, onRemove, disabled, description, done }: {
+  description?: string; done?: string;
   what: string; request: ReturnType<typeof useRequest>; onRemove: () => Promise<void>; disabled?: boolean;
 }) {
   return (
     <Confirm trigger={<RowButton action="remove" label={"Remove " + what} disabled={disabled} busy={request.busy} />}
              title={`Remove ${what}?`} yes="Yes, remove" yesBusy="Removing…" no="Keep"
-             request={request} onConfirm={onRemove} />
+             request={request} onConfirm={onRemove} description={description} done={done} />
   );
 }

@@ -285,7 +285,7 @@ class ClaudeCode:
         if account.kind != "subscription" or not account.secret or not Path(account.folder or "").is_absolute():
             return None
         if isinstance(place, Process) and place.agent_user:
-            # The legacy sudo wrapper puts environment assignments in its argument list.
+            # Idle checks on hosts using sudo remain disabled.
             return None
         argv = [
             self.program, "-p", "--input-format", "stream-json", "--output-format", "stream-json",

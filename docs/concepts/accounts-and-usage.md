@@ -30,7 +30,8 @@ covers:
 - **Usage** is what a turn used, as its agent program reported it: tokens in, tokens out, tokens
   read from a cache, and its cost in money when the program gives one.
 - A **run review** is an agent's look back over the factory's recent work for waste. It ends in
-  findings and suggested tickets. It starts nothing.
+  findings and suggested tickets. It starts nothing. It receives no names or values of
+  [project environment variables](../guides/project-variables.md).
 - A **suggested ticket** is a draft ticket a run review filed. It stays a draft until you start
   it.
 
