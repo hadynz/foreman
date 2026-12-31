@@ -29,6 +29,10 @@ use an HTTPS address reachable from the Engine. Use a receiver you trust with ti
 4. Start a draft ticket. The receiver prints the JSON, and Settings shows a successful delivery
    with HTTP 204. Stop the receiver with Ctrl+C and remove the address when finished.
 
+To hear when a change needs a retry, select **Verification is on hold in Checks**.
+The ticket stays in Checks, so a subscription to state changes alone misses the hold.
+Open the ticket to retry as an owner.
+
 For **Foreman updated**, expect the ticket, project and repository fields to be null.
 The path is `/setup/about`. The event goes out only after a successful install.
 

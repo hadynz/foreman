@@ -1119,7 +1119,7 @@ def test_empty_with_a_workflow_on_main_never_merges(desk, checking, monkeypatch)
 
 
 @pytest.mark.parametrize("fault", ["unreadable", "old", "invalid", "unknown merge", "missing checks"])
-def test_unknown_evidence_retries_then_stops_once_without_host_output(desk, checking, fault, monkeypatch):
+def test_unknown_evidence_retries_then_holds_once_without_host_output(desk, checking, fault, monkeypatch):
     host = desk.engine.local_host
     reason = verification.UNAVAILABLE
     if fault == "unreadable":
@@ -1142,7 +1142,9 @@ def test_unknown_evidence_retries_then_stops_once_without_host_output(desk, chec
     look(desk)
     look(desk)
     ticket = desk.view(checking)
-    assert ticket["state"] == "needs_owner" and "Press Start" in ticket["comments"][-1]["body"]
+    assert ticket["state"] == "checks" and "Retry verification" in ticket["comments"][-1]["body"]
+    assert "Press Start" not in ticket["comments"][-1]["body"]
+    assert ticket["change"]["recovery"]["hold"] and not ticket["change"]["can_approve"]
     assert len([c for c in ticket["comments"] if reason in c["body"]]) == 1
     assert ticket["builds"][0]["state"] == "cancelled"
     with desk.store.read() as conn:
@@ -1339,3 +1341,202 @@ def test_evidence_does_not_change_delivery_when_checks_change(desk, checking, ap
     else:
         assert ticket["state"] == "done" and not ticket["change"]["can_approve"]
         host.merge_if_at.assert_awaited_once()
+
+
+def hold(factory, key):
+    """An unreachable host through the full automatic retry window."""
+    host = factory.engine.local_host
+    original = host.change_status
+    host.change_status = AsyncMock(side_effect=GitHubError(503, "unavailable"))
+    try:
+        for _ in range(verification.LIMIT):
+            look(factory)
+        ticket = factory.view(key)
+        assert ticket["state"] == "checks" and not ticket["change"]["can_approve"]
+        return {"commit": ticket["change"]["head_commit"], "hold": ticket["change"]["recovery"]["hold"]}
+    finally:
+        host.change_status = original
+
+
+def test_retry_after_main_moves_checks_same_head_without_an_agent_then_requires_approval(live, host, tmp_path):
+    ticket = waiting_on_checks(live)
+    key = ticket["id"]
+    look(live)
+    change = live.view(key)["change"]
+    assert change["can_approve"]
+    [project] = live.http.get("/api/projects").json()["projects"]
+    to_main(live, project, "another.txt", "A separate change.\n", tmp_path)
+    main = on_host(live, project, "main")
+    body = hold(live, key)
+    assert live.http.post(f"/api/tickets/{key}/approve", json=body).status_code == 409
+    assert live.http.post(f"/api/tickets/{key}/start").status_code == 409
+    assert live.view(key)["sessions"][0]["state"] == "parked"
+    assert [r["kind"] for r in live.http.get("/api/overview").json()["needs_you"]] == ["verification"]
+    response = live.http.post(f"/api/tickets/{key}/retry-verification", json=body)
+    assert response.status_code == 200
+    checked = response.json()["ticket"]
+    assert checked["state"] == "approval" and checked["change"]["can_approve"]
+    recovery = checked["change"]["recovery"]
+    assert recovery["main"] == main and recovery["previous_main"] != main and not recovery["hold"]
+    assert change["head_commit"] == checked["change"]["head_commit"] == on_host(live, project, change["branch"])
+    assert len(checked["sessions"]) == len(live.fake.turns) == 1 and not host.merged
+    assert live.http.post(f"/api/tickets/{key}/approve", json=body).status_code == 200
+    assert host.merged == [body["commit"]]
+
+
+def test_repeated_unknown_stays_held_and_a_delayed_retry_cannot_consume_the_next_hold(desk, checking):
+    host = desk.engine.local_host
+    body = hold(desk, checking)
+    path = f"/api/tickets/{checking}/retry-verification"
+    host.checks = AsyncMock(side_effect=GitHubError(503, "unavailable"))
+    assert desk.http.post(path, json=body).status_code == 200
+    assert desk.http.post(path, json=body).status_code == 409
+    for _ in range(verification.LIMIT + 2):
+        look(desk)
+    assert host.checks.await_count == verification.LIMIT
+    again = desk.view(checking)["change"]
+    assert not again["can_approve"] and again["recovery"]["hold"] != body["hold"]
+    assert desk.http.post(path, json=body).status_code == 409
+    assert desk.http.post(path, json=body | {"hold": again["recovery"]["hold"], "commit": "other"}).status_code == 409
+    assert desk.http.post(f"/api/tickets/{checking}/approve", json=body).status_code == 409
+    with desk.store.read() as conn:
+        assert "Holds: 2. Retries requested: 1." in reviews.report(conn)
+    host.merge_if_at.assert_not_awaited()
+
+
+def test_simultaneous_retries_and_poll_share_one_fresh_read_and_still_apply_the_floor(desk, checking, monkeypatch):
+    host = desk.engine.local_host
+    body = hold(desk, checking)
+    with desk.store.write() as conn:
+        conn.execute("UPDATE tickets SET approval = 0")
+    monkeypatch.setattr(delivery, "_floor", AsyncMock(return_value=["Pipelines and checks"]))
+
+    async def during_read(repo, commit):
+        with pytest.raises(Refused) as duplicate:
+            await delivery.retry_verification(desk.engine, checking, **body)
+        assert duplicate.value.status == 409
+        await delivery.watch(desk.engine, force=True)
+        return PASSED
+
+    host.checks = AsyncMock(side_effect=during_read)
+    asyncio.run(delivery.retry_verification(desk.engine, checking, **body))
+    host.checks.assert_awaited_once()
+    host.merge_if_at.assert_not_awaited()
+    result = desk.view(checking)
+    assert result["state"] == "approval" and result["floor"] == ["Pipelines and checks"]
+
+
+@pytest.mark.parametrize("when", ["before", "during"])
+def test_retry_does_not_transfer_an_earlier_pass_to_a_replaced_head(desk, checking, when):
+    host = desk.engine.local_host
+    body = hold(desk, checking)
+    moved = ChangeStatus("open", "new", "main", base_commit="base")
+    replies = [moved] if when == "before" else [ChangeStatus("open", "123", "main"), moved]
+    host.change_status = AsyncMock(side_effect=replies)
+    answer = desk.http.post(f"/api/tickets/{checking}/retry-verification", json=body).json()["ticket"]
+    assert answer["state"] == "needs_owner" and not answer["change"]["can_approve"]
+    assert answer["change"]["checks"] == [] and "new commit" in answer["change"]["verification"]
+    assert not answer["change"]["recovery"]
+    host.merge_if_at.assert_not_awaited()
+
+
+def test_retry_finds_real_conflict_and_returns_to_the_parked_agent(live, host, tmp_path):
+    ticket = waiting_on_checks(live)
+    key = ticket["id"]
+    look(live)
+    body = hold(live, key)
+    [project] = live.http.get("/api/projects").json()["projects"]
+    to_main(live, project, "FACTORY-DEMO.md", "Competing change.\n", tmp_path)
+    live.fake.script = steps(
+        "git fetch -q origin && git -c user.name=A -c user.email=a@localhost.invalid merge -q -X ours "
+        "-m 'Merge main' origin/main && git push -q origin HEAD",
+        "factory report --done 'Resolved.'",
+    )
+    assert live.http.post(f"/api/tickets/{key}/retry-verification", json=body).status_code == 200
+    back = live.wait(key, "checks")
+    assert len(live.fake.turns) == 2 and len(back["sessions"]) == 1
+    assert "FACTORY-DEMO.md" in live.fake.turns[-1].message
+    assert back["change"]["head_commit"] != body["commit"] and not back["change"]["can_approve"]
+    look(live)
+    assert live.view(key)["state"] == "approval" and not host.merged
+    with live.store.read() as conn:
+        assert "conflict sent for repair" in reviews.report(conn)
+
+
+def test_run_report_counts_time_across_retries_once_and_identifies_outside_merge(desk, checking):
+    body = hold(desk, checking)
+    host = desk.engine.local_host
+    host.change_status = AsyncMock(return_value=ChangeStatus("merged", "123", "main", "someone", "abc"))
+    look(desk)
+    assert desk.view(checking)["state"] == "done"
+    assert desk.http.post(f"/api/tickets/{checking}/retry-verification", json=body).status_code == 409
+    host.merge_if_at.assert_not_awaited()
+    with desk.store.write() as conn:
+        conn.execute("UPDATE ticket_phases SET at = '2026-12-20T00:00:00Z' WHERE state = 'checks'")
+        conn.execute("UPDATE ticket_phases SET at = '2026-12-20T00:05:04Z' WHERE state = 'done'")
+        report = reviews.report(conn)
+    assert "Outside merges: 1 (approval bypasses: 1)" in report
+    assert "Total held: 5m 4s" in report and "Forced starts: 0" in report and "verified 0" in report
+
+
+def test_run_report_includes_earlier_verification_stop_and_start_wait(desk, checking):
+    with desk.store.write() as conn:
+        change = conn.execute("SELECT * FROM changes").fetchone()
+        verification.record(conn, change, "", verification.MAIN, "stop", verification.LIMIT)
+        work.set_state(conn, checking, "needs_owner")
+        work.start(conn, checking)
+        conn.execute("UPDATE ticket_phases SET at = '2026-12-20T00:00:00Z' WHERE state = 'checks'")
+        conn.execute("UPDATE ticket_phases SET at = '2026-12-20T00:04:01Z' WHERE state = 'needs_owner'")
+        conn.execute("UPDATE ticket_phases SET at = '2026-12-20T00:16:04Z' WHERE state = 'ready'")
+        report = reviews.report(conn)
+    assert "Waiting for Start: 12m 3s. Total held: 16m 4s. Forced starts: 1" in report
+    assert "1h 57m 47s total held" in report and "New session: queued" in report
+
+
+def test_retry_stays_bounded_if_main_moves_at_each_final_merge_read(desk, checking):
+    host = desk.engine.local_host
+    with desk.store.write() as conn:
+        conn.execute("UPDATE tickets SET approval = 0")
+    body = hold(desk, checking)
+    stable = ChangeStatus("open", "123", "main", base_commit="base")
+    moved = ChangeStatus("open", "123", "main", base_commit="new")
+    host.change_status = AsyncMock(side_effect=[stable, stable, moved] * verification.LIMIT)
+    asyncio.run(delivery.retry_verification(desk.engine, checking, **body))
+    for _ in range(verification.LIMIT - 1):
+        look(desk)
+    change = desk.view(checking)["change"]
+    assert change["recovery"]["hold"] and change["recovery"]["main"] == "new"
+    assert change["checks"] == [] and not change["can_approve"]
+    host.merge_if_at.assert_not_awaited()
+
+
+def test_retry_waits_for_required_checks_before_automatic_merge(desk, checking, monkeypatch):
+    host = desk.engine.local_host
+    with desk.store.write() as conn:
+        conn.execute("UPDATE tickets SET approval = 0")
+    monkeypatch.setattr(delivery, "_size", AsyncMock(return_value=None))
+    body = hold(desk, checking)
+    host.missing_checks = AsyncMock(side_effect=[True, False])
+    asyncio.run(delivery.retry_verification(desk.engine, checking, **body))
+    assert "Required checks are missing" in desk.view(checking)["change"]["verification"]
+    host.merge_if_at.assert_not_awaited()
+    look(desk)
+    assert desk.view(checking)["state"] == "done"
+    host.merge_if_at.assert_awaited_once()
+
+
+def test_run_report_splits_wait_for_retry_from_checks_without_double_counting(desk, checking):
+    body = hold(desk, checking)
+    asyncio.run(delivery.retry_verification(desk.engine, checking, **body))
+    assert desk.view(checking)["state"] == "approval"
+    with desk.store.write() as conn:
+        conn.execute("UPDATE ticket_phases SET at = '2026-12-20T10:10:00Z' WHERE state = 'checks'")
+        conn.execute("UPDATE verifications SET at = '2026-12-20T10:14:00Z' WHERE decision = 'hold'")
+        conn.execute("UPDATE verifications SET at = '2026-12-20T10:15:00Z' WHERE decision = 'resume'")
+        conn.execute(
+            "UPDATE ticket_phases SET at = '2026-12-20T10:16:00Z' WHERE id = (SELECT max(id) FROM ticket_phases)"
+        )
+        report = reviews.report(conn)
+    assert "Time in Checks: 6m (including 1m waiting for retry)" in report
+    assert "Waiting for Start: 0s. Total held: 6m. Forced starts: 0" in report
+    assert "verified 1, unresolved 0" in report and "New session: no" in report

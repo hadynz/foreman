@@ -117,6 +117,11 @@ class ApproveBody(BaseModel):
     commit: str
 
 
+class RetryVerificationBody(BaseModel):
+    commit: str
+    hold: StrictInt
+
+
 class ProjectSettingsBody(BaseModel):
     floor: str | None = None  # the project's own safety-floor patterns, one to a line
 
@@ -877,6 +882,11 @@ def mount(web: FastAPI, engine: Engine, require_owner: Callable[..., Owner]) -> 
             work.start(conn, ticket_id, owner.name)
         engine.poke()
         return _view(ticket_id, request)
+
+    @web.post("/api/tickets/{ticket_id}/retry-verification")
+    async def retry_verification(ticket_id: int, body: RetryVerificationBody, owner: Owner = signed_in):
+        await delivery.retry_verification(engine, ticket_id, body.commit, body.hold)
+        return _view(ticket_id)
 
     @web.post("/api/tickets/{ticket_id}/approve")
     async def approve_ticket(ticket_id: int, body: ApproveBody, owner: Owner = signed_in):

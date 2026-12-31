@@ -148,8 +148,11 @@ drift apart.
    - No results yet? Foreman checks both revisions for workflow files, looks for previous checks
      in this repository and asks the host about branch protection and check suites. Only a
      confirmed absence lets the change proceed. A missing result, an unreadable reply or a result
-     for another commit keeps it in Checks. After 12 inconclusive reads, Foreman tells you once.
-     Check the change on the host and press **Start** once the problem is resolved.
+     for another commit keeps it in Checks. After 12 inconclusive reads Foreman tells you once
+     and holds the change in **Checks**. The session keeps its place without taking a slot.
+     Open **Needs you** and choose **Retry verification** on the ticket when the host can
+     answer again. Each retry allows up to 12 more inconclusive reads. Foreman still watches
+     for someone closing, replacing or merging the change while it waits.
    - A check failed: the session is woken with what failed. It is told the failing tests by name
      and what they printed, read from the check's log on the code host and cut to a few thousand
      characters, so it can tell a failure of its own from one that has nothing to do with its

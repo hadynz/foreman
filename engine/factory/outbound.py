@@ -44,7 +44,7 @@ def previews() -> dict[str, dict]:
     repo = {"project": "Garden", "repository": "garden/calendar"}
     states = {
         "approval": "approval", "merged": "done", "after_merge": "done", "question": "needs_owner",
-        "stopped": "needs_owner", "review": "done",
+        "verification": "checks", "stopped": "needs_owner", "review": "done",
     }
     examples = {}
     for kind in KINDS:

@@ -274,6 +274,11 @@ turns without usage reports. Pending and unavailable mean the count is unknown.
      waited or stopped. The report counts unsupported requests for approval against the earlier
      Foreman figure of 3 in 47 check rounds. It separates conflicts found before approval from
      requests withdrawn for conflicts and excludes those withdrawn waits from owner decision time
+   - verification holds and retries, including whether a new session followed. The report
+     counts each affected visit to Checks once, including time between retries, and adds
+     time waiting for Start to show total time held. It counts forced starts separately
+     from merges outside Foreman and flags approval bypasses. Compare periods with
+     similar numbers of holds against the five-stop baseline
    - waits for a connected machine, usage-limit holds and restarts, given as 0 where there were
      none
    - each turn that ended without a question or a report, with the agent's last words

@@ -36,7 +36,8 @@ with **Yes, remove**. Removing a project also deletes its variables.
 
 Changes reach [sessions](../concepts/sessions.md#project-environment-variables) on their
 next turn, across all repositories in the project. A running turn keeps what it started
-with. If a credential was exposed, revoke it at its source too.
+with. **Retry verification** in Checks starts no agent turn, so it cannot test a change
+to an agent’s variables. If a credential was exposed, revoke it at its source too.
 
 ## If a name is refused
 

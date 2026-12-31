@@ -329,6 +329,8 @@ def report(conn: sqlite3.Connection, review_id: int | None = None) -> str:
         "withdrawn_time": 0,
         "before_approval": 0,
         "unsupported": 0,
+        "holds": 0, "resumes": 0, "recovery": 0, "retry_wait": 0, "start_wait": 0, "forced": 0,
+        "outside": 0, "bypassed": 0, "still_held": 0, "recovered": 0,
         "rounds": 0,
         "not_started": 0,
         "stops": 0,
@@ -356,6 +358,16 @@ def report(conn: sqlite3.Connection, review_id: int | None = None) -> str:
         f"Approvals withdrawn for conflict: {totals['withdrawn']} "
         f"({_span(totals['withdrawn_time'])} excluded from owner wait). "
         f"Timing unrecorded: {totals['conflicts'] - totals['withdrawn'] - totals['before_approval']}.",
+        f"- Verification recovery: holds {totals['holds']}, retries requested {totals['resumes']}, "
+        f"verified {totals['recovered']}, unresolved {totals['still_held']}. "
+        f"Time in Checks: {timing.duration(totals['recovery'])} "
+        f"(including {timing.duration(totals['retry_wait'])} waiting for retry). "
+        f"Waiting for Start: {timing.duration(totals['start_wait'])}. "
+        f"Total held: {timing.duration(totals['recovery'] + totals['start_wait'])}. "
+        f"Forced starts: {totals['forced']}. Outside merges: {totals['outside']} "
+        f"(approval bypasses: {totals['bypassed']}).",
+        "- Verification baseline (five stops): 20m 58s in Checks, 1h 36m 49s waiting for Start, "
+        "1h 57m 47s total held, 5 forced starts and 2 outside merges (1 approval bypass).",
         f"- Sessions that stopped without finishing: {totals['failed']}",
         f"- Turns that ended without asking a question or reporting the work done: {totals['unreported']} "
         "(the first in a session is followed by a reminder in the same session)",
@@ -734,6 +746,67 @@ def _cost(turns: list[sqlite3.Row]) -> str:
     return "; ".join(words)
 
 
+def _recovery(phases, observations, comments, sessions, written, totals) -> list[str]:
+    """One duration per visit to Checks, even across repeated holds. Include pre-upgrade stops."""
+    lines = []
+    outside = [c for c in comments if c["who"] == "factory" and " merged the change outside Foreman." in c["body"]]
+    if outside:
+        bypassed = sum("bypassed the required approval in Foreman." in c["body"] for c in outside)
+        totals["outside"] += len(outside)
+        totals["bypassed"] += bypassed
+        lines.append(f"- Outside merges: {len(outside)} (approval bypasses: {bypassed}).")
+    by_phase = {}
+    for event in observations:
+        by_phase.setdefault(event["phase_id"], []).append(event)
+    for i, phase in enumerate(phases):
+        events = by_phase.get(phase["id"], [])
+        holds = [v for v in events if v["decision"] in ("hold", "stop") and v["attempt"]]
+        if not holds or phase["state"] != "checks":
+            continue
+        following = phases[i + 1:i + 3]
+        end = following[0]["at"] if following else written
+        outcome = following[0]["state"] if following else "unresolved"
+        checks = seconds(phase["at"], end)
+        resumes = sum(v["decision"] == "resume" for v in events)
+        paused = sum(
+            seconds(v["at"], events[j + 1]["at"] if j + 1 < len(events) else end)
+            for j, v in enumerate(events) if v["decision"] == "hold"
+        )
+        wait = 0
+        forced = False
+        new_session = "no"
+        if outcome == "needs_owner":
+            # Start moves a stopped ticket to ready. A close or outside merge is not a start.
+            wait = seconds(end, following[1]["at"] if len(following) > 1 else written)
+            forced = len(following) > 1 and following[1]["state"] == "ready"
+            if forced:
+                start = following[1]["at"]
+                new_session = "yes" if any(s["started_at"] and s["started_at"] >= start for s in sessions) else "queued"
+            outcome = following[1]["state"] if len(following) > 1 else "unresolved"
+        if any(v["decision"] == "outside" for v in events):
+            outcome = "outside merge"
+        elif any(v["decision"] == "replaced" for v in events):
+            outcome = "revision changed"
+        elif following and any(v["decision"] == "repair" for v in by_phase.get(following[0]["id"], [])):
+            outcome = "conflict sent for repair"
+        totals["holds"] += len(holds)
+        totals["resumes"] += resumes
+        totals["recovery"] += checks
+        totals["retry_wait"] += paused
+        totals["start_wait"] += wait
+        totals["forced"] += forced
+        totals["still_held"] += outcome == "unresolved"
+        totals["recovered"] += outcome in ("approval", "done")
+        lines.append(
+            f"- Verification recovery for {holds[0]['head_commit'][:12]}: {outcome}. "
+            f"Holds: {len(holds)}. Retries requested: {resumes}. "
+            f"Checks {timing.duration(checks)} (including {timing.duration(paused)} waiting for retry), "
+            f"waiting for Start {timing.duration(wait)}, total held {timing.duration(checks + wait)}. "
+            f"Forced starts: {int(forced)}. New session: {new_session}."
+        )
+    return lines
+
+
 def _ticket(
     conn: sqlite3.Connection, ticket: sqlite3.Row, totals: dict, written: str, visits: list[dict] | None = None
 ) -> list[str]:
@@ -770,6 +843,7 @@ def _ticket(
         "SELECT v.* FROM verifications v JOIN changes c ON c.id = v.change_id WHERE c.ticket_id = ? ORDER BY v.id",
         (ticket_id,),
     ).fetchall()
+    recovery = _recovery(phases, observations, comments, sessions, written, totals)
     repairs = {v["phase_id"] for v in observations if v["decision"] == "repair"}
     withdrawn = 0
     for before, after in zip(phases, phases[1:], strict=False):
@@ -823,6 +897,7 @@ def _ticket(
         lines.append(f"- {timing.coverage(working, turns)}")
     lines.append("- Timeline, each move in order (UTC):" if phases else "- Timeline: none recorded")
     lines += _timeline(phases, written, visits)
+    lines += recovery
     lines.append(f"- Waited on the owner: {_span(owner)}")
     if unsupported:
         lines.append(f"- Unsupported no-check approvals: {unsupported}")

@@ -191,7 +191,7 @@ async def _closed_while_stopped(engine: Engine, ticket_id: int) -> None:
             work.comment(conn, ticket_id, "factory", "Factory", _closure(host, status.actor))
 
 
-async def _still_open(engine: Engine, change: sqlite3.Row, against: str = "") -> bool:
+async def _still_open(engine: Engine, change: sqlite3.Row, against: str = "") -> bool | ChangeStatus:
     """Reconcile the host's decision. Only the unchanged open change may proceed."""
     ticket_id = change["ticket_id"]
     busy = f"merge:{ticket_id}"
@@ -222,9 +222,9 @@ async def _still_open(engine: Engine, change: sqlite3.Row, against: str = "") ->
     elif status.state != "open":
         raise ValueError(verification.HOST)
     elif against and status.base_commit and against != status.base_commit:
-        _uncertain(engine, change, against, verification.MAIN)
+        _uncertain(engine, change, status.base_commit, verification.MAIN)
     else:
-        return True
+        return status
     return False
 
 
@@ -251,22 +251,51 @@ async def _merge_warning(engine: Engine, change: sqlite3.Row, repo: Repo, status
 
 
 def _uncertain(engine: Engine, change: sqlite3.Row, main: str, reason: str) -> None:
-    """Withdraw any approval and count consecutive uncertain reads, including across restarts."""
+    """Count incomplete decisions for this head and phase, including across restarts."""
     with engine.store.write() as conn:
         if not _current(conn, change):
             return
-        previous = verification.latest(conn, change["id"], change["head_commit"])
-        attempt = 1
-        if previous and previous["phase_id"] == change["phase"] and previous["decision"] == "retry":
-            attempt += previous["attempt"]
+        # A reported check is not a completed decision. Main can still move at the final merge read.
+        previous = conn.execute(
+            "SELECT attempt FROM verifications WHERE change_id = ? AND phase_id = ? AND head_commit = ? "
+            "AND decision IN ('retry', 'resume') ORDER BY id DESC LIMIT 1",
+            (change["id"], change["phase"], change["head_commit"]),
+        ).fetchone()
+        attempt = 1 + (previous["attempt"] if previous else 0)
         if change["state"] == "approval":
             work.set_state(conn, change["ticket_id"], "checks", why=reason)
         builds.watching(conn, change)
         conn.execute("UPDATE changes SET checks = '[]' WHERE id = ?", (change["id"],))
-        stop = attempt >= verification.LIMIT
-        verification.record(conn, change, main, reason, "stop" if stop else "retry", attempt)
-    if stop:
-        _stop(engine, change, f"{reason} Check the change and its checks on the code host.")
+        hold = attempt >= verification.LIMIT
+        verification.record(conn, change, main, reason, "hold" if hold else "retry", attempt)
+        if hold:
+            # Keep the session parked for a possible repair. No worker or automatic retry is due.
+            ticket_id = change["ticket_id"]
+            words = f"{reason} Verification is on hold. Open Checks and choose Retry verification."
+            builds.concluded(conn, change["id"], "cancelled", reason)
+            work.set_state(conn, ticket_id, "checks")
+            work.comment(conn, ticket_id, "factory", "Factory", words)
+            notify.about(conn, "verification", ticket_id, words)
+
+
+async def retry_verification(engine: Engine, ticket_id: int, commit: str, hold: int) -> None:
+    """Consume one specific hold under the write lock. A delayed double click cannot spend the next one."""
+    with engine.store.write() as conn:
+        change = conn.execute(_WAITING + " AND t.id = ?", (ticket_id,)).fetchone()
+        if not change or change["state"] != "checks" or change["head_commit"] != commit:
+            raise Refused("change_moved", "This change moved. Review its current revision and checks.", 409)
+        last = verification.latest(conn, change["id"], commit)
+        if not verification.held(last, change["phase"]) or last["id"] != hold:
+            raise Refused("not_held", "This retry is no longer available. Check the latest result.", 409)
+        if f"verify:{ticket_id}" in engine.busy or f"merge:{ticket_id}" in engine.busy:
+            raise Refused("busy", "Foreman is already reading this change. Try again shortly.", 409)
+        verification.record(conn, change, "", "Retry requested from Checks.", "resume")
+        conn.execute("UPDATE changes SET checks_since = ? WHERE id = ?", (now(), change["id"]))
+        work.set_state(conn, ticket_id, "checks")
+        builds.watching(conn, change)
+        change = conn.execute(_WAITING + " AND t.id = ?", (ticket_id,)).fetchone()
+    # This is an ordinary poll, never the owner's approval. Later reads use the usual watcher.
+    await _look(engine, change)
 
 
 async def _look(engine: Engine, change: sqlite3.Row, owner: str | None = None) -> bool:
@@ -274,9 +303,14 @@ async def _look(engine: Engine, change: sqlite3.Row, owner: str | None = None) -
     busy = f"verify:{change['ticket_id']}"
     if busy in engine.busy:
         return False
+    with engine.store.read() as conn:
+        last = verification.latest(conn, change["id"], change["head_commit"])
+        held = verification.held(last, change["phase"])
     engine.busy.add(busy)
     try:
-        if not await _still_open(engine, change):
+        # Even on hold, reconcile an outside merge, close or replaced head. Never resume checks on a timer.
+        status = await _still_open(engine, change)
+        if not status or held:
             return False
         if change["state"] == "approval":
             with engine.store.read() as conn:
@@ -284,8 +318,11 @@ async def _look(engine: Engine, change: sqlite3.Row, owner: str | None = None) -
             if not current:
                 _uncertain(engine, change, "", verification.SUPERSEDED)
                 return False
-        return bool(await _checked(engine, change, owner))
+        observed = status.base_commit if isinstance(status, ChangeStatus) else ""
+        return bool(await _checked(engine, change, owner, observed))
     except (CodeHostError, httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
+        if held:
+            return False
         _uncertain(engine, change, "", verification.HOST)
         if owner:
             raise Refused("host_unreachable", verification.HOST, 503) from None
@@ -294,7 +331,7 @@ async def _look(engine: Engine, change: sqlite3.Row, owner: str | None = None) -
         engine.busy.discard(busy)
 
 
-async def _checked(engine: Engine, change: sqlite3.Row, owner: str | None) -> bool | None:
+async def _checked(engine: Engine, change: sqlite3.Row, owner: str | None, observed: str = "") -> bool | None:
     repo, host = engine.repo_and_host(change["repo_id"])
     commit = change["head_commit"]
     main = ""
@@ -339,7 +376,7 @@ async def _checked(engine: Engine, change: sqlite3.Row, owner: str | None) -> bo
                     _uncertain(engine, change, main, issue)
                     return
     except (OSError, RuntimeError, httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
-        _uncertain(engine, change, main, issue)
+        _uncertain(engine, change, main or observed, issue)
         return
     if main and change["state"] == "checks" and not await _still_open(engine, change, main):
         return
@@ -359,8 +396,8 @@ async def _checked(engine: Engine, change: sqlite3.Row, owner: str | None) -> bo
         last = verification.latest(conn, change["id"], commit)
         if not runs:
             verification.record(conn, change, main, verification.ABSENT, "verified")
-        elif last and (last["attempt"] or last["reason"] == verification.ABSENT):
-            verification.record(conn, change, main, "Checks reported for this revision.", "reported")
+        elif last and (last["attempt"] or last["decision"] == "resume" or last["reason"] == verification.ABSENT):
+            verification.record(conn, change, main or observed, "Checks reported for this revision.", "reported")
     if change["state"] == "approval":
         if owner:
             return await _merge(engine, change, owner, main)
@@ -807,6 +844,7 @@ async def _finish(
                 (*size, change["id"]),
             )
         if external:
+            verification.record(conn, change, external.base_commit, "Merged outside Foreman.", "outside")
             builds.concluded(conn, change["id"], "cancelled", warning)
             work.comment(conn, ticket_id, "factory", work.FACTORY, warning)
         session = _parked(conn, ticket_id)

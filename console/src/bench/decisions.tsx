@@ -4,6 +4,7 @@ import type { NeedsYou } from "../lib/api";
 export const needLabels = {
   question: "Question",
   choice: "Choice",
+  verification: "Verification on hold",
   stopped: "Stopped",
   approval: "Review change",
   after_merge: "After the merge",

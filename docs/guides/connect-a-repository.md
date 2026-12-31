@@ -24,7 +24,8 @@ still apply.
 
 If a change stays in Checks, open the ticket for the reason. Check whether GitHub has
 started its workflows and whether the App can still read the repository and checks. A protected
-branch with no visible results needs investigation before approval.
+branch with no visible results needs investigation before approval. Once the App can
+read the results, use **Retry verification** on a held change in **Checks**.
 
 ## Before you start
 
