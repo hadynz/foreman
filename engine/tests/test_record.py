@@ -361,7 +361,10 @@ async def works_or_reviews(turn, sh):
     nowhere = "factory ticket draft --project Nowhere --title 'Quicker checks' --wanted-file wanted.txt"
     refused = await sh(f"{nowhere} || true")
     yield Message(refused.text)
-    await sh("factory ticket draft --project demo --title 'Quicker checks' --wanted-file wanted.txt")
+    await sh("""echo '[{"measure":"Median check duration","unit":"min","baseline":9,"target":4,
+                         "basis":"over 8 builds"}]' > measures.json""")
+    await sh("factory ticket draft --project demo --title 'Quicker checks' --wanted-file wanted.txt "
+             "--measures-file measures.json")
     await sh("factory report --done 'One suggestion.'")
 
 
@@ -392,6 +395,7 @@ def test_a_run_review_files_drafts_that_stay_drafts_until_the_owner_starts_them(
     [draft] = listed["suggested"]
     assert (draft["title"], draft["project"], draft["state"]) == ("Quicker checks", "Demo", "draft")
     assert draft["review_id"] == review["id"]
+    assert "Median check duration" not in json.dumps(listed)
     said = [event["text"] for event in live.events(done["sessions"][0]["id"]) if event["type"] == "message"]
     assert "The projects are: Demo" in said[0]  # a suggestion must name a project there is
 
@@ -406,7 +410,12 @@ def test_a_run_review_files_drafts_that_stay_drafts_until_the_owner_starts_them(
     assert [connection["kind"] for connection in listed] == ["local"]  # nor is it a connection of the owner's
 
     live.http.post(f"/api/tickets/{draft['id']}/start")
-    live.wait(draft["id"], "done")
+    shipped = live.wait(draft["id"], "done")
+    assert "Median check duration" not in json.dumps(shipped)
+    with live.store.read() as conn:
+        history = reviews.report(conn).split("## What earlier reviews suggested")[1]
+        assert "Median check duration — baseline 9 min, target 4 min, over 8 builds" in history
+        assert "1 of 1 new completed suggestions" in history
     assert live.http.get("/api/overview").json()["suggested"] == []
 
 

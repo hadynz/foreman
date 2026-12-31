@@ -29,7 +29,7 @@ The file `run-report.md` in this folder holds the facts, from the factory's own 
 - Count how often it happened and what it cost in the report's days: hours, sessions, tokens, share of the time.
 - Judge from the numbers in the report. Say what cannot be told from them, and never guess at a cause it does not show. Drop what you cannot back, or say plainly that it is a guess.
 - Read only. Never run a repository's checks, start a session or push.
-- **A fix that just landed** is judged only on the tickets worked since. Fewer than three, or less than a day: it is too early, so say that and file nothing. If they still show the problem, suggest again, naming the earlier suggestion, with the numbers before and after. If they do not, report the fix as working, with the same numbers.
+- **A fix that just landed** needs at least 24 hours and three later first starts in that repository. Use the completion time and later starts in the report. A restart does not count. If either threshold is unmet, say it is too early and file nothing. Compare each aim separately on the same basis. Never infer numbers from a title or treat unknown as zero. If the facts are insufficient, say what is missing. Otherwise report the numbers before and after and whether the fix worked. If the problem persists, name the earlier suggestion when suggesting it again.
 
 ## What gets a ticket
 
@@ -41,19 +41,30 @@ The file `run-report.md` in this folder holds the facts, from the factory's own 
 
 File each with `factory ticket draft`, naming its project with `--project`, and with `--repo` the repository it works in when the project has several. Its title says what it delivers.
 
+With each draft, pass `--measures-file measures.json`. Save one object per intended measure in a JSON list, including every fix in a grouped ticket. All use the draft's repository. For example:
+
+```json
+[
+  {"measure":"Check retries","unit":"runs","baseline":3,"basis":"per 12 check runs","target":0},
+  {"measure":"Median queue wait","unit":"minutes","baseline":8,"basis":"over 24 hours","operator":"<=","target":4}
+]
+```
+
+Use short single-line labels. Give the denominator or time window in `basis`. Use numbers in the same unit for baseline and target, including a real 0. The target operator defaults to equality and can also be `<`, `<=`, `>=` or `>`. Use JSON `null` for missing readings. Keep the file private. Leave out names, logs and secrets. Keep the private fields out of ticket, issue and change text. Use only public-safe facts in the draft itself.
+
 Write each so that an agent can ship it without having read this review. What is wanted has these parts:
 
-- **What we saw:** the numbers, with the tickets they come from.
+- **What we saw:** describe the problem and give only examples safe to share.
 - **Why:** the cause, and how sure you are.
 - **Proposed change:** what to change, and where.
-- **Expected effect:** the number that should move, by about how much, and how the next review would show it.
+- **Expected effect:** what should improve and how to check it. Keep the comparison numbers in the private file.
 - **Safety floor:** whether the fix touches it (checks, pipelines, deploy, dependencies, prompts, instructions for agents), so that its change will wait for the owner's approval.
 
 What done looks like is the proposed change in place and the measurement that shows its effect.
 
 ## The findings
 
-Lead with the one that costs the most. Start with a table: each finding, its kind, its project, what it cost, and the key of its suggested ticket if it has one. Then each finding in full, in the parts above. Then what changed since earlier reviews, and what you could not check. If nothing is worth fixing, say so plainly: that is a good result.
+Lead with the one that costs the most. Start with a table: each finding, its kind, its project, what it cost, and the key of its suggested ticket if it has one. Then each finding in full, in the parts above. Then what changed since earlier reviews, and what you could not check. Include the report’s count of new completed suggestions with all their measures and list missing fields by ticket. Keep older unknowns outside that count. If nothing is worth fixing, say so plainly: that is a good result.
 
 ## Rules
 

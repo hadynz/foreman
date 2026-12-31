@@ -77,6 +77,7 @@ TOPICS: dict[str, tuple[str, ...]] = {
     "machine_projects": ("machines",),  # which projects may use a machine
     "tickets": ("tickets", "ticket", "overview"),
     "ticket_phases": ("tickets", "ticket", "overview"),
+    "review_measures": (),  # private input to later run reports
     "ticket_deps": ("tickets", "ticket"),
     "queue_waits": ("tickets", "ticket"),  # why each ticket in Up next waits
     "ticket_comments": ("ticket",),

@@ -12,7 +12,7 @@ from collections.abc import Callable
 from fastapi import FastAPI, Request
 from pydantic import BaseModel, StrictInt
 
-from factory import criteria, evidence, gate, guide, modules, sessions
+from factory import criteria, drafts, evidence, gate, guide, modules, sessions
 from factory.auth import Refused
 from factory.engine import Engine
 
@@ -44,6 +44,7 @@ class DraftBody(BaseModel):
     wanted: str
     done_when: str = ""
     depends_on: list[str] = []
+    measures: list[drafts.ReviewMeasure] | None = None
     project: str | None = None  # a run review names the project the ticket is for
     repo: str | None = None  # the repository of that project it works in, when the project has several
 
@@ -102,7 +103,8 @@ def mount(web: FastAPI, engine: Engine) -> Callable[[Request], sqlite3.Row]:
     async def draft_ticket(body: DraftBody, request: Request):
         session = session_of(request)
         key = sessions.draft_ticket(
-            store, session, body.title, body.wanted, body.done_when, body.depends_on, body.project, body.repo
+            store, session, body.title, body.wanted, body.done_when, body.depends_on, body.project, body.repo,
+            measures=body.measures,
         )
         return {"message": f"Filed as draft {key}.", "key": key}
 

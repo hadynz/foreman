@@ -384,36 +384,85 @@ def report(conn: sqlite3.Connection, review_id: int | None = None) -> str:
     ]
     cutoff = (at(written) - timedelta(days=EARLIER)).strftime(FORM)
     out += ["", "## What earlier reviews suggested", ""]
-    out += _earlier(conn, review_id, cutoff, tickets) or ["None."]
+    out += _earlier(conn, review_id, cutoff, tickets, written) or ["None."]
     return "\n".join(out) + "\n"
 
 
-def _earlier(conn: sqlite3.Connection, review_id: int | None, cutoff: str, tickets: list[sqlite3.Row]) -> list[str]:
+def _earlier(
+    conn: sqlite3.Connection, review_id: int | None, cutoff: str, tickets: list[sqlite3.Row], written: str
+) -> list[str]:
     rows = conn.execute(
-        f"SELECT t.key, t.title, t.state, t.wanted, t.done_when, t.repo_id, {work.PROJECT_OF}, r.key AS review, "
+        f"SELECT t.key, t.title, t.state, t.wanted, t.done_when, {work.REPO_OF}, {work.PROJECT_OF}, r.key AS review, "
+        "m.measures, "
         "(SELECT max(p.at) FROM ticket_phases p WHERE p.ticket_id = t.id AND p.state = 'done') AS completed "
         "FROM tickets t JOIN tickets r ON r.id = t.parent_id JOIN projects a ON a.id = t.project_id "
+        "LEFT JOIN review_measures m ON m.ticket_id = t.id "
         "WHERE r.kind = 'review' AND r.id != ? AND (t.created_at >= ? OR completed >= ?) ORDER BY t.id",
         (review_id or 0, cutoff, cutoff),
     )
-    lines = []
+    lines, gaps = [], []
+    new = intact = older = 0
     for row in rows:
         lines.append(f"- {row['key']} ({row['project']}, from {row['review']}, now {row['state']}): {row['title']}")
         if row["state"] != "done":
             continue
         completed = row["completed"]
         lines.append(f"  - Completed {completed or 'at an unknown time'}")
-        if completed:
-            later = [
-                t["key"] for t in tickets
-                if t["repo_id"] == row["repo_id"] and t["first_work"] and t["first_work"] > completed
-            ]
-            listed = ", ".join(later[:12]) or "none"
-            if len(later) > 12:
-                listed += f" and {len(later) - 12} more"
-            lines.append(f"  - Later starts in this report (same repository): {listed}")
-        lines.extend(f"  - {item}" for item in measures.summary(row["wanted"], row["done_when"]))
-    return lines
+        if row["measures"] is None:
+            older += 1
+            readings = measures.summary(row["wanted"], row["done_when"])
+            readings.append("Older suggestion. Target unknown.")
+            complete = False
+        else:
+            new += 1
+            readings, missing = measures.recorded(row["measures"])
+            if not row["repo"]:
+                missing.append("missing repository")
+            gaps.extend(f"- {row['key']} — {gap}." for gap in missing)
+            complete = not missing
+            if complete:
+                intact += 1
+        lines.extend(f"  - {item}" for item in readings)
+        lines.append(f"  - Repository: {row['repo'] or 'unknown'}")
+        if not completed:
+            lines.append("  - Elapsed time and later starts unknown.")
+            continue
+        elapsed = seconds(completed, written)
+        if row["repo_id"] is None:
+            lines.append(f"  - Elapsed: {_exact(elapsed)}. Later starts unknown.")
+            continue
+        later = [
+            t["key"] for t in tickets
+            if t["repo_id"] == row["repo_id"] and t["first_work"] and completed < t["first_work"] <= written
+        ]
+        listed = ", ".join(later[:12]) or "none"
+        if len(later) > 12:
+            listed += f" and {len(later) - 12} more"
+        lines.append(f"  - Later starts in this report (same repository): {listed}")
+        status = f"Elapsed: {_exact(elapsed)}. Later first starts: {len(later)}."
+        needs = []
+        if elapsed < 86400:
+            needs.append(_exact(86400 - elapsed) + " more")
+        if len(later) < 3:
+            needs.append(f"{3 - len(later)} more start{'s' if len(later) != 2 else ''}")
+        if needs:
+            status += f" Too early to compare. Needs {' and '.join(needs)}."
+        elif complete:
+            status += " Ready to compare."
+        lines.append(f"  - {status}")
+    if not lines:
+        return []
+    summary = (
+        f"{intact} of {new} new completed suggestions have all their measures."
+        if new else "No new completed suggestions."
+    )
+    return [
+        summary + f" Older completions excluded: {older}.",
+        *gaps,
+        "Compare after 24 hours and at least 3 later first starts in the same repository.",
+        "",
+        *lines,
+    ]
 
 
 SHORT = 300  # characters of a question the report gives
